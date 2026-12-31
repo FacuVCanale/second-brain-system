@@ -48,6 +48,7 @@ class Base(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         guarda.repo_de.cache_clear()
+        guarda.WORKTREES.clear()
 
     def git(self, d, *a, hace=0):
         f = f"{int(time.time() - hace)} +0000"
@@ -228,6 +229,59 @@ class DejaCerrar(Base):
         self.assertIsNone(self.cerrar(background_tasks=[{"status": "running"}]))
         self.assertTrue(self.cerrar(background_tasks=[{"status": "completed"}]))
 
+    def test_un_merge_no_espera_a_lo_que_corre_de_fondo(self):
+        self.bash("gh pr merge 1")
+        self.assertIsNotNone(self.cerrar(background_tasks=[{"type": "shell", "status": "running", "command": "npm run dev"}]))
+
+    def test_un_worktree_que_se_borro_al_mergear(self):
+        dev = self.vault.parent / "dev"
+        self.git(self.repo, "commit", "-q", "--allow-empty", "-m", "x")
+        shutil.copytree(self.repo, dev / "app")
+        for lugar, crear in ((dev / "app/.claude/worktrees/login", ""), (dev / "app-login", ""), (dev / "app-otro/web", ""), (dev / "login", f"cd {dev}/app && git worktree add -b login ../login"),
+                             (dev / "wt/x", f"W={dev}/wt/x; git -C {dev}/app worktree add --reason 'a b' \"$W\" main")):
+            with self.subTest(str(lugar)):
+                guarda.repo_de.cache_clear()
+                guarda.WORKTREES.clear()
+                shutil.rmtree(self.estado, ignore_errors=True)
+                self.lineas = self.lineas[:1]
+                self.bash(crear or "ls")
+                self.bash(f"cd {lugar} && gh pr merge 1 --delete-branch; cd /; git worktree remove {lugar}")
+                self.assertIn("- aurora (pr merge): ", self.cerrar())
+        self.lineas = self.lineas[:1]  # el que se creó en un turno y se borró en otro
+        shutil.rmtree(self.estado)
+        self.bash(f"cd {dev}/app && git worktree add ../rama")
+        self.assertIsNone(self.cerrar())
+        guarda.repo_de.cache_clear()
+        guarda.WORKTREES.clear()
+        self.bash(f"cd {dev}/rama && gh pr merge 1")
+        self.assertIn("- aurora (pr merge): ", self.cerrar())
+
+    def test_con_la_casa_en_git_una_carpeta_borrada_no_es_de_ese_repo(self):
+        casa = self.vault.parent / "casa"
+        shutil.copytree(self.repo, casa)
+        with mock.patch.dict(os.environ, {"HOME": str(casa)}):
+            self.assertIsNone(guarda.repo_borrado(casa / "dev/suelta"))
+        self.assertEqual(guarda.repo_borrado(casa / "dev/suelta"), "aurora")
+
+    def test_un_repo_sin_remoto(self):
+        self.git(self.repo, "remote", "remove", "origin")
+        self.git(self.repo, "commit", "-q", "--allow-empty", "-m", "x")
+        self.git(self.repo, "worktree", "add", "-q", "../suelto")
+        for donde in (self.repo, self.repo.parent / "suelto"):
+            guarda.repo_de.cache_clear()
+            self.assertIsNone(guarda.repo_de(str(donde)))  # en una carpeta temporal es de prueba
+            guarda.repo_de.cache_clear()
+            with mock.patch.object(guarda, "TEMPORALES", set()):
+                self.assertEqual(guarda.repo_de(str(donde)), "aurora")
+
+    def test_una_nota_que_no_se_puede_leer_no_apaga_el_resto(self):
+        otra = self.vault / "Projects/a.md"
+        otra.write_text("x")
+        otra.chmod(0)
+        self.addCleanup(otra.chmod, 0o600)
+        self.bash("gh pr merge 1")
+        self.assertIn("aurora-app.md", self.cerrar())
+
     def test_tras_otro_freno(self):
         self.bash("git push")
         self.assertIsNone(self.cerrar(stop_hook_active=True))
@@ -273,12 +327,18 @@ class DejaCerrar(Base):
         self.assertIsNone(self.cerrar())
 
     def test_lo_que_no_llego_a_correr(self):
-        for motivo in ("The user doesn't want to proceed with this tool use.", "PreToolUse:Bash hook error: no", "Claude requested permissions to use Bash"):
+        for motivo in ("The user doesn't want to proceed with this tool use.", "PreToolUse:Bash hook error: no", "Claude requested permissions to use Bash",
+                       "Permission for this action was denied by the Claude Code auto mode classifier.", "Permission for this command was denied by a built-in safety check",
+                       "Permission to use Bash has been denied.", "<tool_use_error>Cancelled: parallel tool call Bash errored</tool_use_error>"):
             with self.subTest(motivo):
                 self.lineas = self.lineas[:1]
+                shutil.rmtree(self.estado, ignore_errors=True)
                 self.bash("git push")
                 self.resultado(motivo)
                 self.assertIsNone(self.cerrar())
+        self.bash("git push && cat notas.txt; false")  # corrió: nombrar un rechazo no es un rechazo
+        self.resultado("Exit code 1\nPermission for this action was denied")
+        self.assertIsNotNone(self.cerrar())
 
     def test_sin_vault(self):
         self.bash("gh pr merge 1")
@@ -400,7 +460,7 @@ class Trabajo(Base):
             "cd $NO_SE && git push": [],
             f'cd {r}; R=$(git rev-parse --show-toplevel 2>/dev/null); cd /; git -C "$R" push; git -C "$(git -C "{r}" rev-parse --show-toplevel)" push':
                 [("aurora", "push", False)] * 2,
-            f"pushd / && popd && git push; W={r}/; cd /; git -C ${{W%/}} push; git -C ${{NADA:-{r}}} push": [("aurora", "push", False)] * 3,
+            f"pushd / && popd && git push; W={r}/; cd /; git -C ${{W%/}} push; git -C ${{NADA:-{r}}} push; D={r}; cd ${{NADA:-${{D}}}} && git push": [("aurora", "push", False)] * 4,
             f'cd /; cd {r} && git -C "$PWD" push; W=/x/code/faro/; cd ${{W%/}}2 && git commit -m x': [("aurora", "push", False), ("faro2", "commit", False)],
             # opciones
             'git -c user.name="Ana Pérez" --no-pager -c a=b commit -m "Arregla el --help"': [("aurora", "commit", False)],
@@ -422,6 +482,7 @@ class Trabajo(Base):
             "gh pr merge https://github.com/acme/faro/pull/3 --squash": [("faro", "pr merge", True)],
             "gh pr merge 3 -R=acme/faro.git": [("faro", "pr merge", True)],
             'gh pr merge 3 -R "acme/$NO_SE"': [],
+            "gh pr -R acme/faro merge 3; gh pr view 3 merge; gh pr --repo acme/faro view 3": [("faro", "pr merge", True)],
             "case $x in a) git push;; esac": [("aurora", "push", False)],
             "wacli messages list --chat x": [(guarda.EXTERNO, "leídos", False)],
         }.items():
@@ -441,9 +502,10 @@ class Trabajo(Base):
     def test_formas_de_nombrar_el_repo(self):
         p = self.vault / "Projects/faro.md"
         for fm in ('type: "project"\nrepos: [Faro]', "type: project\nrepos:\n- acme/Faro\nsummary: x", "type: project\nrepo: ~/code/Faro",
-                   "type: project\nrepos: [https://github.com/acme/faro.git]"):
+                   "type: project\nrepos: [https://github.com/acme/faro.git]", "type: project\nrepos: ['Mi Tesis', Faro]", 'type: project\nrepos:\n- "acme/Faro"\n- "Mi Tesis"'):
             p.write_text(f"---\n{fm}\n---\n")
             self.assertEqual(guarda.notas_por_repo().get("faro"), ["Projects/faro.md"], fm)
+        self.assertEqual(guarda.notas_por_repo().get("mi tesis"), ["Projects/faro.md"])
 
     def test_un_remoto_con_barra_al_final(self):
         self.git(self.repo, "remote", "set-url", "origin", "https://github.com/acme/Aurora.git/")
@@ -452,6 +514,8 @@ class Trabajo(Base):
     def test_worktree_borrado(self):
         self.assertEqual(guarda.repo_de("/Users/x/code/Aurora-wt/login"), "aurora")
         self.assertIsNone(guarda.repo_de("/Users/x/code/.faro-wt/a"))
+        (self.repo.parent / "Faro-wt").mkdir()  # la que los junta no es un repo
+        self.assertEqual([guarda.repo_de(str(self.repo.parent / d)) for d in ("Faro-wt", "Faro-wt/x")], ["faro"] * 2)
 
     def test_simular_dice_cuando_habria_frenado(self):
         self.bash("git push", hace=120)

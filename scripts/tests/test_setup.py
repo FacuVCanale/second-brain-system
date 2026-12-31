@@ -149,7 +149,9 @@ class Vault(Base):
 
     def test_el_enlace_al_planner_no_se_sube_en_un_vault_propio(self):
         self.vault.mkdir()
-        for antes, despues in (("*.tmp", "*.tmp\n/life-planner\n"), ("life-planner/\n", "life-planner/\n")):
+        claves = ".env\n.env.*\n.obsidian/plugins/*/data.json\n.claude/settings.local.json\n"
+        for antes, despues in (("*.tmp", "*.tmp\n/life-planner\n" + claves), ("life-planner/\n" + claves, "life-planner/\n" + claves),
+                               ("/life-planner\n.obsidian/\n.env\n", "/life-planner\n.obsidian/\n.env\n.env.*\n.claude/settings.local.json\n")):
             (self.vault / ".gitignore").write_text(antes)
             self.correr("vault", "--dry-run")
             self.assertEqual((self.vault / ".gitignore").read_text(), antes)
@@ -161,7 +163,7 @@ class Vault(Base):
         (self.vault / "life-planner").mkdir(parents=True)
         (self.vault / ".gitignore").write_text("*.tmp\n")
         self.correr("vault")
-        self.assertEqual((self.vault / ".gitignore").read_text(), "*.tmp\n")
+        self.assertNotIn("life-planner", (self.vault / ".gitignore").read_text())
 
     def test_drive_esta_recien_despues_del_resync(self):
         falso = self.casa / "mi repo"
@@ -185,7 +187,7 @@ class Vault(Base):
         for ve, marca, sube in (("PUBLIC", self.s.NO, False), ("PRIVATE", self.s.SI, True), ("", self.s.INFO, False)):
             self.s.correr = lambda *c, **k: (True, ve) if c[:3] == ("gh", "repo", "view") else antes(*c, **k)
             dice = list(self.s.vault())
-            self.assertEqual([m for m, n, _ in dice if "GitHub" in n], [marca])
+            self.assertEqual([m for m, n, _ in dice if n.startswith("copia") or "PÚBLICO" in n], [marca])
             self.assertEqual(any("push" in como for _, _, como in dice), sube, ve)  # a una pública no propone subir nada
             self.assertTrue([n for _, n, _ in dice if "commits del vault" in n])
 
@@ -208,6 +210,7 @@ class Vault(Base):
         self.git("commit", "-qm", "x")
         self.correr("vault")
         (notas / "secreto.txt").write_text("x")
+        self.assertFalse([c for _, _, c in self.s.vault() if "repo create" in c])  # la copia es la del repo de afuera
         como = next(c for _, n, c in self.s.vault() if "lo nuevo" in n)
         subprocess.run(como, shell=True, capture_output=True)
         self.assertFalse([n for _, n, _ in self.s.vault() if "lo nuevo" in n])
@@ -219,6 +222,49 @@ class Vault(Base):
             (self.vault / f).parent.mkdir(parents=True, exist_ok=True)
             (self.vault / f).write_text("clave")
         self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_en_un_vault_previo_las_claves_tampoco_entran(self):
+        ia, otro = (self.vault / f".obsidian/plugins/{p}/data.json" for p in ("ia", "otro"))
+        for f in (ia, otro):
+            f.parent.mkdir(parents=True)
+        otro.write_text("{}")
+        (self.vault / ".gitignore").write_text(".obsidian/workspace.json\n")
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "x")
+        (self.vault / "_meta").mkdir()
+        (self.vault / "_meta/taxonomy.md").write_text("x")  # ya armado, de antes de que esto existiera
+        ia.write_text("clave")
+        for _ in range(4):  # lo que propone, hasta que no proponga más
+            como = next((c for m, n, c in self.s.vault() if m == self.s.NO and "clave" in n or "lo nuevo" in n), None)
+            if como and como.startswith("python3"):
+                self.assertNotIn("add", como)
+                self.correr("vault")
+            elif como:
+                subprocess.run(como, shell=True, capture_output=True)
+        self.assertIsNone(como)
+        self.assertNotIn("plugins/ia", self.git("ls-files"))
+        self.assertIn("plugins/otro", self.git("ls-files"))  # lo que ya guardaba lo sigue guardando
+        with open(self.vault / ".gitignore", "a") as f:
+            f.write("!.obsidian/plugins/ia/data.json\n")  # una excepción a propósito vale
+        self.assertFalse([n for _, n, _ in self.s.vault() if "claves" in n])
+
+    def test_una_copia_que_no_se_puede_mirar_no_es_un_si(self):
+        self.correr("vault")
+        self.git("remote", "add", "origin", "x")
+        antes, pedidos = self.s.correr, []
+        self.s.correr = lambda *c, **k: (pedidos.append(c[3]), (True, "PRIVATE"))[1] if c[:3] == ("gh", "repo", "view") else antes(*c, **k)
+        for url, marca in (("git@gitlab.com:ana/x.git", self.s.INFO), ("https://GitHub.com/ana/x", self.s.SI), ("git@github-personal:ana/x.git", self.s.SI)):
+            self.git("remote", "set-url", "origin", url)
+            dice = list(self.s.vault())
+            self.assertEqual([m for m, n, _ in dice if n.startswith("copia")], [marca], url)
+            self.assertEqual(any("push" in c for _, _, c in dice), marca == self.s.SI, url)
+        self.assertEqual(pedidos, ["ana/x"] * 2)
+
+    def test_otro_repo_adentro_del_vault(self):
+        self.correr("vault")
+        subprocess.run(["git", "init", "-q", str(self.vault / "Projects/tesis")], check=True)
+        self.assertTrue([n for m, n, _ in self.s.vault() if m == self.s.INFO and n.endswith(": tesis")])
 
     def test_avisa_lo_que_no_esta_guardado_y_lo_que_no_se_subio(self):
         remoto = self.casa / "copia.git"
@@ -428,12 +474,27 @@ class Agente(Base):
         self.assertTrue(self.ajustes.is_symlink())
         self.assertIn("Stop", json.loads(real.read_text())["hooks"])
 
+    def test_un_settings_que_no_se_puede_escribir_como_esta(self):
+        self.claude.mkdir()
+        self.ajustes.write_text('{"a": "\\ud83d", "disableAllHooks": true}')
+        self.correr("agente")
+        self.assertEqual(self.codigo, 0)
+        d = json.loads(self.ajustes.read_text())
+        self.assertEqual((d["a"], "Stop" in d["hooks"]), ("\ud83d", True))
+        self.assertIn("los hooks están apagados", [n for m, n, _ in self.s.agente() if m == self.s.NO])
+        self.ajustes.unlink()
+        self.ajustes.symlink_to(self.ajustes)
+        self.correr("agente", "--sin", "skills")
+        self.assertEqual(self.codigo, 1)
+        self.assertTrue(self.ajustes.is_symlink())
+
     def test_no_pisa_una_skill_del_mismo_nombre(self):
         otra = self.claude / "skills/entrada"
         otra.mkdir(parents=True)
         (otra / "SKILL.md").write_text("la mía")
         self.assertIn("no la toco", self.correr("agente"))
         self.assertEqual((otra / "SKILL.md").read_text(), "la mía")
+        self.assertEqual([(m, n) for m, n, _ in self.s.agente() if "skills" in n], [(self.s.INFO, "skills que no son las de este repo: entrada")])
 
     def test_reconoce_un_hook_llamado_por_un_enlace(self):
         self.claude.mkdir()

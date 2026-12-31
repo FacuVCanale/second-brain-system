@@ -34,6 +34,7 @@ SKILLS = ("entrada", "panorama", "second-brain", "yogurt-os", "escuchar-audios")
 PLUGINS = {"dataview": "Dataview", "templater-obsidian": "Templater", "obsidian-tasks-plugin": "Tasks", "obsidian-git": "Git"}
 CARPETAS = ("People", "Companies", "Projects", "Meetings", "Notes", "Inbox", "Archive", "Library/Models", "Library/Papers",
             "Library/Datasets", "Library/Concepts", "Brain/Decisions", "Brain/Stack", "_meta/Attachments")
+CLAVES = (".env", ".env.*", ".obsidian/plugins/*/data.json", ".claude/settings.local.json")  # lo que suele guardar alguna
 MARCA = "<!-- second-brain-system -->"
 MCP = ("npx", "-y", "@bitbonsai/mcpvault@latest")
 
@@ -79,6 +80,17 @@ def roto(enlace):
     return enlace.is_symlink() and not enlace.exists()
 
 
+def de_verdad(archivo):
+    """El archivo al que lleva un enlace: se escribe ese y el enlace queda."""
+    try:
+        real = archivo.resolve()
+    except RuntimeError as e:
+        raise OSError(e)
+    if real.is_symlink():
+        raise OSError(f"{archivo} es un enlace que da vueltas")
+    return real
+
+
 def brew(formula):
     return f"brew install {formula}" if MAC else "con el gestor de paquetes de tu sistema"
 
@@ -106,6 +118,16 @@ def base():
            "gh auth login" if hay_gh else f"{brew('gh')} y después gh auth login")
 
 
+def sin_ignorar(*lineas):
+    """Cuáles de esas líneas no están en el .gitignore del vault."""
+    try:
+        estan = {x.strip().strip("/") for x in (VAULT / ".gitignore").read_text(encoding="utf-8", errors="replace").splitlines()}
+    except OSError:
+        estan = set()
+    return [c for c in lineas if c.strip("/") not in estan
+            and not (c.startswith(".obsidian/") and estan & {".obsidian", ".obsidian/*", ".obsidian/plugins"})]
+
+
 def vault():
     if not (VAULT / "_meta/taxonomy.md").exists():
         yield NO, f"el vault, en {VAULT}", "python3 scripts/setup.py vault"
@@ -114,19 +136,34 @@ def vault():
     if not correr("git", "-C", str(VAULT), "log", "-1", "--format=%h", "--", ".")[1]:
         yield NO, "historial de git del vault", " && ".join(shlex.join(c) for c in PRIMER_COMMIT)
     else:
-        remoto = re.sub(r"//[^/@]*@", "//", correr("git", "-C", str(VAULT), "remote", "get-url", "origin")[1])  # puede traer un token
-        ve = correr("gh", "repo", "view", remoto, "--json", "visibility", "--jq", ".visibility")[1] if "github.com" in remoto else "-"
+        g = ("git", "-C", str(VAULT))
+        remoto = re.sub(r"//[^/@]*@", "//", correr(*g, "remote", "get-url", "origin")[1])  # puede traer un token
+        en_github = not remoto.startswith(("/", "file:")) and re.search(r"github[^/:]*[/:]+([^/]+/[^/]+?)(?:\.git)?/*$", remoto, re.I)  # también con un alias de ssh
+        ve = correr("gh", "repo", "view", en_github[1], "--json", "visibility", "--jq", ".visibility")[1] if en_github else \
+            "LOCAL" if remoto.startswith(("/", "file:")) else ""
+        raiz = correr(*g, "rev-parse", "--show-toplevel")[1]
         if ve == "PUBLIC":
             yield NO, "el vault está PÚBLICO en GitHub: lo puede leer cualquiera", "pasalo a privado en Settings del repo → Danger Zone"
-        elif not ve:
-            yield INFO, "copia del vault en GitHub", f"no pude ver si es privada: miralo en {remoto}"
+        elif ve:
+            yield SI, "copia del vault" + (" en GitHub" if en_github else ""), ""
+        elif remoto:
+            yield INFO, "copia del vault", f"no pude ver si es privada: miralo en {remoto}"
+        elif Path(raiz).resolve() != VAULT.resolve():
+            yield OPCIONAL, "copia del vault en GitHub", f"es una carpeta de otro repo, {raiz}: la copia es la de ese repo"
         else:
-            yield (SI if remoto else OPCIONAL, "copia del vault en GitHub",
+            yield (OPCIONAL, "copia del vault en GitHub",
                    shlex.join(("gh", "repo", "create", "second-brain", "--private", "--source", str(VAULT), "--remote", "origin", "--push")))
-        g = ("git", "-C", str(VAULT))
         cambios = len(correr(*g, "status", "--porcelain", ".")[1].splitlines())  # el punto: puede ser una carpeta de otro repo
-        if cambios:
+        sueltas = [f":(glob){'' if '/' in c else '**/'}{c}" for c in sin_ignorar(*CLAVES)]
+        claves = correr(*g, "ls-files", "--others", "--exclude-standard", "--", *sueltas)[1] if sueltas else ""
+        if claves:
+            yield NO, f"archivos que suelen guardar claves, por entrar al historial ({len(claves.splitlines())})", "python3 scripts/setup.py vault los deja afuera"
+        elif cambios:
             yield NO, f"guardar en git lo nuevo del vault ({cambios})", f"{shlex.join((*g, 'add', '-A', '.'))} && {shlex.join((*g, 'commit', '-m', 'Mi vault'))}"
+        otros = sorted({p.parent.name for n in ("*/.git", "*/*/.git") for p in VAULT.resolve().glob(n)
+                        if not (p.parent.is_symlink() or p.parent.parent.is_symlink())})
+        if otros and not (VAULT / ".gitmodules").exists():
+            yield INFO, f"hay otro repo adentro del vault: {', '.join(otros)}", "el historial del vault no guarda lo que tiene adentro"
         if remoto and correr(*g, "log", "--format=%h", "HEAD", "--not", "--remotes")[1]:
             if ve in ("PUBLIC", ""):  # subirlo no tiene vuelta atrás
                 yield INFO, "hay commits del vault sin subir", "no los subas hasta saber que la copia es privada"
@@ -203,8 +240,14 @@ def mcp_puesto():
 def agente():
     falta = "python3 scripts/setup.py agente"
     sin = [s for s in SKILLS if not (CLAUDE / "skills" / s / "SKILL.md").exists()]
-    yield SI if not sin else NO, "las skills, desde cualquier carpeta", f"faltan {', '.join(sin)}: {falta}"
+    ajenas = [s for s in SKILLS if s not in sin and (CLAUDE / "skills" / s).resolve() != (REPO / ".claude/skills" / s).resolve()]
+    if sin or not ajenas:
+        yield SI if not sin else NO, "las skills, desde cualquier carpeta", f"faltan {', '.join(sin)}: {falta}"
+    if ajenas:
+        yield INFO, f"skills que no son las de este repo: {', '.join(ajenas)}", f"ya tenías otras con ese nombre en {CLAUDE / 'skills'}; las de acá andan con Claude Code abierto en {REPO}"
     ajustes = leer_json(CLAUDE / "settings.json")
+    if ajustes.get("disableAllHooks") is True:
+        yield NO, "los hooks están apagados", f"sacá `disableAllHooks` de {CLAUDE / 'settings.json'}"
     for (evento, _, script, _), nombre in zip(hooks(), ("aviso al cerrar sin anotar", "control de las convenciones")):
         yield SI if hook_puesto(ajustes, evento, script) else NO, f"hook: {nombre}", falta
     yield SI if mcp_puesto() else NO, "el vault como herramienta (MCP)", falta
@@ -298,10 +341,10 @@ def armar_vault(seco):
         print(f"  + life-planner → {REPO}")
     ignorados = VAULT / ".gitignore"
     previo = ignorados.read_bytes() if ignorados.exists() else b""
-    ignorar = (enlazar or enlace.is_symlink()) and Path(".gitignore") not in [d for _, d in nuevos] and \
-        not any(x.strip().strip(b"/") == b"life-planner" for x in previo.splitlines())
+    ignorar = [] if Path(".gitignore") in [d for _, d in nuevos] else \
+        sin_ignorar(*(["/life-planner"] if enlazar or enlace.is_symlink() else []), *CLAVES)
     if ignorar:
-        print("  + /life-planner en tu .gitignore: el enlace vale sólo en esta máquina")
+        print(f"  + en tu .gitignore: {', '.join(ignorar)} (el enlace vale sólo en esta máquina; lo demás suele guardar claves)")
     if not (nuevos or carpetas or enlazar or ignorar):
         print("  no falta nada")
     if seco:
@@ -324,7 +367,7 @@ def armar_vault(seco):
             print(f"  no pude crear el enlace al planner ({e}); el resto quedó")
     if ignorar:
         with open(ignorados, "ab") as f:
-            f.write((b"\n" if previo and not previo.endswith(b"\n") else b"") + b"/life-planner\n")
+            f.write((b"\n" if previo and not previo.endswith(b"\n") else b"") + "".join(f"{c}\n" for c in ignorar).encode())
     if vacio:
         if identidad() and all(correr(*c)[0] for c in PRIMER_COMMIT):
             print("Primer commit hecho.")
@@ -388,7 +431,7 @@ def poner_skills(seco):
 
 
 def poner_hooks(seco):
-    archivo = (CLAUDE / "settings.json").resolve()  # puede ser un enlace: se escribe el de verdad
+    archivo = de_verdad(CLAUDE / "settings.json")
     texto = leer(archivo)
     try:
         ajustes = json.loads("no" if texto is None else texto.strip() or "{}")
@@ -416,7 +459,10 @@ def poner_hooks(seco):
         ajustes["hooks"] = ajustes.get("hooks") or {}
         ajustes["hooks"][evento] = [*(ajustes["hooks"].get(evento) or []), grupo]
     if not seco and json.dumps(ajustes) != antes:
-        escribir(archivo, json.dumps(ajustes, ensure_ascii=False, indent=2) + "\n")
+        nuevo = json.dumps(ajustes, ensure_ascii=False, indent=2)
+        if nuevo != nuevo.encode("utf-8", "replace").decode():  # un emoji cortado a la mitad: sólo se puede escribir como \ud83d
+            nuevo = json.dumps(ajustes, indent=2)
+        escribir(archivo, nuevo + "\n")
     return 0
 
 
@@ -434,7 +480,7 @@ def poner_mcp(seco):
 
 
 def poner_claude_md(seco):
-    md = (CLAUDE / "CLAUDE.md").resolve()
+    md = de_verdad(CLAUDE / "CLAUDE.md")
     texto = leer(md)
     if texto is None:
         print(f"  claude-md: {md} no está en UTF-8; no lo toco")

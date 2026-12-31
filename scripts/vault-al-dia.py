@@ -3,8 +3,9 @@
 
 Junta del transcript lo que cambia el estado de un proyecto (commit, push, PR creado o mergeado, mensajes y mails de otros) y
 mira si después cambió la nota de `Projects/` que nombra ese repo en su `repos:`. Si no, frena el cierre **una vez** y dice qué
-nota falta. Si el agente contesta que no había nada para anotar, cierra. Lo chico avisa a lo sumo cada dos horas; un merge,
-siempre; un repo que ninguna nota nombra, una vez por semana. Un repo sin remoto cuenta sólo si está en una carpeta `code`.
+nota falta. Si el agente contesta que no había nada para anotar, cierra. Lo chico avisa a lo sumo cada dos horas, y con algo
+corriendo de fondo espera hasta tres; un merge, siempre; un repo que ninguna nota nombra, una vez por semana. Un repo sin
+remoto se llama como su carpeta; en una temporal, no cuenta.
 
     vault-al-dia.py hook                     lo que corre Claude Code (lee el evento por stdin)
     vault-al-dia.py simular <sesion.jsonl>…  cuándo habría frenado, sin tocar nada
@@ -23,6 +24,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -59,7 +61,7 @@ SIN_NOTA = {"second-brain", "second-brain-system", "cc-life-planner", *nombres(P
 CARPETAS = ("Projects", "Companies", "People", "Meetings", "Notes", "Inbox")
 MARGEN = 15 * 60  # la nota escrita un rato antes del último push ya lo cuenta
 ENTRE_AVISOS = 2 * 60 * 60  # lo chico (commits, mensajes) avisa a lo sumo cada dos horas; un merge, siempre
-CON_ALGO_CORRIENDO = 3 * 60 * 60  # con agentes o corridas de fondo la sesión sigue: espera hasta acá
+CON_ALGO_CORRIENDO = 3 * 60 * 60  # con agentes o corridas de fondo la sesión sigue: lo chico espera hasta acá; un merge, no
 VIEJO = 2 * 86400  # al retomar una sesión de hace semanas, lo de entonces ya no se reclama
 DIAS_SIN_NOTA = PROPIO["dias_sin_nota"] if isinstance(PROPIO.get("dias_sin_nota"), (int, float)) else 7
 LECTURA_MAX = 30_000_000  # primera pasada sobre una sesión ya larga: sólo el final
@@ -76,7 +78,7 @@ HEREDOC = re.compile(r"<<(-?)[ \t]*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\?([^\s;&|<>()
 REDIRECCION = re.compile(r"&?[<>]{1,2}[&|]?")
 COMILLAS_C = re.compile(r"\$'((?:[^'\\]|\\.)*)'", re.S)
 CITADO, SUELTO = re.compile(r'[^"\\$`]+'), re.compile(r"[^\s\\$`\"'()<>;&|#]+")
-VARIABLE = re.compile(r"\$(?:(\d|[A-Za-z_]\w*)|\{(\w+)(%/|:-[^}$]*)?\})")
+VARIABLE = re.compile(r"\$(?:(\d|[A-Za-z_]\w*)|\{(\w+)(%/|:-(?:[^{}]|\$\{\w+\})*)?\})")
 ESTE_REPO = re.compile(r"""(?:\$\(|`)\s*(?:pwd|git(?:\s+-C\s+("[^"]*"|'[^']*'|[^\s"']+))?\s+rev-parse\s+--show-toplevel)\s*(?:2>\s*/dev/null\s*)?[)`]""")
 SHELLS = {"sh", "bash", "zsh"}
 ANTES = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "export", "local", "declare", "readonly"}  # y después, un comando
@@ -86,7 +88,10 @@ CON_VALOR = {"-a", "-A", "-b", "-B", "-F", "-H", "-l", "-m", "-p", "-r", "-t", "
              "--body-file", "--head", "--label", "--match-head-commit", "--milestone", "--project", "--recover", "--reviewer", "--subject",
              "--template", "--title"}  # de `gh pr create` y `gh pr merge`
 TOPE = 5000  # comandos recorridos: de ahí en más un `for` da una vuelta y una función no se abre
-NO_CORRIO = re.compile(rb"doesn't want to proceed|requested permissions to use|Permission to use|PreToolUse:\w+ hook error")
+NO_CORRIO = re.compile(r"\s*(?:<tool_use_error>)?(?:The user doesn't want to (?:proceed|take this action)|Claude requested permissions to use|"
+                       r"Permission (?:to use|for this) |PreToolUse:\w+ hook error|Cancelled: parallel tool call)")
+TEMPORALES = {str(Path(d).resolve()) for d in ("/tmp", tempfile.gettempdir())}  # un repo de prueba no es un proyecto
+WORKTREES: dict[str, str] = {}  # los que creó la sesión: al cerrar, muchos ya se borraron
 
 
 def segundos(iso: str) -> float:
@@ -229,11 +234,41 @@ def repo_de(carpeta: str) -> str | None:
     for propio, nombre in ((VAULT.resolve(), "second-brain"), (REPO, "second-brain-system")):
         if propio == real or propio in real.parents:
             return nombre  # aunque su remoto se llame distinto
+    if not real.exists():
+        return repo_borrado(real)
     url = correr_git(carpeta, "remote", "get-url", "origin").strip().rstrip("/")
     if url:
         return re.sub(r"\.git$", "", re.split(r"[/:]", url)[-1]).lower()
-    m = re.search(r"/code/(\w[^/]*)", carpeta)  # worktree ya borrado, o repo sin remoto
-    return re.sub(r"-wt$", "", m.group(1)).lower() if m else None
+    comun = correr_git(carpeta, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()  # desde un worktree, el del principal
+    if not comun:
+        return por_nombre(real)
+    raiz = Path(re.sub(r"/?\.git$", "", comun))
+    return None if TEMPORALES & {str(p) for p in raiz.parents} else raiz.name.lower()
+
+
+def por_nombre(real: Path) -> str | None:
+    """~/code/aurora-wt/login → aurora."""
+    m = re.search(r"/code/(\w[^/]*)", str(real))
+    return re.sub(r"-wt$", "", m[1]).lower() if m else None
+
+
+def repo_borrado(real: Path) -> str | None:
+    """El de una carpeta que ya no está: casi siempre, un worktree que se borró al mergear."""
+    for p in (real, *real.parents):
+        if str(p) in WORKTREES:
+            return WORKTREES[str(p)]
+    si_no = por_nombre(real)
+    while not real.parent.exists():
+        real = real.parent
+    nombre = real.name
+    while "-" in nombre:  # app-login, al lado de app
+        nombre = nombre.rpartition("-")[0]
+        if nombre and (real.parent / nombre / ".git").exists():
+            return repo_de(str(real.parent / nombre))
+    raiz = correr_git(real.parent, "rev-parse", "--show-toplevel").strip()
+    if raiz and Path(raiz) != Path.home().resolve():  # app/.claude/worktrees/login
+        return repo_de(raiz)
+    return si_no
 
 
 def repo_del_pr(args: list[str]) -> str | None:
@@ -261,7 +296,7 @@ def trabajo(comando: str, cwd: str, variables: dict | None = None) -> list[tuple
         def una(m):
             nombre, si = m[1] or m[2], m[3] or ""
             v = aca if nombre == "PWD" else variables.get(nombre)
-            return (v or si[2:]) if si[:2] == ":-" else m[0] if v is None else v.rstrip("/") if si else v
+            return (v or valor(si[2:])) if si[:2] == ":-" else m[0] if v is None else v.rstrip("/") if si else v
         texto = ESTE_REPO.sub(lambda m: ruta(valor(m[1].strip("\"'")), aca) if m[1] else aca, texto)
         texto = VARIABLE.sub(una, texto)
         return texto if len(texto) < 4000 else "$"  # A=$A$A muchas veces
@@ -319,6 +354,8 @@ def trabajo(comando: str, cwd: str, variables: dict | None = None) -> list[tuple
         if not w:
             return i
         que, args = os.path.basename(w[0]), w[1:]
+        if que == "gh" and args[1:2] in (["-R"], ["--repo"]):  # gh pr -R acme/faro merge 3
+            args = [args[0], *args[3:4], *args[1:3], *args[4:]]
         ayuda = {"--dry-run", "--help"} & set(args)
         if que == "for" and args:
             fin = cierre(i - 1, hasta, {"for", "while", "until", "select"}, "done")
@@ -355,6 +392,12 @@ def trabajo(comando: str, cwd: str, variables: dict | None = None) -> list[tuple
                 if args[0] == "-C" and args[1:]:
                     donde = ruta(valor(args[1]), donde)
                 args = args[2 if args[0] in ("-C", "-c", "--git-dir", "--work-tree") else 1:]
+            if args[:2] == ["worktree", "add"]:
+                resto = iter(args[2:])
+                nueva = next((valor(a) for a in resto if a[:1] != "-" or a in ("-b", "-B", "--reason") and not next(resto, "")), "$")
+                nueva = ruta(nueva, donde)
+                if "$" not in nueva and repo_de(donde):
+                    WORKTREES[str(Path(nueva).resolve())] = repo_de(donde)
             if args[:1] in (["commit"], ["push"]) and not ayuda and not (args[0] == "push" and "-n" in args):
                 hechos.append((repo_de(donde), args[0], False))
         elif que == "gh" and args[:1] == ["pr"] and args[1:2] in (["merge"], ["create"]) and not ayuda:
@@ -381,16 +424,20 @@ def escribe_vault(nombre: str, entrada: dict) -> bool:
 
 
 def nuevo() -> dict:
-    return {"leido": 0, "agente": None, "pend": {}, "vault": 0.0, "commits": [], "aviso": 0.0}
+    return {"leido": 0, "agente": None, "pend": {}, "vault": 0.0, "commits": [], "aviso": 0.0, "worktrees": {}}
+
+
+def texto_de(contenido) -> str:
+    return contenido if isinstance(contenido, str) else " ".join(str(b.get("text") or "") for b in contenido or [] if isinstance(b, dict))
 
 
 def rechazos(linea: bytes) -> set[str]:
     """Los tool_use que no llegaron a correr: los rechazó el usuario, un permiso o un hook."""
-    if b'"is_error":true' not in linea.replace(b'": ', b'":') or not NO_CORRIO.search(linea):
+    if b'"is_error":true' not in linea.replace(b'": ', b'":'):
         return set()
     contenido = (cargar(linea).get("message") or {}).get("content")
     return {b.get("tool_use_id") for b in contenido if isinstance(b, dict) and b.get("is_error")
-            and NO_CORRIO.search(json.dumps(b.get("content")).encode())} if isinstance(contenido, list) else set()
+            and NO_CORRIO.match(texto_de(b.get("content")))} if isinstance(contenido, list) else set()
 
 
 def sumar(e: dict, d: dict, no_corrio: frozenset | set = frozenset()) -> None:
@@ -405,8 +452,7 @@ def _sumar(e: dict, d: dict, no_corrio: frozenset | set) -> None:
     if d.get("isSidechain"):
         return
     if e["agente"] is None and d.get("type") == "user" and not d.get("isMeta"):
-        c = (d.get("message") or {}).get("content")
-        t = c if isinstance(c, str) else " ".join(b.get("text", "") for b in c or [] if isinstance(b, dict))
+        t = texto_de((d.get("message") or {}).get("content"))
         if t.strip() and not t.lstrip().startswith("<"):
             e["agente"] = bool(AGENTE.match(t)) or str(d.get("entrypoint", "")).startswith("sdk")
     if d.get("type") != "assistant":
@@ -424,6 +470,7 @@ def _sumar(e: dict, d: dict, no_corrio: frozenset | set) -> None:
         pr = PR_MCP.match(nombre)
         if pr and entrada.get("repo"):
             hechos.append((str(entrada["repo"]).lower(), f"pr {pr[1]}", pr[1] == "merge"))
+        e["worktrees"] = {**e["worktrees"], **WORKTREES}
         for repo, que, fuerte in hechos:
             if (repo, que) == ("second-brain", "commit"):
                 e["commits"] = [*e["commits"][-50:], t]
@@ -441,15 +488,19 @@ def notas_por_repo() -> dict[str, list[str]]:
     """Las notas de proyecto o entregable que nombran cada repo en su frontmatter (`repos:` o `repo:`)."""
     mapa: dict[str, list[str]] = {}
     for p in sorted(p for p in (VAULT / "Projects").rglob("*.md") if p.is_file()):
-        with open(p, encoding="utf-8", errors="replace") as f:
-            cabeza = f.read(4000)
+        try:
+            with open(p, encoding="utf-8", errors="replace") as f:
+                cabeza = f.read(4000)
+        except OSError:  # una nota que no se puede leer no apaga el resto
+            continue
         if not cabeza.startswith("---"):
             continue
         fm = cabeza.split("\n---", 1)[0]
         if not re.search(r"^type:\s*[\"']?(project|entregable)\b", fm, re.M):
             continue
         for valor in re.findall(r"^repos?:[ \t]*(.*(?:\n[ \t]*- .+)*)", fm, re.M):
-            for r in re.findall(r"[\w./~-]*\w", valor):
+            enteros = [x for c in re.findall(r"\"([^\"\n]+)\"|'([^'\n]+)'", valor) for x in c if x]  # con espacios, entre comillas
+            for r in [*enteros, *re.findall(r"[\w./~-]*\w", valor)]:
                 rel = str(p.relative_to(VAULT))
                 notas = mapa.setdefault(re.sub(r"\.git$", "", os.path.basename(r)).lower(), [])
                 if rel not in notas:
@@ -480,7 +531,7 @@ def cambio(nota: str, desde: float, hasta: float | None = None) -> bool:
 
 def anoto(e: dict, desde: float) -> bool:
     """¿Esta sesión escribió en el vault algo de un proyecto, una persona…? Lo que hizo por Bash se ve en sus commits."""
-    return e["vault"] >= desde or any(git("log", f"--since={int(t) - 5}", f"--until={int(t) + 180}", "--format=%h", "--", *CARPETAS)
+    return e["vault"] >= desde or any(git("log", f"--since={int(t) - 5}", f"--until={int(t) + 600}", "--format=%h", "--", *CARPETAS)
                                       for t in e["commits"] if t >= desde)
 
 
@@ -575,6 +626,7 @@ def hook() -> int:
         return 0
     archivo = ESTADO / f"{transcript.stem}.json"
     e = previo(archivo)
+    WORKTREES.update(e["worktrees"])
     leer_nuevo(transcript, e)
 
     def marca(repo, tipo="sin-nota"):  # un archivo vacío por cada cosa ya avisada: su fecha es la del aviso
@@ -587,7 +639,8 @@ def hook() -> int:
     corriendo = [t for t in evento.get("background_tasks") or []
                  if t.get("status") not in ("completed", "failed", "killed", "stopped", "cancelled", "canceled")]
     viejo = min((p["desde"] for p in e["pend"].values()), default=time.time()) < time.time() - CON_ALGO_CORRIENDO
-    if not e["agente"] and e["pend"] and not evento.get("stop_hook_active") and (viejo or not corriendo):
+    merge = any(p["fuerte"] for p in e["pend"].values())
+    if not e["agente"] and e["pend"] and not evento.get("stop_hook_active") and (viejo or merge or not corriendo):
         lista = faltan(e, time.time(), notas_por_repo(), avisado=lambda r: marca(r).stat().st_mtime if marca(r).exists() else 0.0)
         lista = [x for x in lista if not esta_vez(x).exists()]
     if lista:

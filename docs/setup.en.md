@@ -70,7 +70,7 @@ If you plan to keep your own changes to the system, fork it and clone your fork.
 python3 scripts/setup.py vault
 ```
 
-It builds `~/second-brain`, ready to use: the folders, a home page, one map per context (work, study, life), the templates, the schema, two checks and a link to the planner. It gets its own git history. If you already have a vault there, it adds only what's missing and doesn't touch any of your notes: `--dry-run` shows the list first. Once it's built, you can delete what you don't use: it won't create it again.
+It builds `~/second-brain`, ready to use: the folders, a home page, one map per context (work, study, life), the templates, the schema, two checks and a link to the planner. It gets its own git history. If you already have a vault there, it adds only what's missing and doesn't touch any of your notes: `--dry-run` shows the list first. If it already has a `.gitignore`, it adds a few lines to keep the link to the planner, and the files where plugins often store keys, out of the history. Once it's built, you can delete what you don't use: it won't create it again.
 
 The path is fixed. If your vault lives somewhere else, link it first: `ln -s "/path/to/your/vault" ~/second-brain`.
 
@@ -109,7 +109,7 @@ The first shows what will change and the second does it. It touches four things 
 
 The two hooks:
 
-- **On closing.** If a session committed or pushed, created or merged a PR, or opened your chats or your email, and that project's note didn't change, the hook stops it once and tells the agent which note is missing. Small things remind you every two hours at most; a merge, always.
+- **On closing.** If a session committed or pushed, created or merged a PR, or opened your chats or your email, and that project's note didn't change, the hook stops it once and tells the agent which note is missing. A merge always triggers it. Small things, every two hours at most, and while something runs in the background (another agent, a server) they wait up to three.
   - The note is found through the `repos:` field in its header.
   - For a repo no note names, it reminds you once a week. If it doesn't need a note, exclude it in `state/config.json`: `"vault_al_dia": {"sin_nota": ["the-repo"]}`.
   - The chats `/entrada` reads don't count, because it does its own recording.

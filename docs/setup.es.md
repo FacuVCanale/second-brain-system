@@ -68,7 +68,7 @@ Si vas a guardar cambios tuyos en el sistema, hacé un fork y cloná el tuyo. **
 python3 scripts/setup.py vault
 ```
 
-Arma `~/second-brain` listo para usar: las carpetas, una página de inicio, un mapa por contexto (trabajo, estudio, vida), las plantillas, el schema, dos chequeos y un enlace al planner. Le crea su propio historial de git. Si ya tenés un vault ahí, agrega sólo lo que falta y no toca ninguna nota tuya: con `--dry-run` ves la lista antes. Una vez armado, podés borrar lo que no uses: no lo vuelve a crear.
+Arma `~/second-brain` listo para usar: las carpetas, una página de inicio, un mapa por contexto (trabajo, estudio, vida), las plantillas, el schema, dos chequeos y un enlace al planner. Le crea su propio historial de git. Si ya tenés un vault ahí, agrega sólo lo que falta y no toca ninguna nota tuya: con `--dry-run` ves la lista antes. Si ya tiene un `.gitignore`, le suma unas líneas para que no entren al historial el enlace al planner ni los archivos donde los plugins suelen guardar claves. Una vez armado, podés borrar lo que no uses: no lo vuelve a crear.
 
 La ruta es fija. Si tu vault vive en otro lado, enlazalo antes: `ln -s "/ruta/a/tu/vault" ~/second-brain`.
 
@@ -107,7 +107,7 @@ El primero muestra qué va a cambiar y el segundo lo hace. Toca cuatro cosas de 
 
 Los dos hooks:
 
-- **Al cerrar.** Si una sesión hizo un commit o un push, creó o mergeó un PR, o abrió tus chats o tu mail, y la nota de ese proyecto no cambió, la frena una vez y le dice al agente qué nota falta. Lo chico avisa como mucho cada dos horas; un merge, siempre.
+- **Al cerrar.** Si una sesión hizo un commit o un push, creó o mergeó un PR, o abrió tus chats o tu mail, y la nota de ese proyecto no cambió, la frena una vez y le dice al agente qué nota falta. Un merge avisa siempre. Lo chico, como mucho cada dos horas, y con algo corriendo de fondo (otro agente, un servidor) espera hasta tres.
   - La nota se encuentra por el campo `repos:` de su encabezado.
   - Por un repo que ninguna nota nombra, avisa una vez por semana. Si no lleva nota, excluilo en `state/config.json`: `"vault_al_dia": {"sin_nota": ["el-repo"]}`.
   - Los chats que lee `/entrada` no cuentan, porque los anota ella.
