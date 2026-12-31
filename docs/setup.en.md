@@ -171,7 +171,7 @@ With `uv` and `ffmpeg` you're set. The first time it downloads a model of about 
 
 ### What you jot down
 
-Nothing to install. From Claude Code, `/capturar <text>`. From Obsidian, a note in `Inbox/`.
+Nothing to install. In Claude Code, opened in this repo, `/capturar <text>`. From Obsidian, a note in `Inbox/`.
 
 ## 6. The backups
 
@@ -202,7 +202,7 @@ That's it. My day is `/plan-hoy` in the morning, `/entrada` when things have pil
 
 ## On a second machine
 
-The order changes, so you don't overwrite what you already have:
+First, [the backups](#6-the-backups) have to exist on the first machine: everything comes from there. The order changes, so you don't overwrite what you already have:
 
 1. [The basics](#1-the-basics), same as above.
 2. The vault is cloned, not built: `gh repo clone second-brain ~/second-brain`. Then `python3 scripts/setup.py vault` adds only the link to the planner.

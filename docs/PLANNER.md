@@ -101,12 +101,13 @@ Las tareas hechas se guardan con su línea en `state/tasks-archive.md`; los mile
 ## Control y limpieza de tareas
 
 - `python3 scripts/control-tareas.py` marca lo que quedó viejo en `state/tasks.md`: issues cerrados, PRs que nombran una tarea, `depende:` rotos, vencidas, esperas largas y milestones sin `cierra cuando:`. No usa LLM ni escribe nada. `/plan-hoy` lo corre al empezar.
-- `scripts/limpieza-semanal.sh` (sólo macOS) corre los domingos a las 06:00 (en la `limpieza_zona` de `state/config.json`) y deja `reviews/limpieza-semanal-YYYY-MM-DD.md`; se aplica en el chat con la skill `limpieza-semanal`: lo ya hecho se cierra directo y el resto lo aprobás. Usa `claude -p` en sólo lectura, así que consume cuota. `--dry-run` dice qué decidiría ahora. Log en `~/Library/Logs/planner-limpieza-semanal.log`. En macOS se instala así, desde la raíz del repo:
+- `scripts/limpieza-semanal.sh` (sólo macOS) corre los domingos a las 06:00 (en la `limpieza_zona` de `state/config.json`) y deja `reviews/limpieza-semanal-YYYY-MM-DD.md`; se aplica en el chat con la skill `limpieza-semanal`: lo ya hecho se cierra directo y el resto lo aprobás. Usa `claude -p` en sólo lectura, así que consume cuota. `--dry-run` dice qué decidiría ahora. Log en `~/Library/Logs/planner-limpieza-semanal.log`. En macOS se instala así, desde la raíz del repo (y se reinstala igual si lo moviste):
 
   ```bash
   mkdir -p ~/Library/LaunchAgents
   P=~/Library/LaunchAgents/com.cc-life-planner.limpieza-semanal.plist
   sed "s#__REPO__#$PWD#; s#__HOME__#$HOME#g" scripts/launchd/com.cc-life-planner.limpieza-semanal.plist > "$P"
+  launchctl bootout gui/$(id -u)/com.cc-life-planner.limpieza-semanal 2>/dev/null
   launchctl bootstrap gui/$(id -u) "$P"
   ```
 - Tests: `python3 -m unittest discover -s scripts/tests` y `node --test viewer`.

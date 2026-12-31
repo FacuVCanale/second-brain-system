@@ -125,7 +125,8 @@ def whatsapp(desde: date, zona) -> str:
 def vault(desde: date, carpeta: Path) -> str:
     aviso = ""
     try:
-        correr(["git", "pull", "-q", "--ff-only"], 40, carpeta)
+        if correr(["git", "remote"], cwd=carpeta):  # la copia en GitHub es opcional
+            correr(["git", "pull", "-q", "--ff-only"], 40, carpeta)
     except Exception as e:  # lo local igual sirve
         aviso = f"NO SE PUDO actualizar el vault, va lo local: {e}\n\n"
     notas = correr(["git", "-c", "core.quotepath=off", "log", f"--since={desde}", "--name-only", "--pretty="],
@@ -167,7 +168,7 @@ def main() -> int:
     }
     disponible = {
         "Agentes": bool(config["agentes"]),
-        "PRs abiertas": bool(shutil.which("gh")),
+        "PRs abiertas": bool(shutil.which("gh")) and subprocess.run(["gh", "auth", "token"], capture_output=True).returncode == 0,
         "Vault": (config["vault"] / ".git").exists(),
         "WhatsApp": bool(shutil.which("wacli")) and CHATS.exists(),
     }

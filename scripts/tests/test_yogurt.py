@@ -82,6 +82,23 @@ class Yogurt(unittest.TestCase):
         out = self.y("capturas", "aaa1")[1]
         self.assertIn("[0:02:05]", out); self.assertNotIn("antes", out); self.assertNotIn("despues", out)
 
+    def test_capturas_donde_las_guarda_la_mac(self):
+        casa, bin_ = Path(self.tmp.name, "casa"), Path(self.tmp.name, "bin")
+        bin_.mkdir(); (casa / "otra").mkdir(parents=True)
+        entorno = {**os.environ, "YOGURT_DIR": self.tmp.name, "HOME": str(casa), "PATH": f"{bin_}:{os.environ['PATH']}"}
+        entorno.pop("CAPTURAS_DIR", None)
+        def capturas():
+            r = subprocess.run([sys.executable, str(AQUI / "yogurt.py"), "capturas", "aaa1"], capture_output=True, text=True, env=entorno)
+            return r.returncode, r.stdout + r.stderr
+        for responde, carpeta in (("exit 1", casa / "Desktop"), ("echo '~/otra'", casa / "otra")):
+            (bin_ / "defaults").write_text(f"#!/bin/sh\n{responde}\n"); (bin_ / "defaults").chmod(0o755)
+            if not carpeta.exists():
+                codigo, out = capturas()
+                self.assertEqual(codigo, 1); self.assertIn("No pude leer", out)
+                carpeta.mkdir()
+            p = carpeta / "c.png"; p.touch(); os.utime(p, ((T0 + 125_000) / 1000,) * 2)
+            self.assertIn(str(p), capturas()[1])
+
     def test_capturas_de_una_reunion_retomada_van_con_hora_de_reloj(self):
         p = self.cap / "x.png"; p.touch(); os.utime(p, ((T0 - 60_000_000 + 8_000_000) / 1000,) * 2)
         out = self.y("capturas", "iii1")[1]

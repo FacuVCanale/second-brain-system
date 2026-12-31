@@ -15,7 +15,17 @@ from datetime import datetime
 from pathlib import Path
 
 DATOS = Path(os.environ.get("YOGURT_DIR", Path.home() / "Library/Application Support/Yogurt"))
-CAPTURAS = Path(os.environ.get("CAPTURAS_DIR", Path.home() / "Pictures/Capturas"))
+
+
+def carpeta_de_capturas():
+    """Donde la Mac guarda las capturas: el Escritorio, salvo que se haya elegido otra."""
+    elegida = os.environ.get("CAPTURAS_DIR")
+    if not elegida:
+        try:
+            elegida = subprocess.run(["defaults", "read", "com.apple.screencapture", "location"], capture_output=True, text=True).stdout.strip()
+        except OSError:  # no es una Mac
+            pass
+    return Path(elegida or "~/Desktop").expanduser()
 
 
 def nombre():
@@ -200,7 +210,12 @@ def cmd_capturas(con, a):
     def sacada(p):
         st = p.stat()
         return min(st.st_mtime, getattr(st, "st_birthtime", st.st_mtime))  # editarla después no la mueve
-    fotos = sorted((sacada(p), p) for p in CAPTURAS.glob("*") if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".heic"))
+    carpeta = carpeta_de_capturas()
+    try:
+        archivos = list(carpeta.iterdir())
+    except OSError as e:  # la Mac puede no dejar que la terminal lea el Escritorio
+        sys.exit(f"No pude leer las capturas de {carpeta}: {e.strerror}. Si están en otra, va en CAPTURAS_DIR.")
+    fotos = sorted((sacada(p), p) for p in archivos if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".heic") and p.exists())
     fotos = [(t, p) for t, p in fotos if ini <= t <= fin + 60]
     cortada = fin - ini - (m["duration_ms"] or 0) / 1000 > 120
     if cortada and fotos:
@@ -209,7 +224,7 @@ def cmd_capturas(con, a):
     for t, p in fotos:
         print(f"[{datetime.fromtimestamp(t):%H:%M:%S}]" if cortada else f"[{hora((t - ini) * 1000)}]", p)
     if not fotos:
-        print(f"Ninguna captura en {CAPTURAS} durante la reunión.")
+        print(f"Ninguna captura en {carpeta} durante la reunión.")
 
 
 def main():

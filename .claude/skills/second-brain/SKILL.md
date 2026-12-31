@@ -59,8 +59,8 @@ Cada vez que escribís en el vault, al terminar el tramo:
 git -C ~/second-brain status --short                          # lo ajeno a tu tarea no se incluye
 git -C ~/second-brain add <rutas que escribiste>
 git -C ~/second-brain commit -m "<qué y de dónde, una línea>"
-git -C ~/second-brain pull --rebase --autostash origin main   # si el remoto avanzó
-git -C ~/second-brain push origin main:main                   # sólo fast-forward, nunca --force
+git -C ~/second-brain pull --rebase --autostash               # si el remoto avanzó
+git -C ~/second-brain push origin HEAD                        # sólo fast-forward, nunca --force
 ```
 
 - Si el vault todavía no tiene un remoto (`git remote` no muestra nada), el commit alcanza: decilo una vez, sin repetirlo en cada cierre.

@@ -220,8 +220,10 @@ def planner():
     if config.get("drive") is False or not config:
         yield OPCIONAL, "copia del planner en Google Drive", "docs/SYNC.md"
     else:
-        ok = "gdrive:" in correr("rclone", "listremotes")[1].split()
-        yield SI if ok else NO, "copia del planner en Google Drive", "docs/SYNC.md"
+        cache = re.search(r"Cache dir:\s*(.+)", correr("rclone", "config", "paths")[1])
+        clave = re.sub(r"[\s\\/:?*]", "_", str(REPO / "state")).strip("_")  # así nombra rclone lo que ya sincronizó
+        ok = cache and any(p.name.startswith(clave + "..") and p.suffix == ".lst" for p in Path(cache[1].strip(), "bisync").glob("*"))
+        yield SI if ok else NO, "copia del planner en Google Drive", "docs/SYNC.md; si ya está configurada, ./scripts/drive-sync.sh resync"
     if MAC:
         plists = [leer_plist(p) for p in (CASA / "Library/LaunchAgents").glob("*limpieza-semanal*.plist")]
         ok = any(Path(str(a)).exists() for p in plists for a in p.get("ProgramArguments") or [] if "limpieza-semanal.sh" in str(a))
@@ -291,7 +293,13 @@ def armar_vault(seco):
     enlazar = roto(enlace) or not enlace.exists()
     if enlazar:
         print(f"  + life-planner → {REPO}")
-    if not (nuevos or carpetas or enlazar):
+    ignorados = VAULT / ".gitignore"
+    previo = ignorados.read_bytes() if ignorados.exists() else b""
+    ignorar = (enlazar or enlace.is_symlink()) and Path(".gitignore") not in [d for _, d in nuevos] and \
+        not any(x.strip().strip(b"/") == b"life-planner" for x in previo.splitlines())
+    if ignorar:
+        print("  + /life-planner en tu .gitignore: el enlace vale sólo en esta máquina")
+    if not (nuevos or carpetas or enlazar or ignorar):
         print("  no falta nada")
     if seco:
         print("No escribí nada.")
@@ -311,6 +319,9 @@ def armar_vault(seco):
             enlace.symlink_to(REPO, target_is_directory=True)
         except OSError as e:
             print(f"  no pude crear el enlace al planner ({e}); el resto quedó")
+    if ignorar:
+        with open(ignorados, "ab") as f:
+            f.write((b"\n" if previo and not previo.endswith(b"\n") else b"") + b"/life-planner\n")
     if vacio:
         if identidad() and all(correr(*c)[0] for c in PRIMER_COMMIT):
             print("Primer commit hecho.")

@@ -81,6 +81,21 @@ class Mensajes(unittest.TestCase):
         self.assertIn("Ana: hola", texto)
 
 
+class Vault(unittest.TestCase):
+    def test_sin_copia_en_github_no_es_una_falla(self):
+        with tempfile.TemporaryDirectory() as d:
+            def git(*a):
+                subprocess.run(["git", "-c", "user.name=Ana", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false", *a], cwd=d, check=True, capture_output=True)
+            git("init", "-q")
+            Path(d, "ana.md").write_text("x")
+            git("add", "-A"); git("commit", "-qm", "una nota")
+            hace = date.today() - timedelta(days=2)
+            sale = juntar.vault(hace, Path(d))
+            self.assertNotIn("NO SE PUDO", sale); self.assertIn("ana.md", sale)
+            git("remote", "add", "origin", str(Path(d, "no-esta")))
+            self.assertIn("NO SE PUDO", juntar.vault(hace, Path(d)))
+
+
 class Config(unittest.TestCase):
     def test_sin_nada_y_con_todo(self):
         self.assertEqual(juntar.leer_config("{}"), {"vault": Path.home() / "second-brain", "agentes": []})

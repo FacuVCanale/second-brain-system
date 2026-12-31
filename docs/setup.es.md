@@ -169,7 +169,7 @@ Con `uv` y `ffmpeg` ya está. La primera vez baja un modelo de unos 3 GB y despu
 
 ### Lo que anotás al pasar
 
-No hay que instalar nada. Desde Claude Code, `/capturar <texto>`. Desde Obsidian, una nota en `Inbox/`.
+No hay que instalar nada. En Claude Code, abierto en este repo, `/capturar <texto>`. Desde Obsidian, una nota en `Inbox/`.
 
 ## 6. Las copias
 
@@ -200,7 +200,7 @@ Con eso ya está. Mi día es `/plan-hoy` a la mañana, `/entrada` cuando se junt
 
 ## En una segunda máquina
 
-El orden cambia, para no pisar lo que ya tenés:
+Antes, en la primera, tienen que estar hechas [las copias](#6-las-copias): de ahí sale todo. El orden cambia, para no pisar lo que ya tenés:
 
 1. [Lo básico](#1-lo-básico), igual.
 2. El vault se clona, no se arma: `gh repo clone second-brain ~/second-brain`. Después, `python3 scripts/setup.py vault` le agrega sólo el enlace al planner.

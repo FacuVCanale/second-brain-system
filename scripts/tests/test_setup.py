@@ -147,6 +147,37 @@ class Vault(Base):
         self.assertFalse((self.vault / "MOCs/Vida.md").exists())
         self.assertEqual((self.vault / "life-planner").resolve(), REPO)
 
+    def test_el_enlace_al_planner_no_se_sube_en_un_vault_propio(self):
+        self.vault.mkdir()
+        for antes, despues in (("*.tmp", "*.tmp\n/life-planner\n"), ("life-planner/\n", "life-planner/\n")):
+            (self.vault / ".gitignore").write_text(antes)
+            self.correr("vault", "--dry-run")
+            self.assertEqual((self.vault / ".gitignore").read_text(), antes)
+            for _ in range(2):
+                self.correr("vault")
+                self.assertEqual((self.vault / ".gitignore").read_text(), despues)
+
+    def test_una_carpeta_life_planner_del_usuario_si_se_sube(self):
+        (self.vault / "life-planner").mkdir(parents=True)
+        (self.vault / ".gitignore").write_text("*.tmp\n")
+        self.correr("vault")
+        self.assertEqual((self.vault / ".gitignore").read_text(), "*.tmp\n")
+
+    def test_drive_esta_recien_despues_del_resync(self):
+        falso = self.casa / "mi repo"
+        (falso / "state").mkdir(parents=True)
+        (falso / "state/config.json").write_text('{"drive": true}')
+        cache = self.casa / "cache de rclone"
+        (cache / "bisync").mkdir(parents=True)
+        self.s.REPO, antes = falso, self.s.correr
+        self.s.correr = lambda *c, **k: (True, f"Config file: /x\nCache dir:   {cache}\nTemp dir: /y") if c[0] == "rclone" else antes(*c, **k)
+        def marca():
+            return [m for m, n, _ in self.s.planner() if "Drive" in n]
+        (cache / "bisync/otro_repo_state..gdrive_life-planner_state.path1.lst").touch()
+        self.assertEqual(marca(), [self.s.NO])
+        (cache / "bisync" / (str(falso / "state").strip("/").replace("/", "_").replace(" ", "_") + "..gdrive_life-planner_state.path1.lst")).touch()
+        self.assertEqual(marca(), [self.s.SI])
+
     def test_avisa_si_el_vault_es_publico(self):
         self.correr("vault")
         self.git("remote", "add", "origin", "https://github.com/ana/second-brain.git")

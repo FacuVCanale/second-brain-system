@@ -40,7 +40,7 @@ En vez de `ultima` va el principio del id o parte del título.
 
 Yogurt no guarda la pantalla. En el transcript queda «mirá esto», «acá mejor métrica», sin el número.
 
-1. `capturas`: lo que el usuario haya sacado con el atajo de la Mac durante la reunión. Se miran todas.
+1. `capturas`: lo que el usuario haya sacado con el atajo de la Mac durante la reunión, en la carpeta donde la Mac las guarda (`CAPTURAS_DIR` si están en otra). Se miran todas.
 2. Listá, con su hora, lo que se señaló y no se dijo: tablas, cifras, nombres, links.
 3. Buscalo en la fuente de lo que se compartió: el repo del proyecto (`git fetch` y `git show origin/<rama>:…`, sin cambiar de rama), el PDF o las slides, Drive, el mail o el chat.
 4. Lo que falte y cambie una decisión, una tarea o una cifra se le pide al usuario en un solo mensaje («¿tenés las slides de X?»). Lo demás va a la nota como «se mostró y no quedó registrado».
