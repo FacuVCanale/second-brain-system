@@ -25,7 +25,7 @@ python3 scripts/setup.py
 ```
 
 > [!NOTE]
-> I use it on a Mac with Apple Silicon, and the commands are for that. Yogurt and the weekly cleanup are Mac only. The rest should work on Linux, but I haven't tried it. On Windows the planner works; the rest is untested too.
+> I use it on a Mac with Apple Silicon, and the commands are for that. The weekly cleanup and reading Yogurt's meetings only work on a Mac. The rest should work on Linux, but I haven't tried it. On Windows the planner works; the rest is untested too.
 >
 > The agent, the commands and the starter vault are in Spanish. You can ask the agent to work in English and to translate the vault's pages. Leave the section titles of project notes (`## Estado actual`, `## Cierre`, `## Aprendizajes`, `## Tasks activas`) and the schema's values as they are: the scripts read them.
 
@@ -37,13 +37,15 @@ You need [Homebrew](https://brew.sh).
 brew install git node python uv ffmpeg gh rclone
 curl -fsSL https://claude.ai/install.sh | bash
 gh auth login
+git config --global user.name "Your name"
+git config --global user.email "you@example.com"
 ```
 
 | Program | What for |
 |---|---|
 | [Claude Code](https://code.claude.com/docs/en/setup) | the agent. It needs a paid Claude plan |
 | `git` and `gh` | the vault's history and its private copy on GitHub |
-| `node` and `python` | the viewer and the scripts |
+| `node` and `python` | the viewer and the scripts. Node 18 is enough for the planner; connecting the agent to the vault asks for 22.12 or later |
 | `uv` and `ffmpeg` | turning audio into text. If you don't care for it, skip them |
 | `rclone` | the planner's copy on Google Drive |
 
@@ -63,7 +65,7 @@ If you plan to keep your own changes to the system, fork it and clone your fork.
 python3 scripts/setup.py vault
 ```
 
-It builds `~/second-brain`, ready to use: the folders, a home page, one map per context (work, study, life), the templates, the schema, two checks and a link to the planner. It gets its own git history. If you already have a vault there, it adds only what's missing and doesn't touch any of your notes: `--dry-run` shows the list first.
+It builds `~/second-brain`, ready to use: the folders, a home page, one map per context (work, study, life), the templates, the schema, two checks and a link to the planner. It gets its own git history. If you already have a vault there, it adds only what's missing and doesn't touch any of your notes: `--dry-run` shows the list first. Once it's built, it won't put back what you take out.
 
 The path is fixed. If your vault lives somewhere else, link it first: `ln -s "/path/to/your/vault" ~/second-brain`.
 
@@ -82,7 +84,7 @@ Open `~/second-brain` with "Open folder as vault". In Settings → Community plu
 | [Dataview](https://obsidian.md/plugins?id=dataview) | the tables that fill themselves. Without it, the home page looks empty | nothing |
 | [Templater](https://obsidian.md/plugins?id=templater-obsidian) | creating a note from a template | "Template folder location": `Templates` |
 | [Tasks](https://obsidian.md/plugins?id=obsidian-tasks-plugin) | gathering the to-dos from meetings | nothing |
-| [Git](https://obsidian.md/plugins?id=obsidian-git) | saving what you edit by hand | "Auto commit-and-sync interval": 10, and "Pull on startup" on |
+| [Git](https://obsidian.md/plugins?id=obsidian-git) | saving what you edit by hand, automatically | "Auto commit-and-sync interval": 10, and "Pull on startup" on. Install it after [the GitHub copy](#6-the-backups): without one, it keeps asking for a destination |
 
 ## 3. The agent
 
@@ -91,18 +93,18 @@ python3 scripts/setup.py agente --dry-run
 python3 scripts/setup.py agente
 ```
 
-The first shows what will change and the second does it. It touches four things in your `~/.claude` folder, and applies to all your sessions, not just the ones in this repo:
+The first shows what will change and the second does it. It touches four things in Claude Code's configuration, and applies to all your sessions, not just the ones in this repo:
 
 | What | What for | How to skip it |
 |---|---|---|
 | **Skills** | using `entrada`, `panorama`, `second-brain`, `yogurt-os` and `escuchar-audios` from any folder. They're links to this repo, so a `git pull` updates them | `--sin skills` |
 | **Hooks** | two automatic reminders, below. Before touching your `settings.json` it leaves a copy next to it | `--sin hooks` |
 | **MCP** | [`mcpvault`](https://github.com/bitbonsai/mcpvault), which lets the agent search and edit notes | `--sin mcp` |
-| **CLAUDE.md** | a section at the end that tells it the vault exists and when to open it | `--sin claude-md` |
+| **CLAUDE.md** | a section at the end that tells it the vault exists and when to open it. It leaves a copy too | `--sin claude-md` |
 
 The two hooks:
 
-- **On closing.** If a session committed, pushed or merged, or read messages from other people, and that project's note didn't change, it won't close until it records it or says there was nothing to record. The note is found through the `repos:` field in its header.
+- **On closing.** If a session committed or pushed, created or merged a PR, or opened your chats or your email, and that project's note didn't change, the agent won't close until it records it or says there was nothing to record. The note is found through the `repos:` field in its header. For a repo no note names, it reminds you once a week, and if it doesn't need a note you exclude it in `state/config.json`: `"vault_al_dia": {"sin_nota": ["the-repo"]}`. The chats `/entrada` reads don't count, because it does its own recording.
 - **On editing a convention.** If it's no longer short, it tells the agent what to move to a lesson.
 
 To take it all out: delete the five links in `~/.claude/skills/`, the two entries in `settings.json` that name `vault-al-dia.py` and `check_conventions.py`, the section in `CLAUDE.md`, and run `claude mcp remove --scope user second-brain`.
@@ -113,7 +115,7 @@ Open `claude` in the repo's folder and run `/onboarding`. It asks about your pro
 
 After that, `/plan-hoy` plans your day and opens it in the browser.
 
-**If you don't live in Buenos Aires**, ask the agent to change the time zone before you start loading data. It's written in the code: `America/Argentina/Buenos_Aires` and `-03:00` across the repo, and `3 * 3600 * 1000` in the `.js` files. Those last two are fixed offsets: where clocks change, they'll be an hour off for part of the year.
+**If you don't live in Buenos Aires**, ask the agent to change the time zone before you start loading data. It's written in the code: `America/Argentina/Buenos_Aires` and `-03:00` across the repo, and `3 * 3600 * 1000` in the `.js` files. Those last two are fixed offsets: where clocks change, they'll be an hour off for part of the year. The change touches many files in the repo, so make it in your own fork: that keeps it for your other machine, and bringing in updates from here may cause conflicts.
 
 ## 5. The sources
 
@@ -121,7 +123,7 @@ Each one is optional, and one you don't have is skipped without an error.
 
 ### Meetings: Yogurt
 
-[Yogurt](https://yogurt.so) records the meeting, transcribes it on your Mac and keeps the audio. It needs Apple Silicon and macOS 14 or later.
+[Yogurt](https://yogurt.so) records the meeting, transcribes it on your machine and keeps the audio. On a Mac it needs Apple Silicon and macOS 14.4 or later. There are Windows and Linux versions too, but this repo can only read the Mac one.
 
 ```bash
 brew install --cask yogurt
@@ -129,13 +131,13 @@ brew install --cask yogurt
 
 The first recording asks for microphone and system audio permissions. There's nothing else to connect: the system reads what the app keeps on disk, without writing to it. Say "process the last meeting" and the `yogurt-os` skill writes the note from the transcript, not from the app's summary, and updates your tasks.
 
-Optional: Settings → AI apps connects the app to Claude Code, so it can also file each meeting in its folder.
+Optional: Settings → AI apps connects the app to Claude Code. If you also turn on "Let AI apps make changes", the agent files each meeting in its folder.
 
 Tell people you're recording. In many places it's required by law.
 
 ### WhatsApp: wacli
 
-[`wacli`](https://github.com/openclaw/wacli) links as WhatsApp Web and keeps a copy of your messages on your machine.
+[`wacli`](https://github.com/openclaw/wacli) links as WhatsApp Web and keeps a copy of your messages on your machine. On a Mac it needs macOS 15 or later.
 
 ```bash
 brew install openclaw/tap/wacli
@@ -170,7 +172,7 @@ Nothing to install. From Claude Code, `/capturar <text>`. From Obsidian, a note 
 | The vault | a **private** GitHub repo | `gh repo create second-brain --private --source ~/second-brain --remote origin --push` |
 | The planner's data | your Google Drive | [SYNC.md](SYNC.md) (in Spanish), with `rclone` |
 
-Until you do this, everything lives on a single machine. The vault holds things about you and about other people: check that the repo says "Private".
+Until you do this, everything lives on a single machine. The vault holds things about you and about other people, so the repo has to say "Private". `python3 scripts/setup.py` warns you if it ended up public.
 
 Optional, on a Mac: the [Sunday cleanup](PLANNER.md#control-y-limpieza-de-tareas) leaves you a proposal of which tasks to close, with the evidence. It uses your plan's quota.
 
@@ -202,8 +204,8 @@ The order changes, so you don't overwrite what you already have:
 | WhatsApp brings nothing new and says `Client outdated` | `brew upgrade wacli`: WhatsApp rejects old versions |
 | WhatsApp asks to be linked again | `wacli auth` |
 | A group shows up without a name | `wacli groups refresh` |
-| A session won't close and asks to record something | that's the first hook. If that repo doesn't have a note, add it to `"vault_al_dia": {"sin_nota": ["the-repo"]}` in `state/config.json` |
-| You moved the repo's folder | delete the five links in `~/.claude/skills/` and run `python3 scripts/setup.py agente` |
+| A session won't close and asks to record something | that's the [first hook](#3-the-agent), which also says how to exclude a repo |
+| You moved the repo's folder | run `python3 scripts/setup.py vault` and then `python3 scripts/setup.py agente`: they fix the links and the paths |
 
 ## What I use around it
 

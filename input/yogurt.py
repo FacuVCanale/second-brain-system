@@ -61,7 +61,7 @@ def segundos(txt):
 
 
 def limpio(t):
-    """«el14 de enero» → «el 14 de enero». No toca R2, AP200, CO2, ch4 ni un link."""
+    """«el14 de enero» → «el 14 de enero». No toca R2, MP3, CO2, ch4 ni un link."""
     def separar(m):
         p = m[1]
         sigla = p in ("co", "no") or not re.search("[aeiouáéíóú]", p.lower())

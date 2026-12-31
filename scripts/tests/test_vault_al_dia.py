@@ -6,6 +6,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -66,8 +67,12 @@ class Base(unittest.TestCase):
         return {"type": "user", "message": {"content": texto}, "entrypoint": "cli", **k}
 
     def tool(self, nombre, hace=60, **entrada):
-        self.lineas.append({"type": "assistant", "timestamp": iso(self.ahora - hace), "cwd": str(self.repo),
-                            "message": {"content": [{"type": "tool_use", "name": nombre, "input": entrada}]}})
+        self.lineas.append({"type": "assistant", "timestamp": iso(self.ahora - hace), "cwd": str(self.repo), "message": {
+            "content": [{"type": "tool_use", "id": f"t{len(self.lineas)}", "name": nombre, "input": entrada}]}})
+
+    def resultado(self, texto, error=True):
+        self.lineas.append({"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": f"t{len(self.lineas) - 1}", "is_error": error, "content": texto}]}})
 
     def bash(self, comando, hace=60):
         self.tool("Bash", hace, command=comando)
@@ -121,10 +126,53 @@ class Frena(Base):
         self.bash("python3 ~/.claude/skills/whatsapp/wa.py read 'Proveedores'")
         self.assertIn(guarda.EXTERNO, self.cerrar())
 
-    def test_repo_sin_nota(self):
+    def test_un_repo_sin_nota_avisa_una_vez_por_semana(self):
         self.git(self.repo, "remote", "set-url", "origin", "https://github.com/x/Nuevo.git")
-        self.bash("git push")
+        self.bash("gh pr merge 1")
         self.assertIn("ninguna nota lo nombra", self.cerrar())
+        self.bash("gh pr merge 2", hace=0)
+        self.assertIsNone(self.cerrar())
+        f = self.estado / "repos-sin-nota.txt"
+        f.write_text(f"nuevo {self.ahora - 8 * 86400}\n")
+        self.bash("gh pr merge 3", hace=0)
+        self.assertTrue(self.cerrar())
+        self.bash("gh pr merge 4", hace=0)
+        with mock.patch.object(guarda, "DIAS_SIN_NOTA", 0):
+            self.assertTrue(self.cerrar())
+
+    def test_mail_leido_en_el_navegador_o_por_un_conector(self):
+        for nombre, entrada in (("mcp__claude-in-chrome__navigate", {"url": "https://mail.google.com/mail"}),
+                                ("mcp__claude_ai_Gmail__search_threads", {"query": "x"})):
+            with self.subTest(nombre):
+                self.lineas = self.lineas[:1]
+                self.estado.exists() and shutil.rmtree(self.estado)
+                self.tool(nombre, **entrada)
+                self.assertIn(guarda.EXTERNO, self.cerrar())
+
+    def test_un_push_que_fallo_cuenta(self):
+        self.bash("git push; false")
+        self.resultado("Exit code 1")
+        self.assertTrue(self.cerrar())
+
+    def test_lo_que_estaba_a_medio_escribir_se_lee_despues(self):
+        self.bash("gh pr merge 1")
+        entero = "".join(json.dumps(x) + "\n" for x in self.lineas)
+        self.transcript.write_text(entero[:-20])
+        e = guarda.nuevo()
+        guarda.leer_nuevo(self.transcript, e)
+        self.assertEqual(e["pend"], {})
+        self.transcript.write_text(entero)
+        guarda.leer_nuevo(self.transcript, e)
+        self.assertIn("aurora", e["pend"])
+
+    def test_no_borra_el_estado_de_las_otras_sesiones(self):
+        self.estado.mkdir()
+        for nombre, dias in (("otra", 5), ("vieja", 50)):
+            (self.estado / f"{nombre}.json").write_text("{}")
+            os.utime(self.estado / f"{nombre}.json", (self.ahora - dias * 86400,) * 2)
+        self.cerrar()
+        self.assertTrue((self.estado / "otra.json").exists())
+        self.assertFalse((self.estado / "vieja.json").exists())
 
     def test_una_leccion_no_es_el_estado(self):
         self.bash("wa.py read x", hace=300)
@@ -186,6 +234,41 @@ class DejaCerrar(Base):
         self.lineas[-1]["isSidechain"] = True
         self.assertIsNone(self.cerrar())
 
+    def test_lo_que_no_llego_a_correr(self):
+        for motivo in ("The user doesn't want to proceed with this tool use.", "PreToolUse:Bash hook error: no", "Claude requested permissions to use Bash"):
+            with self.subTest(motivo):
+                self.lineas = self.lineas[:1]
+                self.bash("git push")
+                self.resultado(motivo)
+                self.assertIsNone(self.cerrar())
+
+    def test_sin_vault(self):
+        self.bash("gh pr merge 1")
+        with mock.patch.object(guarda, "VAULT", self.vault / "no-esta"):
+            self.assertIsNone(self.cerrar())
+
+    def test_el_propio_vault_con_otro_nombre(self):
+        enlace = self.vault.parent / "enlace"
+        enlace.symlink_to(self.vault)
+        self.git(self.vault, "remote", "add", "origin", "https://github.com/ana/notas.git")
+        with mock.patch.object(guarda, "VAULT", enlace):
+            self.bash(f"cd {enlace} && git commit -m leccion && git push")
+            self.bash(f"git -C {self.vault} push")
+            self.assertIsNone(self.cerrar())
+
+    def test_una_sesion_retomada_no_reclama_lo_de_hace_semanas(self):
+        self.git(self.repo, "remote", "set-url", "origin", "https://github.com/x/Nuevo.git")
+        self.bash("gh pr merge 1", hace=20 * 86400)
+        self.assertIsNone(self.cerrar())
+
+    def test_nota_escrita_por_la_ruta_real_o_por_otro_mcp(self):
+        enlace = self.vault.parent / "enlace"
+        enlace.symlink_to(self.vault)
+        with mock.patch.object(guarda, "VAULT", enlace):
+            self.assertTrue(guarda.escribe_vault("Write", {"file_path": f"{self.vault}/People/Ana.md"}))
+            self.assertFalse(guarda.escribe_vault("Write", {"file_path": f"{self.vault}-viejo/People/Ana.md"}))
+        self.assertTrue(guarda.escribe_vault("mcp__notas__patch_note", {"path": "People/Ana.md"}))
+
     def test_repo_excluido(self):
         self.git(self.repo, "remote", "set-url", "origin", "https://github.com/x/second-brain-system.git")
         self.bash("git push")
@@ -206,13 +289,30 @@ class Trabajo(Base):
             'for r in a b; do gh pr merge 1 -R "acme/$r"; done': [],
             "git push --dry-run": [],
             "cat > b.md <<'EOF'\ngit push origin main\nEOF": [],
+            "git commit -F - <<'E' && git push\ngit push\nE\ngh pr create": [("aurora", "commit", False), ("aurora", "push", False), ("aurora", "pr create", False)],
+            'grep -rn "git push" docs/': [],
+            'echo "corré git commit cuando quieras"; rg "gh pr merge" .github': [],
+            "GIT_EDITOR=true caffeinate -i git commit --amend": [("aurora", "commit", False)],
+            "if git push; then echo ok; fi": [("aurora", "push", False)],
+            f"zsh -lc 'cd {r} && git push'": [("aurora", "push", False)],
         }.items():
             with self.subTest(comando):
                 self.assertEqual(guarda.trabajo(comando, r), esperado)
 
+    def test_un_comando_enorme_no_tarda(self):
+        antes = time.time()
+        guarda.trabajo("cat <<a\n" * 20000 + "git push", str(self.repo))
+        self.assertLess(time.time() - antes, 3)
+
+    def test_formas_de_nombrar_el_repo(self):
+        p = self.vault / "Projects/faro.md"
+        for fm in ('type: "project"\nrepos: [Faro]', "type: project\nrepos:\n- acme/Faro\nsummary: x", "type: project\nrepo: ~/code/Faro"):
+            p.write_text(f"---\n{fm}\n---\n")
+            self.assertEqual(guarda.notas_por_repo().get("faro"), ["Projects/faro.md"], fm)
+
     def test_worktree_borrado(self):
         self.assertEqual(guarda.repo_de("/Users/x/code/Aurora-wt/login"), "aurora")
-        self.assertIsNone(guarda.repo_de("/Users/x/code/.etapa3-wt/a"))
+        self.assertIsNone(guarda.repo_de("/Users/x/code/.faro-wt/a"))
 
     def test_sesion_larga_lee_el_principio_y_el_final(self):
         self.lineas = [self.usuario("Leé /x/BRIEF.md")] + [self.usuario("relleno " * 20) for _ in range(300)]
@@ -220,6 +320,42 @@ class Trabajo(Base):
         with mock.patch.object(guarda, "LECTURA_MAX", 5000):
             self.assertIsNone(self.cerrar())
         self.assertTrue(json.loads((self.estado / "abc.json").read_text())["agente"])
+
+
+class Instalado(Base):
+    """El script entero, como lo corre Claude Code: su copia del planner, su `state/config.json` y el vault en ~/second-brain."""
+
+    def correr(self, config=None):
+        planner = self.vault.parent / "planner"
+        shutil.rmtree(self.estado, ignore_errors=True)
+        for d in ("scripts", "state"):
+            (planner / d).mkdir(parents=True, exist_ok=True)
+        shutil.copy(guarda.__file__, planner / "scripts/vault-al-dia.py")
+        if config is not None:
+            (planner / "state/config.json").write_text(config if isinstance(config, str) else json.dumps(config))
+        self.transcript.write_text("".join(json.dumps(x) + "\n" for x in self.lineas))
+        entorno = {k: v for k, v in os.environ.items() if not k.startswith("VAULT_AL_DIA")}
+        r = subprocess.run([sys.executable, str(planner / "scripts/vault-al-dia.py"), "hook"], capture_output=True, text=True,
+                           input=json.dumps({"transcript_path": str(self.transcript)}),
+                           env={**entorno, "HOME": str(self.vault.parent), "VAULT_AL_DIA_ESTADO": str(self.estado)})
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        return json.loads(r.stdout) if r.stdout else None
+
+    def test_frena_y_la_configuracion_lo_calla(self):
+        self.bash("git push")
+        self.assertEqual(self.correr()["decision"], "block")
+        for propio in ({"sin_nota": ["Aurora"]}, {"sin_nota": "acme/aurora"}, {"agentes": "^che"}):
+            with self.subTest(propio):
+                self.assertIsNone(self.correr({"vault_al_dia": propio}))
+
+    def test_una_configuracion_mal_escrita_no_rompe_y_se_dice(self):
+        self.bash("git push")
+        for config in ('{"a": 1,}', {"vault_al_dia": ["aurora"]}, {"vault_al_dia": {"agentes": "("}}):
+            with self.subTest(config):
+                self.assertIn("está mal escrito", self.correr(config)["reason"])
+        for config in ("[]", {"panorama": ["x"]}, {"vault_al_dia": {"dias_sin_nota": "x"}}, "\ufeff{}"):
+            with self.subTest(config):
+                self.assertNotIn("está mal escrito", self.correr(config)["reason"])
 
 
 if __name__ == "__main__":

@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 """Hook `Stop` de Claude Code: una sesión con trabajo hecho no cierra con la nota del proyecto sin tocar.
 
-Junta del transcript lo que cambia el estado de un proyecto (commit, push, PR, merge, mensajes y mails de otros) y mira si
-después cambió la nota de `Projects/` que nombra ese repo en su `repos:`. Si no, frena el cierre **una vez** y dice qué nota
-falta. Si el agente contesta que no había nada para anotar, cierra. Lo chico avisa a lo sumo cada dos horas; un merge, siempre.
+Junta del transcript lo que cambia el estado de un proyecto (commit, push, PR creado o mergeado, mensajes y mails de otros) y
+mira si después cambió la nota de `Projects/` que nombra ese repo en su `repos:`. Si no, frena el cierre **una vez** y dice qué
+nota falta. Si el agente contesta que no había nada para anotar, cierra. Lo chico avisa a lo sumo cada dos horas; un merge,
+siempre; un repo que ninguna nota nombra, una vez por semana. Un repo sin remoto cuenta sólo si está en una carpeta `code`.
 
     vault-al-dia.py hook                     lo que corre Claude Code (lee el evento por stdin)
     vault-al-dia.py simular <sesion.jsonl>…  cuándo habría frenado, sin tocar nada
 
 Lo instala `scripts/setup.py agente` en `hooks.Stop` de `~/.claude/settings.json`; para sacarlo, se borra esa entrada. No
-frena a `claude -p` ni a los subagentes. En `state/config.json`, opcional: `"vault_al_dia": {"sin_nota": ["repo"], "agentes":
-"^Leé "}`, los repos que no llevan nota y cómo empieza el primer mensaje de una sesión que abrió otro agente.
+frena a `claude -p`, ni a los subagentes, ni si no hay vault. En `state/config.json`, opcional, `vault_al_dia`: `sin_nota` (los
+repos que no llevan nota), `agentes` (regex: cómo empieza el primer mensaje de una sesión que abrió otro agente) y
+`dias_sin_nota` (cada cuántos días insiste con un repo que ninguna nota nombra: 7; con 0, siempre).
 """
 from __future__ import annotations
 
+import bisect
 import datetime as dt
 import functools
 import json
@@ -25,36 +28,60 @@ import time
 from pathlib import Path
 
 
-def config() -> dict:
+REPO = Path(__file__).resolve().parents[1]
+ARCHIVO = REPO / "state/config.json"
+
+
+def config() -> tuple[dict, dict, str]:
+    """(la parte de este hook, la de panorama, qué está mal escrito). Un error de tipeo no rompe el cierre: se dice al frenar."""
     try:
-        c = json.loads((Path(__file__).resolve().parents[1] / "state/config.json").read_text())
-        return c if isinstance(c, dict) else {}
-    except (OSError, ValueError):
-        return {}
+        c = json.loads(ARCHIVO.read_text(encoding="utf-8-sig"))
+    except OSError:
+        return {}, {}, ""
+    except ValueError as ex:
+        return {}, {}, f"no es JSON válido ({ex})"
+    c = c if isinstance(c, dict) else {}
+    propio, panorama = (c.get(k) or {} for k in ("vault_al_dia", "panorama"))
+    mal = "" if isinstance(propio, dict) else "`vault_al_dia` tiene que ser un objeto"
+    return propio if isinstance(propio, dict) else {}, panorama if isinstance(panorama, dict) else {}, mal
 
 
-CONFIG = config()
-PROPIO = CONFIG.get("vault_al_dia") or {}
-VAULT = Path(os.environ.get("VAULT_AL_DIA_VAULT") or (CONFIG.get("panorama") or {}).get("vault") or "~/second-brain").expanduser()
+def nombres(valor) -> set[str]:
+    """["Repo", "dueño/repo"], o uno solo sin corchetes."""
+    return {str(r).rstrip("/").split("/")[-1].lower() for r in (valor if isinstance(valor, list) else [valor] if valor else [])}
+
+
+PROPIO, PANORAMA, MAL_CONFIG = config()
+VAULT = Path(os.environ.get("VAULT_AL_DIA_VAULT") or str(PANORAMA.get("vault") or "~/second-brain")).expanduser()
 ESTADO = Path(os.environ.get("VAULT_AL_DIA_ESTADO", Path.home() / ".local/state/vault-al-dia"))
 
 # Sin nota de proyecto a propósito: el vault, el planner y los que diga la configuración.
-SIN_NOTA = {"second-brain", "second-brain-system", "cc-life-planner", *(r.lower() for r in PROPIO.get("sin_nota") or [])}
+SIN_NOTA = {"second-brain", "second-brain-system", "cc-life-planner", *nombres(PROPIO.get("sin_nota"))}
 CARPETAS = ("Projects", "Companies", "People", "Meetings", "Notes", "Inbox")
 MARGEN = 15 * 60  # la nota escrita un rato antes del último push ya lo cuenta
 ENTRE_AVISOS = 2 * 60 * 60  # lo chico (commits, mensajes) avisa a lo sumo cada dos horas; un merge, siempre
 CON_ALGO_CORRIENDO = 3 * 60 * 60  # con agentes o corridas de fondo la sesión sigue: espera hasta acá
+VIEJO = 2 * 86400  # al retomar una sesión de hace semanas, lo de entonces ya no se reclama
+DIAS_SIN_NOTA = PROPIO["dias_sin_nota"] if isinstance(PROPIO.get("dias_sin_nota"), (int, float)) else 7
 LECTURA_MAX = 30_000_000  # primera pasada sobre una sesión ya larga: sólo el final
 
 EXTERNO = "mensajes o mails de otros"
-AGENTE = re.compile(PROPIO.get("agentes") or r"(?!)")  # sin configurar, ninguna
+try:
+    AGENTE = re.compile(str(PROPIO.get("agentes") or r"(?!)"))  # sin configurar, ninguna
+except re.error as ex:
+    AGENTE, MAL_CONFIG = re.compile(r"(?!)"), f"`agentes` no es una regex válida ({ex})"
+# sólo donde empieza un comando: «grep "git push" docs/» no pushea nada
 PASO = re.compile(
-    r"\bcd\s+(?P<cd>\"[^\"]+\"|'[^']+'|[^\s;&|)]+)"
-    r"|\bgit\s+(?:-C\s+(?P<c>\"[^\"]+\"|'[^']+'|\S+)\s+)?(?:-\w+\s+\S+\s+)*?(?P<git>commit|push)\b(?P<args>[^;&|\n]*)"
-    r"|\bgh\s+pr\s+(?P<pr>merge|create)\b(?P<prargs>[^;&|\n]*)")
+    r"(?:^|[\n;&|({!]|\b(?:do|then|else|if|while|until)\b|\b(?:ba|z)?sh\s+-\w*c\s+[\"'])\s*"
+    r"(?:(?:\w+=(?:\"[^\"]*\"|'[^']*'|\S*)|sudo|time|command|exec|env|nohup|caffeinate|timeout)\s+(?:-\w+\s+|\d+\w?\s+)*)*"
+    r"(?:cd\s+(?P<cd>\"[^\"]+\"|'[^']+'|[^\s;&|)]+)"
+    r"|git\s+(?:-C\s+(?P<c>\"[^\"]+\"|'[^']+'|\S+)\s+)?(?:-\w+\s+\S+\s+)*?(?P<git>commit|push)\b(?P<args>[^;&|\n]*)"
+    r"|gh\s+pr\s+(?P<pr>merge|create)\b(?P<prargs>[^;&|\n]*))")
 MENSAJES = re.compile(r"\bwa\.py[\"']?\s+(read|listen)\b|\bwacli\s+messages\s+(list|search)\b")
 CORREO = re.compile(r"mail\.google\.com|outlook\.(office|live|cloud)")
-HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n.*?^\s*\1\s*$", re.S | re.M)
+CORREO_MCP = re.compile(r"mcp__.*(gmail|outlook|microsoft_365|mail).*__(get|read|search|list)", re.I)
+HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)")
+NO_CORRIO = re.compile(rb"doesn't want to proceed|requested permissions to use|Permission to use|PreToolUse:\w+ hook error")
 
 
 def segundos(iso: str) -> float:
@@ -66,10 +93,30 @@ def segundos(iso: str) -> float:
 
 # --- Lo que hizo la sesión ------------------------------------------------------------------------
 
+def sin_heredocs(comando: str) -> str:
+    """El comando sin el texto de sus heredocs: ahí adentro no se corre nada."""
+    lineas, quedan, i = comando.split("\n"), [], 0
+    donde: dict[str, list[int]] = {}
+    for n, linea in enumerate(lineas):
+        donde.setdefault(linea.strip(), []).append(n)
+    while i < len(lineas):
+        quedan.append(lineas[i])
+        m = HEREDOC.search(lineas[i])
+        cierres = donde.get(m[1], []) if m else []
+        k = bisect.bisect_right(cierres, i)
+        i = (cierres[k] if k < len(cierres) else i) + 1
+    return "\n".join(quedan)
+
+
 def ruta(texto: str, base: str) -> str:
     t = texto.strip("\"'").replace("$HOME", str(Path.home())).replace("${HOME}", str(Path.home()))
     t = os.path.expanduser(t)
     return t if os.path.isabs(t) else os.path.normpath(os.path.join(base or "/", t))
+
+
+def correr_git(carpeta, *args: str) -> str:
+    entorno = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+    return subprocess.run(["git", "-C", str(carpeta), *args], capture_output=True, text=True, errors="replace", env=entorno).stdout
 
 
 @functools.lru_cache(maxsize=None)
@@ -77,8 +124,10 @@ def repo_de(carpeta: str) -> str | None:
     """Nombre del repo de una carpeta: el de su remoto `origin`, o el de la carpeta si no tiene."""
     if "$" in carpeta:
         return None
-    r = subprocess.run(["git", "-C", carpeta, "remote", "get-url", "origin"], capture_output=True, text=True)
-    url = r.stdout.strip()
+    real = Path(carpeta).resolve()
+    if any(r == real or r in real.parents for r in (VAULT.resolve(), REPO)):
+        return "second-brain"  # el vault y este sistema, aunque su remoto se llame distinto
+    url = correr_git(carpeta, "remote", "get-url", "origin").strip()
     if url:
         return re.sub(r"\.git$", "", re.split(r"[/:]", url)[-1]).lower()
     m = re.search(r"/code/(\w[^/]*)", carpeta)  # worktree ya borrado, o repo sin remoto
@@ -88,7 +137,7 @@ def repo_de(carpeta: str) -> str | None:
 def trabajo(comando: str, cwd: str) -> list[tuple[str, str, bool]]:
     """[(repo, qué se hizo, es un merge)] de un comando de Bash."""
     hechos, aca = [], cwd
-    for m in PASO.finditer(HEREDOC.sub("", comando)):
+    for m in PASO.finditer(sin_heredocs(comando)):
         if m["cd"]:
             aca = ruta(m["cd"], aca)
         elif m["git"]:
@@ -105,10 +154,9 @@ def escribe_vault(nombre: str, entrada: dict) -> bool:
     """¿Esta llamada escribe conocimiento de un proyecto (no una lección ni una convención)?"""
     if nombre in ("Edit", "Write", "MultiEdit"):
         p = str(entrada.get("file_path", ""))
-        return p.startswith(str(VAULT)) and p[len(str(VAULT)) + 1:].split("/")[0] in CARPETAS
-    if nombre.startswith("mcp__second-brain__"):
-        return nombre.rsplit("__", 1)[-1] in ("write_note", "patch_note") and \
-            str(entrada.get("path", "")).split("/")[0] in CARPETAS
+        return any(p.startswith(f"{v}/") and p[len(str(v)) + 1:].split("/")[0] in CARPETAS for v in (VAULT, VAULT.resolve()))
+    if re.match(r"mcp__.+__(write_note|patch_note)$", nombre):  # el servidor puede tener otro nombre
+        return str(entrada.get("path", "")).split("/")[0] in CARPETAS
     c = str(entrada.get("command", "")) if nombre == "Bash" else ""
     return VAULT.name in c and bool(re.search(r"\bcommit\b", c)) and any(f"{x}/" in c for x in CARPETAS)
 
@@ -117,7 +165,16 @@ def nuevo() -> dict:
     return {"leido": 0, "agente": None, "pend": {}, "vault": 0.0, "aviso": 0.0}
 
 
-def sumar(e: dict, d: dict) -> None:
+def rechazos(linea: bytes) -> set[str]:
+    """Los tool_use que no llegaron a correr: los rechazó el usuario, un permiso o un hook."""
+    if b'"is_error":true' not in linea.replace(b'": ', b'":') or not NO_CORRIO.search(linea):
+        return set()
+    contenido = (cargar(linea).get("message") or {}).get("content")
+    return {b.get("tool_use_id") for b in contenido if isinstance(b, dict) and b.get("is_error")
+            and NO_CORRIO.search(json.dumps(b.get("content")).encode())} if isinstance(contenido, list) else set()
+
+
+def sumar(e: dict, d: dict, no_corrio: frozenset | set = frozenset()) -> None:
     """Un renglón del transcript: actualiza lo pendiente de la sesión."""
     if d.get("isSidechain"):
         return
@@ -130,14 +187,14 @@ def sumar(e: dict, d: dict) -> None:
         return
     t = segundos(d.get("timestamp", ""))
     for b in (d.get("message") or {}).get("content") or []:
-        if not isinstance(b, dict) or b.get("type") != "tool_use":
+        if not isinstance(b, dict) or b.get("type") != "tool_use" or b.get("id") in no_corrio:
             continue
         nombre, entrada = b.get("name", ""), b.get("input") or {}
         if escribe_vault(nombre, entrada):
             e["vault"] = t
         hechos = trabajo(entrada.get("command", ""), d.get("cwd", "")) if nombre == "Bash" else []
         if nombre == "Bash" and MENSAJES.search(entrada.get("command", "")) or \
-                nombre.startswith("mcp__claude-in-chrome__") and CORREO.search(json.dumps(entrada)):
+                nombre.startswith("mcp__claude-in-chrome__") and CORREO.search(json.dumps(entrada)) or CORREO_MCP.match(nombre):
             hechos.append((EXTERNO, "leídos", False))
         for repo, que, fuerte in hechos:
             if repo in SIN_NOTA:
@@ -159,9 +216,9 @@ def notas_por_repo() -> dict[str, list[str]]:
         if not cabeza.startswith("---"):
             continue
         fm = cabeza.split("\n---", 1)[0]
-        if not re.search(r"^type:\s*(project|entregable)\b", fm, re.M):
+        if not re.search(r"^type:\s*[\"']?(project|entregable)\b", fm, re.M):
             continue
-        for valor in re.findall(r"^repos?:[ \t]*(.*(?:\n[ \t]+- .+)*)", fm, re.M):
+        for valor in re.findall(r"^repos?:[ \t]*(.*(?:\n[ \t]*- .+)*)", fm, re.M):
             for r in re.findall(r"[\w./~-]*\w", valor):
                 rel = str(p.relative_to(VAULT))
                 notas = mapa.setdefault(os.path.basename(r).lower(), [])
@@ -176,7 +233,7 @@ def sin_tareas(texto: str) -> str:
 
 
 def git(*args: str) -> str:
-    return subprocess.run(["git", "-C", str(VAULT), *args], capture_output=True, text=True).stdout
+    return correr_git(VAULT, *args)
 
 
 def cambio(nota: str, desde: float, hasta: float | None = None) -> float:
@@ -194,10 +251,14 @@ def cambio(nota: str, desde: float, hasta: float | None = None) -> float:
     return 0.0
 
 
-def faltan(e: dict, ahora: float, mapa: dict[str, list[str]], hasta: float | None = None) -> list[dict]:
-    """Lo pendiente que el vault no tiene. Saca de `e` lo que ya está."""
+def faltan(e: dict, ahora: float, mapa: dict[str, list[str]], hasta: float | None = None, avisados: dict | None = None) -> list[dict]:
+    """Lo pendiente que el vault no tiene. Saca de `e` lo que ya está, lo muy viejo y el repo sin nota ya avisado."""
     lista = []
     for repo, p in list(e["pend"].items()):
+        avisado = (avisados or {}).get(repo, 0) if repo != EXTERNO and not mapa.get(repo) else 0
+        if p["t"] < ahora - VIEJO or ahora - avisado < DIAS_SIN_NOTA * 86400:
+            del e["pend"][repo]
+            continue
         notas = mapa.get(repo, [])
         al_dia = any(cambio(n, p["t"] - MARGEN, hasta) for n in notas) if notas else e["vault"] >= p["t"] - MARGEN
         if al_dia:
@@ -218,7 +279,10 @@ def mensaje(lista: list[dict]) -> str:
         elif x["notas"]:
             partes.append(f"- {x['repo']} ({que}): {' o '.join(str(VAULT / n) for n in x['notas'][:3])}")
         else:
-            partes.append(f"- {x['repo']} ({que}): ninguna nota lo nombra en `repos:`. Buscá la del proyecto y sumáselo.")
+            partes.append(f"- {x['repo']} ({que}): ninguna nota lo nombra en `repos:`. Buscá la del proyecto y sumáselo. "
+                          f"Si es un repo que no lleva nota, decíselo al usuario: se excluye en `vault_al_dia.sin_nota` de {ARCHIVO}.")
+    if MAL_CONFIG:
+        partes.append(f"- Aparte, {ARCHIVO} está mal escrito y no lo estoy usando: {MAL_CONFIG}.")
     return ("El vault no tiene lo último de esta sesión:\n" + "\n".join(partes) +
             "\nAntes de cerrar, abrí la nota y actualizá `## Estado actual` (qué cambió, por qué, qué sigue), con commit y "
             "push. Prueba: una sesión nueva que lea sólo esa nota sabe dónde estamos. Si nada de esto le cambia el estado "
@@ -233,6 +297,9 @@ def leer_nuevo(transcript: Path, e: dict) -> None:
     if e["leido"] > tam:
         e["leido"] = 0
     with open(transcript, "rb") as f:
+        f.seek(max(e["leido"], tam - LECTURA_MAX))
+        no_corrio = {i for linea in f for i in rechazos(linea)}
+        f.seek(0)
         if e["leido"] == 0 and tam > LECTURA_MAX:
             for _ in range(200):  # quién la abrió: el usuario u otro agente
                 linea = f.readline()
@@ -240,15 +307,15 @@ def leer_nuevo(transcript: Path, e: dict) -> None:
                     break
                 sumar(e, cargar(linea))
             f.seek(tam - LECTURA_MAX)
-            f.readline()
+            e["leido"] = tam - LECTURA_MAX + len(f.readline())
         else:
             f.seek(e["leido"])
         for linea in f:
             if not linea.endswith(b"\n"):
-                break
+                break  # a medio escribir: se lee la próxima vez
+            e["leido"] += len(linea)
             if e["agente"] is None or b'"tool_use"' in linea:
-                sumar(e, cargar(linea))
-    e["leido"] = tam
+                sumar(e, cargar(linea), no_corrio)
 
 
 def cargar(linea: bytes) -> dict:
@@ -262,7 +329,7 @@ def cargar(linea: bytes) -> dict:
 def hook() -> int:
     evento = json.load(sys.stdin)
     transcript = Path(evento.get("transcript_path") or "")
-    if not transcript.is_file():
+    if not transcript.is_file() or not (VAULT / "Projects").is_dir():
         return 0
     archivo = ESTADO / f"{transcript.stem}.json"
     try:
@@ -270,15 +337,23 @@ def hook() -> int:
     except (OSError, ValueError):
         e = nuevo()
     leer_nuevo(transcript, e)
+    sin_nota = ESTADO / "repos-sin-nota.txt"  # «repo cuándo», uno por línea
+    try:
+        avisados = {r: float(t) for r, t in (x.rsplit(" ", 1) for x in sin_nota.read_text().splitlines())}
+    except (OSError, ValueError):
+        avisados = {}
     lista = []
     corriendo = [t for t in evento.get("background_tasks") or []
                  if t.get("status") not in ("completed", "failed", "killed", "stopped", "cancelled", "canceled")]
     viejo = min((p["desde"] for p in e["pend"].values()), default=time.time()) < time.time() - CON_ALGO_CORRIENDO
     if not e["agente"] and e["pend"] and not evento.get("stop_hook_active") and (viejo or not corriendo):
-        lista = faltan(e, time.time(), notas_por_repo())
+        lista = faltan(e, time.time(), notas_por_repo(), avisados=avisados)
     if lista:
         e["aviso"], e["pend"] = time.time(), {}
     ESTADO.mkdir(parents=True, exist_ok=True)
+    nuevos = {x["repo"]: time.time() for x in lista if not x["notas"] and x["repo"] != EXTERNO}
+    if nuevos:
+        sin_nota.write_text("".join(f"{r} {t}\n" for r, t in {**avisados, **nuevos}.items()))
     for viejo_json in ESTADO.glob("*.json"):  # Claude Code borra las sesiones a los 30 días
         if time.time() - viejo_json.stat().st_mtime > 40 * 86400:
             viejo_json.unlink(missing_ok=True)
@@ -295,11 +370,13 @@ def simular(rutas: list[str]) -> int:
     for r in rutas:
         e, cierres, frenos = nuevo(), 0, []
         with open(r, "rb") as f:
+            no_corrio = {i for linea in f for i in rechazos(linea)}
+            f.seek(0)
             for linea in f:
                 if b'"tool_use"' not in linea and b"stop_hook_summary" not in linea and e["agente"] is not None:
                     continue
                 d = cargar(linea)
-                sumar(e, d)
+                sumar(e, d, no_corrio)
                 if d.get("subtype") != "stop_hook_summary":
                     continue
                 cierres += 1

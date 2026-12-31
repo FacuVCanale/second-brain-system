@@ -102,7 +102,7 @@ class Yogurt(unittest.TestCase):
         sys.path.insert(0, str(AQUI)); from yogurt import limpio
         for a, b in (("el14 de enero", "el 14 de enero"), ("El22", "El 22"), ("tener88%", "tener 88%"), ("(son10)", "(son 10)")):
             self.assertEqual(limpio(a), b)
-        for igual in ("AP200", "CO2", "co2", "ch4", "CH4", "R2", "x.com/abc123", "Qwen3"):
+        for igual in ("MP3", "CO2", "co2", "ch4", "CH4", "R2", "x.com/abc123", "Qwen3"):
             self.assertEqual(limpio(igual), igual)
 
     def test_salida_escribe_el_archivo(self):

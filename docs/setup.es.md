@@ -25,7 +25,7 @@ python3 scripts/setup.py
 ```
 
 > [!NOTE]
-> Lo uso en una Mac con Apple Silicon, y los comandos son para eso. Yogurt y la limpieza semanal son sólo para Mac. El resto debería andar en Linux, pero no lo probé. En Windows anda el planner; lo demás tampoco está probado.
+> Lo uso en una Mac con Apple Silicon, y los comandos son para eso. La limpieza semanal y la lectura de reuniones de Yogurt andan sólo en Mac. El resto debería andar en Linux, pero no lo probé. En Windows anda el planner; lo demás tampoco está probado.
 
 ## 1. Lo básico
 
@@ -35,13 +35,15 @@ Hace falta [Homebrew](https://brew.sh).
 brew install git node python uv ffmpeg gh rclone
 curl -fsSL https://claude.ai/install.sh | bash
 gh auth login
+git config --global user.name "Tu nombre"
+git config --global user.email "tu@mail.com"
 ```
 
 | Programa | Para qué |
 |---|---|
 | [Claude Code](https://code.claude.com/docs/en/setup) | el agente. Necesita un plan pago de Claude |
 | `git` y `gh` | el historial del vault y su copia privada en GitHub |
-| `node` y `python` | el visor y los scripts |
+| `node` y `python` | el visor y los scripts. Al planner le alcanza con Node 18; la conexión del agente con el vault pide 22.12 o más |
 | `uv` y `ffmpeg` | pasar audios a texto. Si no te interesa, no los instales |
 | `rclone` | la copia del planner en Google Drive |
 
@@ -61,7 +63,7 @@ Si vas a guardar cambios tuyos en el sistema, hacé un fork y cloná el tuyo.
 python3 scripts/setup.py vault
 ```
 
-Arma `~/second-brain` listo para usar: las carpetas, una página de inicio, un mapa por contexto (trabajo, estudio, vida), las plantillas, el schema, dos chequeos y un enlace al planner. Le crea su propio historial de git. Si ya tenés un vault ahí, agrega sólo lo que falta y no toca ninguna nota tuya: con `--dry-run` ves la lista antes.
+Arma `~/second-brain` listo para usar: las carpetas, una página de inicio, un mapa por contexto (trabajo, estudio, vida), las plantillas, el schema, dos chequeos y un enlace al planner. Le crea su propio historial de git. Si ya tenés un vault ahí, agrega sólo lo que falta y no toca ninguna nota tuya: con `--dry-run` ves la lista antes. Una vez armado, no vuelve a poner lo que saques.
 
 La ruta es fija. Si tu vault vive en otro lado, enlazalo antes: `ln -s "/ruta/a/tu/vault" ~/second-brain`.
 
@@ -80,7 +82,7 @@ Abrí `~/second-brain` con «Open folder as vault». En Settings → Community p
 | [Dataview](https://obsidian.md/plugins?id=dataview) | las tablas que se llenan solas. Sin éste, la página de inicio se ve vacía | nada |
 | [Templater](https://obsidian.md/plugins?id=templater-obsidian) | crear una nota desde una plantilla | «Template folder location»: `Templates` |
 | [Tasks](https://obsidian.md/plugins?id=obsidian-tasks-plugin) | juntar los pendientes de las reuniones | nada |
-| [Git](https://obsidian.md/plugins?id=obsidian-git) | guardar solo lo que editás a mano | «Auto commit-and-sync interval»: 10, y «Pull on startup» prendido |
+| [Git](https://obsidian.md/plugins?id=obsidian-git) | guardar solo lo que editás a mano | «Auto commit-and-sync interval»: 10, y «Pull on startup» prendido. Instalalo después de [la copia en GitHub](#6-las-copias): sin ella, pide un destino a cada rato |
 
 ## 3. El agente
 
@@ -89,18 +91,18 @@ python3 scripts/setup.py agente --dry-run
 python3 scripts/setup.py agente
 ```
 
-El primero muestra qué va a cambiar y el segundo lo hace. Toca cuatro cosas de tu carpeta `~/.claude`, y vale para todas tus sesiones, no sólo las de este repo:
+El primero muestra qué va a cambiar y el segundo lo hace. Toca cuatro cosas de la configuración de Claude Code, y vale para todas tus sesiones, no sólo las de este repo:
 
 | Qué | Para qué | Cómo se saltea |
 |---|---|---|
 | **Skills** | usar `entrada`, `panorama`, `second-brain`, `yogurt-os` y `escuchar-audios` desde cualquier carpeta. Son enlaces a este repo: con un `git pull` quedan al día | `--sin skills` |
-| **Hooks** | dos avisos automáticos, abajo. Antes de tocar tu `settings.json` deja una copia al lado | `--sin hooks` |
+| **Hooks** | dos avisos automáticos, abajo. Antes de tocar tu `settings.json`, deja una copia al lado | `--sin hooks` |
 | **MCP** | [`mcpvault`](https://github.com/bitbonsai/mcpvault), que le da al agente búsqueda y edición de notas | `--sin mcp` |
-| **CLAUDE.md** | una sección al final, que le dice que el vault existe y cuándo abrirlo | `--sin claude-md` |
+| **CLAUDE.md** | una sección al final, que le dice que el vault existe y cuándo abrirlo. También deja una copia | `--sin claude-md` |
 
 Los dos hooks:
 
-- **Al cerrar.** Si una sesión hizo un commit, un push o un merge, o leyó mensajes de otros, y la nota de ese proyecto no cambió, no cierra hasta anotarlo o decir que no había nada. La nota se encuentra por el campo `repos:` de su encabezado.
+- **Al cerrar.** Si una sesión hizo un commit o un push, creó o mergeó un PR, o abrió tus chats o tu mail, y la nota de ese proyecto no cambió, el agente no cierra hasta anotarlo o decir que no había nada. La nota se encuentra por el campo `repos:` de su encabezado. Por un repo que ninguna nota nombra avisa una vez por semana, y si no lleva nota se lo excluye en `state/config.json`: `"vault_al_dia": {"sin_nota": ["el-repo"]}`. Los chats que lee `/entrada` no cuentan, porque los anota ella.
 - **Al editar una convención.** Si dejó de ser corta, le dice al agente qué mover a una lección.
 
 Para sacar todo: borrá los cinco enlaces de `~/.claude/skills/`, las dos entradas de `settings.json` que nombran `vault-al-dia.py` y `check_conventions.py`, la sección de `CLAUDE.md`, y corré `claude mcp remove --scope user second-brain`.
@@ -111,7 +113,7 @@ Abrí `claude` en la carpeta del repo y corré `/onboarding`. Te pregunta por tu
 
 Después, `/plan-hoy` te arma el día y lo abre en el navegador.
 
-**Si no vivís en Buenos Aires**, pedile al agente que cambie la zona horaria antes de empezar a cargar datos. Está escrita en el código: `America/Argentina/Buenos_Aires` y `-03:00` en todo el repo, y `3 * 3600 * 1000` en los `.js`. Los dos últimos son fijos: donde cambia la hora, quedan una hora corridos parte del año.
+**Si no vivís en Buenos Aires**, pedile al agente que cambie la zona horaria antes de empezar a cargar datos. Está escrita en el código: `America/Argentina/Buenos_Aires` y `-03:00` en todo el repo, y `3 * 3600 * 1000` en los `.js`. Los dos últimos son fijos: donde cambia la hora, quedan una hora corridos parte del año. El cambio toca muchos archivos del repo, así que hacelo en un fork tuyo: queda guardado para tu otra máquina, y cuando traigas novedades de acá puede haber conflictos.
 
 ## 5. Las fuentes
 
@@ -119,7 +121,7 @@ Cada una es opcional, y la que no está se saltea sin error.
 
 ### Reuniones: Yogurt
 
-[Yogurt](https://yogurt.so) graba la reunión, la transcribe en tu Mac y guarda el audio. Necesita Apple Silicon y macOS 14 o más.
+[Yogurt](https://yogurt.so) graba la reunión, la transcribe en tu máquina y guarda el audio. En Mac necesita Apple Silicon y macOS 14.4 o más. También hay versión para Windows y Linux, pero este repo sólo sabe leer la de Mac.
 
 ```bash
 brew install --cask yogurt
@@ -127,13 +129,13 @@ brew install --cask yogurt
 
 La primera grabación pide los permisos de micrófono y de audio del sistema. No hay que conectar nada más: el sistema lee lo que la app guarda en el disco, sin escribirlo. Con «procesá la última reunión», la skill `yogurt-os` arma la nota desde el transcript, no desde el resumen de la app, y actualiza tus tareas.
 
-Opcional: en Settings → AI apps se conecta la app con Claude Code, para que también archive cada reunión en su carpeta.
+Opcional: en Settings → AI apps se conecta la app con Claude Code. Si además prendés «Let AI apps make changes», el agente archiva cada reunión en su carpeta.
 
 Avisale a la gente que estás grabando. En muchos lugares es obligatorio.
 
 ### WhatsApp: wacli
 
-[`wacli`](https://github.com/openclaw/wacli) se vincula como WhatsApp Web y guarda una copia de los mensajes en tu máquina.
+[`wacli`](https://github.com/openclaw/wacli) se vincula como WhatsApp Web y guarda una copia de los mensajes en tu máquina. En Mac pide macOS 15 o más.
 
 ```bash
 brew install openclaw/tap/wacli
@@ -168,7 +170,7 @@ No hay que instalar nada. Desde Claude Code, `/capturar <texto>`. Desde Obsidian
 | El vault | un repo **privado** de GitHub | `gh repo create second-brain --private --source ~/second-brain --remote origin --push` |
 | Los datos del planner | tu Google Drive | [SYNC.md](SYNC.md), con `rclone` |
 
-Hasta que hagas esto, todo vive en una sola máquina. El vault tiene cosas tuyas y de otra gente: revisá que el repo diga «Private».
+Hasta que hagas esto, todo vive en una sola máquina. El vault tiene cosas tuyas y de otra gente, así que el repo tiene que decir «Private». `python3 scripts/setup.py` te avisa si quedó público.
 
 Opcional, en Mac: la [limpieza de los domingos](PLANNER.md#control-y-limpieza-de-tareas) te deja una propuesta de qué tareas cerrar, con la evidencia. Consume cuota de tu plan.
 
@@ -200,8 +202,8 @@ El orden cambia, para no pisar lo que ya tenés:
 | WhatsApp no trae nada nuevo y dice `Client outdated` | `brew upgrade wacli`: WhatsApp rechaza las versiones viejas |
 | WhatsApp pide vincular otra vez | `wacli auth` |
 | Un grupo aparece sin nombre | `wacli groups refresh` |
-| Una sesión no cierra y pide anotar algo | es el primer hook. Si ese repo no lleva nota, sumalo a `"vault_al_dia": {"sin_nota": ["el-repo"]}` en `state/config.json` |
-| Moviste la carpeta del repo | borrá los cinco enlaces de `~/.claude/skills/` y corré `python3 scripts/setup.py agente` |
+| Una sesión no cierra y pide anotar algo | es el [primer hook](#3-el-agente), y ahí dice cómo excluir un repo |
+| Moviste la carpeta del repo | corré `python3 scripts/setup.py vault` y después `python3 scripts/setup.py agente`: corrigen los enlaces y las rutas |
 
 ## Lo que uso alrededor
 

@@ -5,6 +5,9 @@ import importlib.util
 import io
 import json
 import os
+import re
+import shlex
+import stat
 import subprocess
 import sys
 import tempfile
@@ -19,12 +22,13 @@ class Base(unittest.TestCase):
     """Cada test corre en una casa vacía: el módulo se carga con HOME apuntando ahí."""
 
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        tmp = tempfile.TemporaryDirectory(prefix="Ana O'Neil ")  # con espacio y comilla: las rutas van citadas
         self.addCleanup(tmp.cleanup)
         self.casa = Path(tmp.name).resolve()
         (self.casa / ".gitconfig").write_text("[user]\n\tname = Ana\n\temail = ana@example.com\n[commit]\n\tgpgsign = false\n")
         entorno = mock.patch.dict(os.environ, {"HOME": str(self.casa), "GIT_CONFIG_GLOBAL": str(self.casa / ".gitconfig")})
         entorno.start()
+        os.environ.pop("CLAUDE_CONFIG_DIR", None)
         self.addCleanup(entorno.stop)
         spec = importlib.util.spec_from_file_location("setup_sbs", REPO / "scripts/setup.py")
         self.s = importlib.util.module_from_spec(spec)
@@ -84,9 +88,55 @@ class Vault(Base):
         self.assertEqual(self.foto(), antes)
         self.assertFalse(self.vault.exists())
 
-    def test_sin_identidad_de_git_lo_dice(self):
-        (self.casa / ".gitconfig").write_text("[user]\n\tuseConfigOnly = true\n")
-        self.assertIn("user.name", self.correr("vault"))
+    def test_sin_identidad_de_git_no_firma_con_un_mail_inventado(self):
+        (self.casa / ".gitconfig").write_text("[user]\n\tname = Ana\n")
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_NOSYSTEM": "1"}):
+            salida = self.correr("vault")
+            self.assertIn("Quedó sin commit", salida)
+            self.assertFalse((self.vault / ".git").exists())
+            (self.casa / ".gitconfig").write_text("[user]\n\tname = Ana\n\temail = ana@example.com\n")
+            subprocess.run(salida.splitlines()[-1], shell=True, capture_output=True)  # el comando que muestra alcanza
+        self.assertEqual(self.git("log", "--format=%s"), "Vault inicial")
+
+    def test_con_su_git_no_commitea_lo_que_estaba_sin_commitear(self):
+        self.vault.mkdir()
+        self.git("init", "-b", "main")
+        (self.vault / "borrador.md").write_text("a medias")
+        (self.vault / ".obsidian").mkdir()
+        self.correr("vault")
+        self.assertIn("?? borrador.md", self.git("status", "--porcelain"))
+        self.assertEqual(self.git("rev-list", "--all"), "")
+        self.assertFalse((self.vault / ".obsidian/app.json").exists())  # sus ajustes de Obsidian son suyos
+
+    def test_no_commitea_en_otro_repo(self):
+        otro = self.casa / "otro"
+        subprocess.run(["git", "init", "-q", str(otro)], check=True)
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(otro / ".git")}):
+            self.correr("vault")
+        self.assertEqual(subprocess.run(["git", "-C", str(otro), "rev-list", "--all"], capture_output=True, text=True).stdout, "")
+        self.assertEqual(self.git("log", "--format=%s"), "Vault inicial")
+
+    def test_si_no_es_una_carpeta_no_la_toca(self):
+        self.vault.symlink_to(self.casa / "no-esta")
+        self.assertIn("enlace roto", self.correr("vault"))
+        self.assertEqual(self.codigo, 1)
+        self.assertTrue(self.vault.is_symlink())
+
+    def test_en_uno_ya_armado_no_vuelve_lo_que_se_saco(self):
+        self.correr("vault")
+        (self.vault / "MOCs/Vida.md").unlink()
+        (self.vault / "life-planner").unlink()  # como queda al clonarlo en otra máquina
+        self.correr("vault")
+        self.assertFalse((self.vault / "MOCs/Vida.md").exists())
+        self.assertEqual((self.vault / "life-planner").resolve(), REPO)
+
+    def test_avisa_si_el_vault_es_publico(self):
+        self.correr("vault")
+        self.git("remote", "add", "origin", "https://github.com/ana/second-brain.git")
+        antes = self.s.correr
+        for ve, marca in (("PUBLIC", self.s.NO), ("PRIVATE", self.s.SI)):
+            self.s.correr = lambda *c, **k: (True, ve) if c[:3] == ("gh", "repo", "view") else antes(*c, **k)
+            self.assertEqual([m for m, n, _ in self.s.vault() if "GitHub" in n], [marca])
 
 
 class Agente(Base):
@@ -125,8 +175,33 @@ class Agente(Base):
         self.assertEqual(nuevo["model"], "opus")
         self.assertEqual(nuevo["hooks"]["Stop"][0], viejo["hooks"]["Stop"][0])
         self.assertEqual(len(nuevo["hooks"]["Stop"]), 2)
-        self.assertEqual([json.loads(p.read_text()) for p in self.claude.glob("*.bak")], [viejo])
+        self.assertEqual([json.loads(p.read_text()) for p in self.claude.glob("settings.json.*.bak")], [viejo])
+        self.assertEqual([p.read_text() for p in self.claude.glob("CLAUDE.md.*.bak")], ["# Lo mío\n"])
         self.assertTrue((self.claude / "CLAUDE.md").read_text().startswith("# Lo mío\n"))
+
+    def test_si_el_repo_se_movio_lo_arregla(self):
+        self.correr("agente")
+        md, viejo = self.claude / "CLAUDE.md", "/ruta/vieja/repo"
+        md.write_text(md.read_text().replace(str(REPO), viejo).replace("- `workflow.md`", "- `mia.md`: la mía.\n- `workflow.md`") + f"\nafuera {viejo}\n")
+        self.ajustes.write_text(self.ajustes.read_text().replace(str(REPO), viejo))
+        for enlace, destino in ((self.claude / "skills/entrada", f"{viejo}/.claude/skills/entrada"), (self.vault / "life-planner", viejo)):
+            enlace.unlink()
+            enlace.symlink_to(destino)
+        self.assertEqual([m for m, *_ in self.s.agente()].count(self.s.NO), 3)  # skills, hook y CLAUDE.md
+        self.assertIn(self.s.NO, [m for m, n, _ in self.s.vault() if "planner" in n])
+        self.correr("vault")
+        self.correr("agente")
+        self.assertEqual({m for m, *_ in self.s.agente()}, {self.s.SI})
+        self.assertEqual((self.vault / "life-planner").resolve(), REPO)
+        self.assertEqual(len(json.loads(self.ajustes.read_text())["hooks"]["Stop"]), 1)
+        self.assertIn("- `mia.md`: la mía.", md.read_text())
+        self.assertIn(f"afuera {viejo}", md.read_text())  # fuera de la sección no toca nada
+
+    def test_un_claude_md_que_nombra_otra_cosa_recibe_la_seccion(self):
+        self.claude.mkdir()
+        (self.claude / "CLAUDE.md").write_text("Repo: ~/code/second-brain-system\n")
+        self.correr("agente")
+        self.assertIn(self.s.MARCA, (self.claude / "CLAUDE.md").read_text())
 
     def test_un_settings_roto_no_se_toca(self):
         self.claude.mkdir()
@@ -134,6 +209,67 @@ class Agente(Base):
         self.correr("agente")
         self.assertEqual(self.codigo, 1)
         self.assertEqual(self.ajustes.read_text(), "{ esto no es json")
+
+    def test_un_settings_con_formas_raras(self):
+        self.claude.mkdir()
+        for hooks, sirve in ((None, True), ([], True), ({"Stop": None}, True), ({"Stop": [None, {"hooks": [{"command": None}, {"command": "[ -f 'x ] || exit 0; exec python3 x"}]}]}, True),
+                             ({"Stop": 5}, False), ({"Stop": {"a": 1}}, False), ("x", False)):
+            with self.subTest(hooks):
+                texto = json.dumps({"hooks": hooks})
+                self.ajustes.write_text(texto)
+                self.correr()  # mirar tampoco se cae
+                self.correr("agente")
+                self.assertEqual(self.codigo, 0 if sirve else 1)
+                self.assertTrue((self.claude / "CLAUDE.md").exists())  # lo demás sigue
+                if sirve:
+                    self.assertEqual({m for m, *_ in self.s.agente()}, {self.s.SI})
+                else:
+                    self.assertEqual(self.ajustes.read_text(), texto)
+
+    def test_conserva_los_permisos_y_respeta_el_de_solo_lectura(self):
+        self.claude.mkdir()
+        self.ajustes.write_text("{}")
+        for permisos in (0o600, 0o640):
+            self.ajustes.write_text("{}")
+            self.ajustes.chmod(permisos)
+            self.correr("agente")
+            self.assertEqual(stat.S_IMODE(self.ajustes.stat().st_mode), permisos)
+        self.assertEqual(stat.S_IMODE((self.claude / "CLAUDE.md").stat().st_mode), 0o644)
+        self.ajustes.write_text("{}")
+        self.ajustes.chmod(0o444)
+        self.assertIn("sólo lectura", self.correr("agente"))
+        self.assertEqual(self.ajustes.read_text(), "{}")
+
+    def test_si_no_puede_escribir_claude_md_queda_el_viejo(self):
+        (self.claude / "CLAUDE.md.tmp").mkdir(parents=True)
+        (self.claude / "CLAUDE.md").write_text("# Lo mío\n")
+        self.assertIn("claude-md: no pude", self.correr("agente"))
+        self.assertEqual(self.codigo, 1)
+        self.assertEqual((self.claude / "CLAUDE.md").read_text(), "# Lo mío\n")
+
+    def test_claude_md_conserva_sus_saltos_y_otra_codificacion_no_se_toca(self):
+        self.claude.mkdir()
+        md = self.claude / "CLAUDE.md"
+        md.write_bytes(b"uno\r\ndos\r\n")
+        self.correr("agente")
+        self.assertTrue(md.read_bytes().startswith(b"uno\r\ndos\r\n"))
+        self.assertNotRegex(md.read_bytes(), rb"[^\r]\n")
+        md.write_bytes("año".encode("latin-1"))
+        self.assertIn("UTF-8", self.correr("agente"))
+        self.assertEqual(md.read_bytes(), "año".encode("latin-1"))
+
+    def test_otra_carpeta_de_configuracion(self):
+        otra = self.casa / "claude-trabajo"
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(otra)}):
+            r = subprocess.run([sys.executable, str(REPO / "scripts/setup.py"), "agente", "--sin", "mcp"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((otra / "settings.json").exists() and (otra / "skills/entrada").exists())
+        self.assertFalse(self.claude.exists())
+
+    def test_reconoce_el_mcp_con_otro_nombre(self):
+        (self.casa / ".claude.json").write_text(json.dumps({"mcpServers": {"notas": {"args": ["x", f"{self.vault}/"]}}}))
+        self.correr("agente")
+        self.assertEqual(self.mcp, [])
 
     def test_un_settings_enlazado_sigue_enlazado(self):
         self.claude.mkdir()
@@ -155,7 +291,8 @@ class Agente(Base):
         self.claude.mkdir()
         enlace = self.casa / "guarda.py"
         enlace.symlink_to(REPO / "scripts/vault-al-dia.py")
-        self.ajustes.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [{"command": f"[ -f '{enlace}' ] || exit 0; exec python3 '{enlace}' hook"}]}]}}))
+        q = shlex.quote(str(enlace))
+        self.ajustes.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [{"command": f"[ -f {q} ] || exit 0; exec python3 {q} hook"}]}]}}))
         self.correr("agente")
         self.assertEqual(len(json.loads(self.ajustes.read_text())["hooks"]["Stop"]), 1)
 
@@ -176,6 +313,11 @@ class Agente(Base):
         parar, editar = h["Stop"][0]["hooks"][0]["command"], h["PostToolUse"][0]["hooks"][0]["command"]
         r = subprocess.run(["sh", "-c", parar], input="{}", capture_output=True, text=True)
         self.assertEqual((r.returncode, r.stdout), (0, ""))
+        for nombre in ("Edit", "Write", "mcp__second-brain__patch_note"):
+            self.assertTrue(re.fullmatch(h["PostToolUse"][0]["matcher"], nombre), nombre)
+        self.assertTrue(all(g[0]["hooks"][0]["timeout"] for g in h.values()))
+        sin_python = subprocess.run(["/bin/sh", "-c", parar], input="{}", capture_output=True, text=True, env={"PATH": "/nada"})
+        self.assertEqual(sin_python.returncode, 0)
         regla = self.vault / "Brain/Conventions/workflow.md"
         evento = json.dumps({"tool_input": {"file_path": str(regla)}})
         self.assertEqual(subprocess.run(["sh", "-c", editar], input=evento, capture_output=True, text=True).returncode, 0)
@@ -190,11 +332,16 @@ class Agente(Base):
 class Estado(Base):
     def test_no_muestra_claves(self):
         (self.casa / ".claude.json").write_text(json.dumps({"mcpServers": {"x": {"args": ["--token", "SECRETO"], "env": {"K": "SECRETO"}}}}))
+        self.claude.mkdir()
+        (self.claude / "settings.json").write_text(json.dumps({"env": {"CLAVE": "SECRETO"}, "hooks": {"Stop": [{"hooks": [{"command": "x SECRETO"}]}]}}))
         self.assertNotIn("SECRETO", self.correr())
+        self.correr("vault")
+        self.assertNotIn("SECRETO", self.correr("agente"))
 
     def test_no_escribe(self):
         antes = self.foto()
         self.correr()
+        self.assertFalse((self.casa / ".wacli").exists())
         self.assertEqual({k: v for k, v in self.foto().items() if k in antes}, antes)
         self.assertFalse(self.vault.exists() or self.claude.exists())
 
@@ -202,8 +349,9 @@ class Estado(Base):
 class Links(Base):
     def test_roto_ambiguo_y_lo_que_no_es_un_link(self):
         self.correr("vault")
-        for ruta, texto in {"Notes/a.md": "[[no-existe]] y `[[codigo]]`\n```\n[[bloque]]\n```\n| [[Ana Pérez\\|Ana]] | [[#acá]] |",
-                            "People/Ana Pérez.md": "[[doble]] [[Notes/a]] [[ana pérez]]", "Notes/doble.md": "", "Meetings/doble.md": ""}.items():
+        for ruta, texto in {"Notes/a.md": "[[no-existe]] y `[[codigo]]`\n```\n[[bloque]]\n```\n| [[Ana Pérez\\|Ana]] | [[#acá]] |\n<!-- [[un ejemplo]]\n[[otro]] -->",
+                            "People/Ana Pérez.md": "[[doble]] [[Notes/a]] [[ana pérez]]", "Notes/doble.md": "", "Meetings/doble.md": "",
+                            "Notes/Jose\u0301.md": "", "Notes/z.md": "[[José]] [[Notes/José]]"}.items():
             (self.vault / ruta).write_text(texto)
         r = subprocess.run([sys.executable, str(self.vault / "_meta/scripts/check-links.py")], capture_output=True, text=True)
         self.assertEqual(r.returncode, 1)

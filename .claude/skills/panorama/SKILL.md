@@ -9,7 +9,7 @@ Contesta tres preguntas, en este orden: **qué quedó sin resolver, qué pasa ho
 
 El planner es una fuente más. Lo que más sirve suele no estar ahí: una reunión que se canceló con tres temas adentro, algo que el usuario prometió en un chat, un resultado que otro le debe.
 
-Antes de empezar, leé `state/context.md`: `## Panorama` (fuentes propias, qué no se abre, qué se lleva en otro lado), `## Calendarios` y `## Lugar y zona horaria`. Lo que diga ahí manda sobre esta skill.
+Todos los comandos y las rutas de `state/` son desde la raíz de este repo, aunque la sesión esté en otra carpeta: tres niveles arriba de esta skill (resolviendo el enlace, si está enlazada). Antes de empezar, leé `state/context.md`: `## Panorama` (fuentes propias, qué no se abre, qué se lleva en otro lado), `## Calendarios` y `## Lugar y zona horaria`. Lo que diga ahí manda sobre esta skill.
 
 ## 1. La ventana y la zona
 

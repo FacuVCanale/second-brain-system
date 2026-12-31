@@ -57,7 +57,7 @@ La sección «Lo que se mostró en pantalla» dice de dónde salió cada dato: c
 **Lo que cambia una decisión, un dueño, una fecha o una cifra y no se entiende, se escucha.** El audio queda guardado: cortá el tramo con `audio` y transcribilo con otro modelo.
 
 ```bash
-uv run .claude/skills/escuchar-audios/transcribe.py <carpeta temporal>/tramo.wav
+caffeinate -i uv run .claude/skills/escuchar-audios/transcribe.py <carpeta temporal>/tramo.wav
 ```
 
 Ese segundo modelo también se equivoca: si los dos difieren y el contexto no lo resuelve, se pregunta.

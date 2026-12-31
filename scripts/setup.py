@@ -6,9 +6,9 @@
     python3 scripts/setup.py agente      conecta Claude Code con el vault, para todas las carpetas
     ... --dry-run                        dice qué haría, sin escribir nada
 
-`agente` toca cuatro cosas de ~/.claude, y cada una se saltea con `--sin <cual>`: `skills` (cinco enlaces a este repo),
+`agente` toca cuatro cosas de la configuración de Claude Code, y cada una se saltea con `--sin <cual>`: `skills` (cinco enlaces a este repo),
 `hooks` (dos entradas en settings.json, con copia antes), `mcp` (el servidor que lee y escribe el vault) y `claude-md` (una
-sección al final de CLAUDE.md). Guía completa: docs/setup.es.md. Sólo stdlib.
+sección al final de CLAUDE.md, con copia antes). Guía completa: docs/setup.es.md. Sólo stdlib.
 """
 import argparse
 import json
@@ -16,6 +16,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -24,7 +25,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 CASA = Path.home()
 VAULT = CASA / "second-brain"
-CLAUDE = CASA / ".claude"
+CLAUDE = Path(os.environ.get("CLAUDE_CONFIG_DIR") or CASA / ".claude").expanduser()
+CLAUDE_JSON = (CLAUDE if os.environ.get("CLAUDE_CONFIG_DIR") else CASA) / ".claude.json"
 MAC = sys.platform == "darwin"
 
 SKILLS = ("entrada", "panorama", "second-brain", "yogurt-os", "escuchar-audios")
@@ -34,6 +36,8 @@ CARPETAS = ("People", "Companies", "Projects", "Meetings", "Notes", "Inbox", "Ar
 MARCA = "<!-- second-brain-system -->"
 MCP = ("npx", "-y", "@bitbonsai/mcpvault@latest")
 
+PRIMER_COMMIT = tuple(("git", "-C", str(VAULT), *a) for a in (("init",), ("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "-A"), ("commit", "-m", "Vault inicial")))
+
 SI, NO, OPCIONAL, INFO = "✓", "✗", "–", "?"
 
 
@@ -41,8 +45,9 @@ SI, NO, OPCIONAL, INFO = "✓", "✗", "–", "?"
 
 def correr(*cmd, espera=20):
     """(salió bien, stdout). Un programa que no está, o que se cuelga, es «no»."""
+    entorno = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=espera)
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=espera, env=entorno, stdin=subprocess.DEVNULL)
         return r.returncode == 0, r.stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return False, ""
@@ -56,8 +61,18 @@ def leer_json(ruta):
         return {}
 
 
+def roto(enlace):
+    return enlace.is_symlink() and not enlace.exists()
+
+
 def brew(formula):
     return f"brew install {formula}" if MAC else "con el gestor de paquetes de tu sistema"
+
+
+def identidad():
+    """Sin esto git firma con un mail inventado, o no commitea. Se mira desde el vault: este repo puede tener otra."""
+    donde = str(VAULT if VAULT.is_dir() else CASA)
+    return all(correr("git", "-C", donde, "config", "--get", c)[1] for c in ("user.name", "user.email"))
 
 
 def base():
@@ -65,7 +80,10 @@ def base():
         partes = [int(n) for n in re.findall(r"\d+", correr(cmd, "--version")[1])[:2]]
         return partes >= minimo if partes else False
 
-    yield SI if correr("git", "--version")[0] else NO, "git", "xcode-select --install" if MAC else brew("git")
+    hay_git = correr("git", "--version")[0]
+    yield (SI if hay_git and identidad() else NO, "git, con tu nombre y tu mail",
+           'git config --global user.name "…" y git config --global user.email "…"' if hay_git else
+           "xcode-select --install" if MAC else brew("git"))
     yield SI if version("node", [18]) else NO, "Node 18 o más", brew("node")
     yield SI if sys.version_info >= (3, 9) else NO, "Python 3.9 o más", brew("python")
     yield SI if shutil.which("claude") else NO, "Claude Code", "curl -fsSL https://claude.ai/install.sh | bash"
@@ -79,11 +97,17 @@ def vault():
         yield NO, f"el vault, en {VAULT}", "python3 scripts/setup.py vault"
         return
     yield SI, f"el vault, en {VAULT}", ""
-    if not (VAULT / ".git").exists():
-        yield NO, "historial de git del vault", f"git -C {VAULT} init -b main"
+    if not correr("git", "-C", str(VAULT), "log", "-1", "--format=%h", "--", ".")[1]:
+        yield NO, "historial de git del vault", " && ".join(shlex.join(c) for c in PRIMER_COMMIT)
     else:
-        yield (SI if correr("git", "-C", str(VAULT), "remote")[1] else OPCIONAL, "copia privada del vault en GitHub",
-               f"gh repo create second-brain --private --source {VAULT} --remote origin --push")
+        remoto = correr("git", "-C", str(VAULT), "remote", "get-url", "origin")[1]
+        if "github.com" in remoto and correr("gh", "repo", "view", remoto, "--json", "visibility", "--jq", ".visibility")[1] == "PUBLIC":
+            yield NO, "el vault está PÚBLICO en GitHub: lo puede leer cualquiera", "pasalo a privado en Settings del repo → Danger Zone"
+        else:
+            yield (SI if remoto else OPCIONAL, "copia del vault en GitHub",
+                   shlex.join(("gh", "repo", "create", "second-brain", "--private", "--source", str(VAULT), "--remote", "origin", "--push")))
+    if roto(VAULT / "life-planner"):
+        yield NO, "el planner adentro del vault", "python3 scripts/setup.py vault"
     obsidian = Path("/Applications/Obsidian.app").exists() or shutil.which("obsidian")
     yield SI if obsidian else OPCIONAL if MAC else INFO, "Obsidian, para verlo", brew("--cask obsidian") if MAC else "https://obsidian.md"
     faltan = [n for i, n in PLUGINS.items() if not (VAULT / ".obsidian/plugins" / i / "manifest.json").exists()]
@@ -91,13 +115,17 @@ def vault():
            f"faltan {', '.join(faltan)}: Settings → Community plugins → Browse")
 
 
+def partes(comando):
+    """Las palabras de un comando. El de otro hook puede ser cualquier cosa: si no se entiende, ninguna."""
+    try:
+        return shlex.split(comando) if isinstance(comando, str) else []
+    except ValueError:
+        return []
+
+
 def apunta_a(comando, script):
     """¿El comando de un hook corre este script? Resuelve enlaces: puede estar llamado por otra ruta."""
-    try:
-        partes = shlex.split(comando)
-    except ValueError:
-        return False
-    rutas = [Path(os.path.expandvars(p)).expanduser() for p in partes if p.endswith(".py")]
+    rutas = [Path(q).expanduser() for p in partes(comando) if p.endswith(".py") for q in (p, os.path.expandvars(p))]
     return any(r.exists() and r.resolve() == script.resolve() for r in rutas)
 
 
@@ -107,17 +135,43 @@ def hooks():
             ("PostToolUse", "Edit|Write|MultiEdit|mcp__second-brain__.*", VAULT / "_meta/scripts/check_conventions.py", "--hook"))
 
 
+def ordenes(ajustes, evento):
+    """Los hooks de un evento. Lo que no tiene la forma esperada se saltea: es de otro."""
+    todos = ajustes.get("hooks")
+    grupos = todos.get(evento) if isinstance(todos, dict) else None
+    listas = [g.get("hooks") for g in grupos if isinstance(g, dict)] if isinstance(grupos, list) else []
+    return [h for x in listas if isinstance(x, list) for h in x if isinstance(h, dict)]
+
+
 def hook_puesto(ajustes, evento, script):
-    return any(apunta_a(h.get("command", ""), script)
-               for g in (ajustes.get("hooks") or {}).get(evento) or [] for h in g.get("hooks") or [])
+    return any(apunta_a(h.get("command", ""), script) for h in ordenes(ajustes, evento))
+
+
+def hook_movido(ajustes, evento, script):
+    """El que puso `agente` cuando el script estaba en una carpeta que ya no existe."""
+    for h in ordenes(ajustes, evento):
+        p = partes(h.get("command"))
+        if p[:2] == ["[", "-f"] and "exec" in p and Path(p[2]).name == script.name and not Path(p[2]).exists():
+            return h
+    return None
+
+
+def nombra_el_vault(texto):
+    return re.search(rf"(~|\$HOME|{re.escape(str(CASA))})/second-brain(?![\w-])", texto)
+
+
+def repo_viejo(texto):
+    """La carpeta de este repo que quedó escrita en la sección que puso `agente`, si después se movió."""
+    m = re.search(rf"{MARCA}.*?`([^`\n]+)/state/tasks\.md`.*?{MARCA}", texto, re.S)
+    return m[1] if m and m[1] != str(REPO) else None
 
 
 def mcp_puesto():
     """Sólo los nombres y los argumentos: ese archivo guarda claves y no se imprime."""
-    for nombre, s in (leer_json(CASA / ".claude.json").get("mcpServers") or {}).items():
-        if nombre == "second-brain" or any(str(a).rstrip("/") == str(VAULT) for a in s.get("args") or []):
-            return True
-    return False
+    servidores = leer_json(CLAUDE_JSON).get("mcpServers")
+    return isinstance(servidores, dict) and any(
+        nombre == "second-brain" or isinstance(s, dict) and str(VAULT) in [str(a).rstrip("/") for a in s.get("args") or []]
+        for nombre, s in servidores.items())
 
 
 def agente():
@@ -129,12 +183,15 @@ def agente():
         yield SI if hook_puesto(ajustes, evento, script) else NO, f"hook: {nombre}", falta
     yield SI if mcp_puesto() else NO, "el vault como herramienta (MCP)", falta
     md = CLAUDE / "CLAUDE.md"
-    yield (SI if md.exists() and "second-brain" in md.read_text(encoding="utf-8", errors="replace") else NO,
-           "tu CLAUDE.md nombra el vault", falta)
+    texto = md.read_text(encoding="utf-8", errors="replace") if md.exists() else ""
+    yield SI if nombra_el_vault(texto) and not repo_viejo(texto) else NO, "tu CLAUDE.md nombra el vault y este repo", falta
 
 
 def planner():
-    config = leer_json(REPO / "state/config.json")
+    archivo = REPO / "state/config.json"
+    config = leer_json(archivo)
+    if archivo.exists() and not config:
+        yield NO, "state/config.json está mal escrito", "que sea JSON válido: un objeto, sin comas de más"
     hay = all((REPO / "state" / f).exists() for f in ("config.json", "context.md", "goals.md", "tasks.md"))
     yield SI if hay else NO, "tus datos del planner", "/onboarding, en Claude Code"
     if config.get("drive") is False or not config:
@@ -153,7 +210,9 @@ def fuentes():
     if not shutil.which("wacli"):
         yield OPCIONAL, "WhatsApp: wacli", "brew install openclaw/tap/wacli"
     else:
-        ok, texto = correr("wacli", "auth", "status", "--json")
+        # sin su carpeta no hay nada vinculado, y preguntarle a wacli la crearía
+        carpetas = (os.environ.get("WACLI_STORE_DIR"), CASA / ".wacli", CASA / ".local/state/wacli")
+        ok, texto = correr("wacli", "auth", "status", "--json") if any(c and Path(c).exists() for c in carpetas) else (False, "")
         vinculado = ok and '"authenticated":true' in texto.replace(" ", "")
         yield SI if vinculado else NO, "WhatsApp: teléfono vinculado", "wacli auth, y escanear el QR con el teléfono"
         chats = REPO / "state/chats.txt"
@@ -178,7 +237,10 @@ def estado():
 
 def piezas_del_vault():
     """(origen, destino relativo). Las plantillas y el schema tienen una sola copia en el repo."""
+    ajustes_propios = (VAULT / ".obsidian").exists()
     for p in sorted((REPO / "vault").rglob("*")):
+        if ajustes_propios and ".obsidian" in p.parts:
+            continue
         if p.is_file() and "__pycache__" not in p.parts and p.name != ".DS_Store":
             yield p, p.relative_to(REPO / "vault")
     for p in sorted((REPO / "templates").glob("*.md")):
@@ -187,16 +249,21 @@ def piezas_del_vault():
 
 
 def armar_vault(seco):
+    if (VAULT.exists() or VAULT.is_symlink()) and not VAULT.is_dir():
+        print(f"{VAULT} existe y no es una carpeta" + (": es un enlace roto" if roto(VAULT) else "") + ". No lo toco.")
+        return 1
     vacio = not VAULT.exists() or not any(VAULT.iterdir())
-    nuevos = [(o, d) for o, d in piezas_del_vault() if not (VAULT / d).exists()]
-    carpetas = [c for c in CARPETAS if not (VAULT / c).exists()]
-    print(f"{VAULT}: " + ("vault nuevo" if vacio else "ya tiene cosas; agrego sólo lo que falta y no toco nada de lo que hay"))
+    armado = (VAULT / "_meta/taxonomy.md").exists()  # se copia al final: si está, lo que falta lo sacó el usuario
+    nuevos = [] if armado else [(o, d) for o, d in piezas_del_vault() if not (VAULT / d).exists()]
+    carpetas = [] if armado else [c for c in CARPETAS if not (VAULT / c).exists()]
+    print(f"{VAULT}: " + ("vault nuevo" if vacio else "ya está armado; miro sólo el enlace al planner" if armado else
+                          "ya tiene cosas; agrego sólo lo que falta y no toco nada de lo que hay"))
     for _, d in nuevos:
         print(f"  + {d}")
     for c in carpetas:
         print(f"  + {c}/")
     enlace = VAULT / "life-planner"
-    enlazar = not (enlace.exists() or enlace.is_symlink())
+    enlazar = roto(enlace) or not enlace.exists()
     if enlazar:
         print(f"  + life-planner → {REPO}")
     if not (nuevos or carpetas or enlazar):
@@ -204,28 +271,62 @@ def armar_vault(seco):
     if seco:
         print("No escribí nada.")
         return 0
-    for o, d in nuevos:
-        (VAULT / d).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(o, VAULT / d)
     for c in carpetas:
         (VAULT / c).mkdir(parents=True, exist_ok=True)
         (VAULT / c / ".gitkeep").touch()  # git no guarda carpetas vacías
+    for o, d in nuevos:
+        (VAULT / d).parent.mkdir(parents=True, exist_ok=True)
+        tmp = VAULT / d.with_name(d.name + ".tmp")  # si se corta, no queda una nota a medias que después parezca tuya
+        shutil.copyfile(o, tmp)
+        tmp.replace(VAULT / d)
     if enlazar:
         try:
+            if roto(enlace):  # el repo se movió
+                enlace.unlink()
             enlace.symlink_to(REPO, target_is_directory=True)
         except OSError as e:
             print(f"  no pude crear el enlace al planner ({e}); el resto quedó")
     if vacio:
-        g = ("git", "-C", str(VAULT))
-        ok = all(correr(*g, *a)[0] for a in (("init", "-b", "main"), ("add", "-A"), ("commit", "-m", "Vault inicial")))
-        print("Primer commit hecho." if ok else
-              "Quedó sin commit: a git le falta tu nombre y tu mail (git config --global user.name y user.email).")
-    elif not (VAULT / ".git").exists():
-        print(f"No tiene git. Para que tenga historial: git -C {VAULT} init -b main")
+        if identidad() and all(correr(*c)[0] for c in PRIMER_COMMIT):
+            print("Primer commit hecho.")
+        else:
+            print("Quedó sin commit. Si a git le falta tu nombre y tu mail, ponelos (python3 scripts/setup.py dice cómo) y después corré:")
+            print("  " + " && ".join(shlex.join(c) for c in PRIMER_COMMIT))
+    elif not armado and not (VAULT / ".git").exists():
+        print("No tiene git. Para que tenga historial: " + " && ".join(shlex.join(c) for c in PRIMER_COMMIT))
     return 0
 
 
 # --- Conectar el agente -----------------------------------------------------------------------------
+
+def leer(archivo):
+    """El texto con sus saltos de línea como están, o None si no es UTF-8."""
+    if not archivo.exists():
+        return ""
+    try:
+        with open(archivo, encoding="utf-8", newline="") as f:
+            return f.read()
+    except UnicodeDecodeError:
+        return None
+
+
+def escribir(archivo, texto):
+    """Deja una copia del anterior y reemplaza de una: si se corta, queda el viejo entero."""
+    archivo.parent.mkdir(parents=True, exist_ok=True)
+    permisos = 0o644
+    if archivo.exists():
+        permisos = stat.S_IMODE(archivo.stat().st_mode)
+        copia = archivo.with_name(f"{archivo.name}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
+        shutil.copy2(archivo, copia)
+        print(f"    copia del anterior: {copia}")
+    tmp = archivo.with_name(f"{archivo.name}.tmp")
+    tmp.unlink(missing_ok=True)
+    tmp.touch(mode=0o600)  # puede traer claves: nadie más lo lee mientras se escribe
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write(texto)
+    tmp.chmod(permisos)
+    tmp.replace(archivo)
+
 
 def poner_skills(seco):
     destino = CLAUDE / "skills"
@@ -233,47 +334,51 @@ def poner_skills(seco):
         enlace, origen = destino / s, REPO / ".claude/skills" / s
         if enlace.exists() and enlace.resolve() == origen.resolve():
             continue
-        if enlace.exists() or enlace.is_symlink():
+        movida = roto(enlace) and os.readlink(enlace).endswith(f".claude/skills/{s}")
+        if (enlace.exists() or enlace.is_symlink()) and not movida:
             print(f"  skills: ya tenés otra «{s}» en {enlace}; no la toco")
             continue
         print(f"  + skill {s} → {origen}")
         if not seco:
             destino.mkdir(parents=True, exist_ok=True)
+            if movida:
+                enlace.unlink()
             enlace.symlink_to(origen, target_is_directory=True)
 
 
 def poner_hooks(seco):
     archivo = (CLAUDE / "settings.json").resolve()  # puede ser un enlace: se escribe el de verdad
-    texto = archivo.read_text(encoding="utf-8") if archivo.exists() else ""
+    texto = leer(archivo)
     try:
-        ajustes = json.loads(texto or "{}")
-        faltan = [h for h in hooks() if not hook_puesto(ajustes, h[0], h[2])]
+        ajustes = json.loads("no" if texto is None else texto.strip() or "{}")
+        actuales = ajustes.get("hooks") or {}
+        if not all(isinstance(actuales.get(e) or [], list) for e, *_ in hooks()):
+            raise ValueError
     except (ValueError, AttributeError):
         print(f"  hooks: no entiendo {archivo}; no lo toco")
+        return 1
+    antes = json.dumps(ajustes)
+    faltan = [h for h in hooks() if not hook_puesto(ajustes, h[0], h[2])]
+    if faltan and texto and not os.access(archivo, os.W_OK):
+        print(f"  hooks: {archivo} es de sólo lectura; no lo toco")
         return 1
     for evento, matcher, script, arg in faltan:
         if not script.exists():
             print(f"  hooks: falta {script}; primero va `setup.py vault`")
             continue
-        print(f"  + hook {evento}: {script.name}")
+        movido = hook_movido(ajustes, evento, script)
+        print(f"  {'~' if movido else '+'} hook {evento}: {script.name}")
         q = shlex.quote(str(script))
-        # si el archivo se movió, deja pasar en vez de romper cada sesión
-        orden = {"type": "command", "command": f"[ -f {q} ] || exit 0; exec python3 {q} {arg}", "timeout": 20}
+        # si el archivo se movió o no hay python3, deja pasar en vez de romper cada sesión
+        orden = {"type": "command", "command": f"[ -f {q} ] && command -v python3 >/dev/null || exit 0; exec python3 {q} {arg}", "timeout": 20}
+        if movido:
+            movido.update(orden)
+            continue
         grupo = {**({"matcher": matcher} if matcher else {}), "hooks": [orden]}
-        ajustes.setdefault("hooks", {}).setdefault(evento, []).append(grupo)
-    nuevo = json.dumps(ajustes, ensure_ascii=False, indent=2) + "\n"
-    if seco or ajustes == json.loads(texto or "{}"):
-        return 0
-    archivo.parent.mkdir(parents=True, exist_ok=True)
-    if texto:
-        copia = archivo.with_name(f"{archivo.name}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
-        shutil.copy2(archivo, copia)
-        print(f"    copia del anterior: {copia}")
-    tmp = archivo.with_name(f"{archivo.name}.tmp")
-    tmp.write_text(nuevo, encoding="utf-8")
-    if texto:
-        shutil.copymode(archivo, tmp)
-    tmp.replace(archivo)
+        ajustes["hooks"] = ajustes.get("hooks") or {}
+        ajustes["hooks"][evento] = [*(ajustes["hooks"].get(evento) or []), grupo]
+    if not seco and json.dumps(ajustes) != antes:
+        escribir(archivo, json.dumps(ajustes, ensure_ascii=False, indent=2) + "\n")
     return 0
 
 
@@ -292,15 +397,27 @@ def poner_mcp(seco):
 
 def poner_claude_md(seco):
     md = (CLAUDE / "CLAUDE.md").resolve()
-    texto = md.read_text(encoding="utf-8") if md.exists() else ""
-    if "second-brain" in texto:
-        return
+    texto = leer(md)
+    if texto is None:
+        print(f"  claude-md: {md} no está en UTF-8; no lo toco")
+        return 1
+    viejo = repo_viejo(texto)
+    if viejo:
+        print(f"  ~ {md}: {viejo} → {REPO}")
+        if not seco:  # sólo la ruta y sólo en la sección: lo que el usuario le haya sumado queda
+            a, seccion, b = texto.split(MARCA, 2)
+            escribir(md, MARCA.join((a, seccion.replace(viejo, str(REPO)), b)))
+        return 0
+    if nombra_el_vault(texto):
+        return 0
     print(f"  + sección «Second brain» al final de {md}")
     if seco:
-        return
+        return 0
     bloque = (REPO / "examples/claude-md.example.md").read_text(encoding="utf-8").replace("<REPO>", str(REPO))
-    md.parent.mkdir(parents=True, exist_ok=True)
-    md.write_text((texto.rstrip() + "\n\n" if texto.strip() else "") + f"{MARCA}\n{bloque.strip()}\n{MARCA}\n", encoding="utf-8")
+    seccion = f"{MARCA}\n{bloque.strip()}\n{MARCA}\n"
+    salto = "\r\n" if "\r\n" in texto else "\n"
+    escribir(md, (texto.rstrip() + salto * 2 if texto.strip() else "") + seccion.replace("\n", salto))
+    return 0
 
 
 def conectar_agente(seco, sin):
@@ -311,7 +428,11 @@ def conectar_agente(seco, sin):
     mal = 0
     for nombre, poner in (("skills", poner_skills), ("hooks", poner_hooks), ("mcp", poner_mcp), ("claude-md", poner_claude_md)):
         if nombre not in sin:
-            mal |= poner(seco) or 0
+            try:
+                mal |= poner(seco) or 0
+            except OSError as e:  # una carpeta de sólo lectura, el disco lleno: las otras partes siguen
+                print(f"  {nombre}: no pude ({e})")
+                mal = 1
     print("No escribí nada." if seco else "Lo que no aparece arriba ya estaba. Vale desde la próxima sesión de Claude Code.")
     return mal
 

@@ -128,13 +128,9 @@ El remote `gdrive` apunta a **tu** Drive privado. Este repo (público) nunca ve 
 
 ## Verlo en Obsidian
 
-La data se queda en este repo; el vault la muestra con un symlink:
+La data se queda en este repo; el vault la muestra con un enlace, `~/second-brain/life-planner`. Lo crea `python3 scripts/setup.py vault`, y también lo rehace si moviste el repo.
 
-```bash
-ln -s "$PWD" ~/second-brain/life-planner
-```
-
-Agregá `/life-planner` al `.gitignore` del vault, para que la data no entre por ahí a otro repo.
+Si el vault lo armaste por tu cuenta, agregá `/life-planner` a su `.gitignore`, para que la data no entre por ahí a otro repo.
 
 ## Troubleshooting
 
