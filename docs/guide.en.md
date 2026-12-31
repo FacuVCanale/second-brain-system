@@ -8,6 +8,8 @@ tags: [meta, guide, documentation]
 
 > Living documentation of **how this vault is built**: why it exists, what each part holds, how it connects to Claude Code and to the planner, and how it's maintained. The **technical contract** (schema) lives separately in [[taxonomy]]; this guide explains and contextualizes it.
 >
+> To **install** it, with a starter vault already built, there's the [full setup](https://github.com/FacuVCanale/second-brain-system/blob/main/docs/setup.en.md). This guide is for understanding and adapting it.
+>
 > This is a guide to the **system**, not its contents. Every example uses an **invented cast** (nothing real from the vault), consistent end to end: people *Ana Pérez* and *Beto Díaz*; companies *Acme Corp* and *Globex*; program-project *Aurora* (modules *Backend* / *Datos* / *App*) and simple project *Faro*; models *orion* and *rotor*; dataset *atlas*.
 >
 > Note on names: the vault itself is run in Spanish, so real system identifiers stay literal — section names like `## Estado actual`, planner skills like `capturador`, and the closed vocabulary (`trabajo`, `cliente`, …). The ones that aren't obvious are glossed in English.
@@ -407,7 +409,7 @@ flowchart TB
 
 ## 7. Obsidian: plugins and what each one is for
 
-The vault uses these community plugins (in `.obsidian/community-plugins.json`):
+The vault uses these community plugins. They're installed from Obsidian (Settings → Community plugins):
 
 | Plugin | What for | Relevant config |
 |---|---|---|
@@ -425,7 +427,7 @@ The vault uses these community plugins (in `.obsidian/community-plugins.json`):
 
 The `Inbox/` is the raw inbox, with **one sub-folder per capture source**. Typically:
 
-- **`Inbox/<transcriber>/`** — meetings, group work, talks, classes and voice notes transcribed by a capture skill. Each capture arrives already classified with a `kind` (from the `meeting.kind` vocabulary), with the transcript saved next to it. **The note is written from the transcript, never from the app's automatic summary**, which can invent a date or swap a task's owner; use it only to get your bearings.
+- **`Inbox/<transcriber>/`** — meetings, group work, talks, classes and voice notes transcribed by a capture skill (for Yogurt, `yogurt-os`, which comes in the repo). Each capture arrives already classified with a `kind` (from the `meeting.kind` vocabulary), with the transcript saved next to it. **The note is written from the transcript, never from the app's automatic summary**, which can invent a date or swap a task's owner; use it only to get your bearings.
 - **`Inbox/<chats>/`** — messaging/chats exported to Markdown.
 - **`Inbox/planner/`** — progress coming from the planner side.
 
@@ -480,7 +482,7 @@ An MCP server **exposes the vault as tools**. Config (in `~/.claude.json`):
 "second-brain": {
   "type": "stdio",
   "command": "npx",
-  "args": ["-y", "<an-obsidian-vault-mcp-server>", "/absolute/path/to/second-brain"],
+  "args": ["-y", "@bitbonsai/mcpvault@latest", "/absolute/path/to/second-brain"],
   "env": {}
 }
 ```
@@ -501,7 +503,7 @@ The cheap read pattern is **`search_notes` → preview the `summary` (`get_front
 
 ### 9.2 The `second-brain` skill
 
-The skill (in `~/.claude/skills/second-brain/`) teaches Claude **how** to maintain the vault: read [[taxonomy]] before writing, search before creating, use wikilinks in the frontmatter, process the Inbox (`/procesar-inbox`), respect the boundary with the planner (action items → `capturador`), and close each stretch of work by committing and pushing the paths it wrote.
+The skill (it comes in the repo's `.claude/skills/second-brain/` and is linked into `~/.claude/skills/`) teaches Claude **how** to maintain the vault: read [[taxonomy]] before writing, search before creating, use wikilinks in the frontmatter, process the Inbox (`/procesar-inbox`), respect the boundary with the planner (action items → `capturador`), and close each stretch of work by committing and pushing the paths it wrote.
 
 In a long conversation, what matters is written down **as it happens**, not at the end: if the context gets compacted first, it's lost.
 
@@ -528,7 +530,7 @@ flowchart LR
 
 ### 9.4 What can't fail becomes a hook
 
-A written rule depends on the agent reading it and remembering. *"A project's state gets updated right away"* was written down and still got skipped. Now a Claude Code **`Stop` hook** watches it: if the session did work (a commit, a push, a merged PR, news that came in by email or chat) and the `Projects/` note that names that repo in its `repos[]` didn't change, **the session can't close** until it writes it down or says there was nothing to write.
+A written rule depends on the agent reading it and remembering. *"A project's state gets updated right away"* was written down and still got skipped. Now a Claude Code **`Stop` hook** watches it: if the session did work (a commit, a push, a merged PR, news that came in by email or chat) and the `Projects/` note that names that repo in its `repos[]` didn't change, **the session can't close** until it writes it down or says there was nothing to write. It's `scripts/vault-al-dia.py`, and `python3 scripts/setup.py agente` connects it.
 
 How to choose: if breaking the rule is noticed late and can be detected by looking at files, it's a hook. If it takes judgment, it's a convention.
 
@@ -691,7 +693,7 @@ flowchart TB
 - **Review `summary` and `tags`** when creating/editing — they're what makes the vault navigable and cheap.
 - **Promote** recurring lessons (`Lessons → Conventions`) and references cited by 2+ projects (`Referencia → Library`).
 - **Close project notes**: with no live milestones and `## Cierre` complete, the `archivador` marks them `cerrado`; if it wasn't completed, `dormido`.
-- **Run the checks** in `_meta/scripts/`: one looks for broken or ambiguous wikilinks; the other enforces the shape of the conventions (caps on size and rule length; no cases, quotes or dates) and runs as a `PostToolUse` hook whenever an agent edits one of the fastest-growing ones.
+- **Run the checks** in `_meta/scripts/`: one looks for broken or ambiguous wikilinks; the other enforces the shape of the conventions (caps on size and rule length; no cases, quotes or dates) and runs as a `PostToolUse` hook whenever an agent edits one.
 - **Don't rely only on obsidian-git** for backup: with Obsidian closed it doesn't run.
 - **Keep the graphs separate:** a large, separable domain goes to its own vault, not here.
 

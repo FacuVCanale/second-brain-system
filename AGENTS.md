@@ -27,7 +27,7 @@ No omitas el push después de una escritura. Para ver el planner en Obsidian, `~
 El repo es público. Nombres propios, proyectos, clientes, calendarios, lugares, rutas y comercios van en `state/`:
 
 - `state/context.md`, lo que leen las skills: `## Calendarios`, `## Lugar y zona horaria`, `## Hábitos diarios`,
-  `## Herramientas propias`, `## Panorama`, `## Entrada`.
+  `## Herramientas propias`, `## Panorama`, `## Entrada`, `## Reuniones`.
 - `state/config.json`, lo que leen los scripts: categorías por módulo, si se usa Drive y zona de la limpieza semanal. Formato en
   `examples/config.example.json`.
 - `state/chats.txt`: los chats que `entrada` y `panorama` pueden abrir, uno por línea (`JID | nombre`). Opcional.
@@ -40,10 +40,12 @@ en `main` es una publicación: antes de commitear se relee el diff buscando dato
 
 | Skill | Lee | Escribe |
 |---|---|---|
-| onboarding | `state/*.md` | `state/context.md`, `goals.md`, `tasks.md`, `config.json`, `repo-map.json`, `chats.txt`; bootstrap opcional en `~/second-brain/Projects/` |
+| onboarding | `state/*.md` | `state/context.md`, `goals.md`, `tasks.md`, `config.json`, `repo-map.json`, `chats.txt`; el vault de arranque y `~/.claude`, con `scripts/setup.py` y el sí del usuario |
 | archivador | tasks, archive, pausadas, log de ayer | tasks/archive/pausadas; `## Tasks activas` y status de notas del vault afectadas |
 | planner-diario | state, logs recientes, Calendar, notas del vault relevantes, repos relevantes | los dos `plans/YYYY-MM-DD.*` |
 | entrada | todas las fuentes de `input/`, Calendar, mail, tasks y vault | `state/entrada.json`; tasks vía `capturador` y `archivador`; notas del vault, según su taxonomía |
+| second-brain | todo el vault, Calendar y transcripts si faltan nombres | notas del vault según su taxonomía; `Brain/Conventions/` sólo con el sí del usuario |
+| yogurt-os | la base de Yogurt, vault, tasks | la nota y el transcript en `Inbox/yogurt/` del vault; tasks vía `capturador` y `archivador` |
 | panorama | tasks, Calendar, vault, chats de `state/chats.txt`, agentes y PRs abiertas, reuniones | nada propio; lo evidente en tasks vía `archivador` y `capturador`, y una decisión sin anotar en su nota del vault |
 | capturador | tasks, pausadas, archive, goals, notas del vault | tasks o goals; notas del vault afectadas |
 | logueador | plan/log del día; scanner git en ese modo | los dos `log/YYYY-MM-DD.*`; estado/cierre/aprendizajes de notas del vault si cambió |

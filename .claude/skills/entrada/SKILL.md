@@ -21,7 +21,7 @@ Antes de empezar, leé `state/context.md`: `## Entrada` (cómo entra cada cuenta
 
 Si no existe `state/config.json`, primero va `/onboarding`.
 
-Si no hay vault (`panorama.vault` en `state/config.json`; si no está, `~/second-brain`), lo que es para saber no tiene dónde quedar. Decilo antes de juntar: o el usuario lo crea ahora, o se anota sólo lo que es para hacer y no se corre el paso 4, así lo demás vuelve a salir cuando haya vault.
+Si no hay vault (`panorama.vault` en `state/config.json`; si no está, `~/second-brain`), lo que es para saber no tiene dónde quedar. Decilo antes de juntar: o el usuario lo crea ahora (`python3 scripts/setup.py vault`), o se anota sólo lo que es para hacer y no se corre el paso 4, así lo demás vuelve a salir cuando haya vault.
 
 Todo se corre desde la raíz de este repo, aunque la sesión esté en otra carpeta: es la que contiene `input/`, tres niveles arriba de esta skill (resolviendo el enlace, si la skill está enlazada).
 
@@ -43,10 +43,10 @@ El calendario y el mail van por sus conectores, en la misma tanda:
 
 De la fuente más confiable a la menos: reuniones, mail, chats, calendario, Inbox, Bandeja.
 
-- **Una reunión** se procesa entera con la skill de reuniones que tenga el usuario, a partir del transcript (`python3 input/yogurt.py transcript <id>`), nunca del resumen de la app. Lleva su nota con `yogurt: <id>` en el frontmatter: es lo que evita hacerle otra nota.
+- **Una reunión** se procesa entera con la skill `yogurt-os` (o la que diga `## Herramientas propias` de `state/context.md`), a partir del transcript (`python3 input/yogurt.py transcript <id>`), nunca del resumen de la app. Lleva su nota con `yogurt: <id>` en el frontmatter: es lo que evita hacerle otra nota.
 - **Un chat** no se copia al vault. Va lo que cambia algo: una decisión, una fecha, una promesa del usuario, algo que otro le debe. Con quién lo dijo y cuándo.
-- **Un audio** `[audio ID]` se transcribe si el resto del chat no se entiende sin él.
-- **El Inbox del vault** se vacía: cada captura pasa a su entidad y la original se archiva.
+- **Un audio** `[audio ID]` se transcribe con `escuchar-audios` si el resto del chat no se entiende sin él.
+- **El Inbox del vault** se vacía: cada captura pasa a su entidad y la original se archiva (skill `second-brain`).
 - **La Bandeja** se reparte entre los milestones; lo ambiguo se queda ahí.
 
 Antes de escribir, buscá si ya está: la misma cosa suele llegar por la reunión, el chat y el calendario. Se junta en un solo lugar, con la versión más nueva. Lo que dijo el usuario manda sobre todo; si dos fuentes se contradicen y no se sabe cuál vale, se anota la contradicción y se pregunta.

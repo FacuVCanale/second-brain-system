@@ -65,6 +65,13 @@ Lo que la skill `entrada` tiene que saber de vos:
 - Mail: `vos@example.com`, por el conector de Gmail.
 - No se guardan los pedidos de clientes del mostrador: se llevan en el cuaderno del local.
 
+## Reuniones
+
+Lo que la skill `yogurt-os` tiene que saber de vos:
+
+- Carpetas en la app: Proveedores, Clases.
+- La transcripción escribe mal: «Mar y Sol» es la distribuidora Marisol.
+
 ## Días cortos
 
 - Sábados: el local cierra a las 13:00, tarde libre.

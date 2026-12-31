@@ -8,6 +8,8 @@ tags: [meta, guia, documentacion]
 
 > Documentación viva de **cómo está armado** este vault: por qué existe, qué guarda cada parte, cómo se conecta con Claude Code y con el planner, y cómo se mantiene. El **contrato técnico** (schema) vive aparte en [[taxonomy]]; esta guía lo explica y lo contextualiza.
 >
+> Para **instalarlo**, con un vault de arranque ya armado, está la [instalación completa](https://github.com/FacuVCanale/second-brain-system/blob/main/docs/setup.es.md). Esta guía es para entenderlo y adaptarlo.
+>
 > Es una guía **del sistema**, no de su contenido. Todos los ejemplos usan un **elenco inventado** (nada real del vault), consistente de punta a punta: personas *Ana Pérez* y *Beto Díaz*; empresas *Acme Corp* y *Globex*; proyecto-programa *Aurora* (módulos *Backend* / *Datos* / *App*) y proyecto simple *Faro*; modelos *orion* y *rotor*; dataset *atlas*.
 
 ---
@@ -403,7 +405,7 @@ flowchart TB
 
 ## 7. Obsidian: plugins y para qué sirve cada uno
 
-El vault usa estos community plugins (en `.obsidian/community-plugins.json`):
+El vault usa estos community plugins. Se instalan desde Obsidian (Settings → Community plugins):
 
 | Plugin | Para qué | Config relevante |
 |---|---|---|
@@ -421,7 +423,7 @@ El vault usa estos community plugins (en `.obsidian/community-plugins.json`):
 
 El `Inbox/` es la bandeja de entrada cruda, con **una sub-carpeta por fuente de captura**. Típicamente:
 
-- **`Inbox/<transcriptor>/`** — reuniones, TPs, charlas, clases y notas de voz transcriptas por una skill de captura. Cada captura llega ya clasificada con un `kind` (del vocabulario `meeting.kind`), con el transcript guardado al lado. **La nota se arma leyendo el transcript, nunca el resumen automático de la app**, que puede inventar una fecha o cambiar el dueño de una tarea; sirve para orientarse.
+- **`Inbox/<transcriptor>/`** — reuniones, TPs, charlas, clases y notas de voz transcriptas por una skill de captura (para Yogurt, `yogurt-os`, que viene en el repo). Cada captura llega ya clasificada con un `kind` (del vocabulario `meeting.kind`), con el transcript guardado al lado. **La nota se arma leyendo el transcript, nunca el resumen automático de la app**, que puede inventar una fecha o cambiar el dueño de una tarea; sirve para orientarse.
 - **`Inbox/<chats>/`** — mensajería/chats exportados a Markdown.
 - **`Inbox/planner/`** — avances que vienen del lado del planner.
 
@@ -476,7 +478,7 @@ Un servidor MCP **expone el vault como herramientas**. Config (en `~/.claude.jso
 "second-brain": {
   "type": "stdio",
   "command": "npx",
-  "args": ["-y", "<an-obsidian-vault-mcp-server>", "/ruta/absoluta/second-brain"],
+  "args": ["-y", "@bitbonsai/mcpvault@latest", "/ruta/absoluta/second-brain"],
   "env": {}
 }
 ```
@@ -497,7 +499,7 @@ El patrón barato de lectura es **`search_notes` → previsualizar `summary` (`g
 
 ### 9.2 La skill `second-brain`
 
-La skill (en `~/.claude/skills/second-brain/`) le enseña a Claude **cómo** mantener el vault: leer [[taxonomy]] antes de escribir, buscar antes de crear, usar wikilinks en el frontmatter, procesar el Inbox (`/procesar-inbox`), respetar la frontera con el planner (action items → `capturador`), y cerrar cada tramo con commit y push de las rutas que escribió.
+La skill (viene en `.claude/skills/second-brain/` del repo y se enlaza en `~/.claude/skills/`) le enseña a Claude **cómo** mantener el vault: leer [[taxonomy]] antes de escribir, buscar antes de crear, usar wikilinks en el frontmatter, procesar el Inbox (`/procesar-inbox`), respetar la frontera con el planner (action items → `capturador`), y cerrar cada tramo con commit y push de las rutas que escribió.
 
 En una charla larga, lo relevante se anota **mientras pasa**, no al final: si el contexto se compacta antes de escribirlo, se pierde.
 
@@ -524,7 +526,7 @@ flowchart LR
 
 ### 9.4 Lo que no puede fallar va como hook
 
-Una regla escrita depende de que el agente la lea y se acuerde. *"El estado de un proyecto se actualiza en el momento"* estaba escrita y se incumplía igual. Ahora la vigila un **hook `Stop`** de Claude Code: si la sesión hizo trabajo (un commit, un push, un PR mergeado, novedades que llegaron por mail o chat) y la nota de `Projects/` que nombra ese repo en su `repos[]` no cambió, **la sesión no cierra** hasta anotarlo o decir que no había nada para anotar.
+Una regla escrita depende de que el agente la lea y se acuerde. *"El estado de un proyecto se actualiza en el momento"* estaba escrita y se incumplía igual. Ahora la vigila un **hook `Stop`** de Claude Code: si la sesión hizo trabajo (un commit, un push, un PR mergeado, novedades que llegaron por mail o chat) y la nota de `Projects/` que nombra ese repo en su `repos[]` no cambió, **la sesión no cierra** hasta anotarlo o decir que no había nada para anotar. Es `scripts/vault-al-dia.py`, y lo conecta `python3 scripts/setup.py agente`.
 
 El criterio para elegir: si incumplir la regla se nota tarde y se puede detectar mirando archivos, es un hook. Si pide juicio, es una convención.
 
@@ -687,7 +689,7 @@ flowchart TB
 - **Revisar `summary` y `tags`** al crear/editar — son lo que hace navegable y barato el vault.
 - **Promover** lecciones recurrentes (`Lessons → Conventions`) y referencias citadas por 2+ proyectos (`Referencia → Library`).
 - **Cerrar notas-proyecto**: sin milestones vivos y con el `## Cierre` completo, el `archivador` las marca `cerrado`; si no se completó, `dormido`.
-- **Correr los chequeos** de `_meta/scripts/`: uno busca wikilinks rotos o ambiguos; otro vigila la forma de las convenciones (tope de tamaño y de largo por regla, sin casos, citas ni fechas) y corre como hook `PostToolUse` cada vez que un agente edita una de las que más crecen.
+- **Correr los chequeos** de `_meta/scripts/`: uno busca wikilinks rotos o ambiguos; otro vigila la forma de las convenciones (tope de tamaño y de largo por regla, sin casos, citas ni fechas) y corre como hook `PostToolUse` cada vez que un agente edita una.
 - **No confiar sólo en obsidian-git** para el backup: con Obsidian cerrado no corre.
 - **Mantener separados los grafos:** un dominio grande y separable va a su propio vault, no acá.
 

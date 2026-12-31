@@ -8,5 +8,6 @@
   },
   "drive": false,
   "panorama": { "vault": "~/second-brain", "agentes": "" },
+  "vault_al_dia": { "sin_nota": [], "agentes": "" },
   "limpieza_zona": "America/Argentina/Buenos_Aires"
 }

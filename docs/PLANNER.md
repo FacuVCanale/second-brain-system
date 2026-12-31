@@ -32,7 +32,7 @@ Adentro de Claude Code, corré:
 /onboarding
 ```
 
-Te lleva paso a paso por las preguntas necesarias para poblar `state/context.md`, `state/goals.md` y `state/tasks.md`. ~10 minutos. Después corré `/plan-hoy` y ya tenés tu primer plan.
+Primero te pregunta qué querés instalar: alcanza con «sólo el planner». Después te lleva por las preguntas para poblar `state/context.md`, `state/goals.md` y `state/tasks.md`. Con eso corré `/plan-hoy` y ya tenés tu primer plan. El vault, el agente y las fuentes están en la [instalación completa](setup.es.md).
 
 Para el viewer (en otra terminal):
 
@@ -81,10 +81,11 @@ Es el mismo planner, con la misma historia de git. En tu carpeta de siempre, `gi
 
 | Comando | Qué hace |
 |---|---|
-| `/onboarding` | Guía interactiva paso a paso para poblar `state/` desde cero. Empezá por acá. |
+| `/onboarding` | Instala lo que falte y carga tus datos, paso a paso. Empezá por acá. |
 | `/plan-hoy [adelantar] [YYYY-MM-DD]` | Contesta qué tenés que hacer; con `adelantar`, agrega qué podés adelantar. Escribe `plans/*.md` y `plans/*.json`. |
 | `/panorama` | Cuenta cómo viene todo, no sólo el planner: lo que quedó sin resolver, lo de hoy y los próximos 7 días. No agenda. Junta tareas, calendario, vault, PRs y, si los configurás, chats y agentes (skill `panorama`). |
 | `/entrada` | Procesa lo nuevo de todas las fuentes (reuniones, WhatsApp, calendario, mail, Inbox y Bandeja) y lo manda al vault o al planner (skill `entrada`). |
+| `/procesar-inbox` | Vacía el `Inbox/` del vault: cada captura pasa a su persona, empresa, proyecto o reunión (skill `second-brain`). |
 | `/capturar <texto>` | Ubica la acción en un milestone; confirma prioridades propuestas y respeta el tope. Lo que falta ubicar queda en `## Bandeja` de `tasks.md`. |
 | `/archivar` | Archiva tareas hechas y milestones sin tareas abiertas que cumplieron su `cierra cuando:`; si no lo cumplieron, pregunta. |
 | `/log [texto]` | Registra avance del día en `log/YYYY-MM-DD.json`. |

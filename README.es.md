@@ -34,7 +34,7 @@ Una app de notas no lo arregla, porque es un quinto lugar que hay que mantener a
 
 Algo se marca como leído recién cuando quedó escrito, así que si se corta a la mitad no se pierde nada. Y tiene la instrucción de no contestarle a nadie ni mandar nada.
 
-Este repo trae la entrada, el planner y las respuestas. El vault, donde queda lo que sabés, lo armás vos con la guía, porque depende de cómo trabajás.
+Este repo trae todo eso: la entrada, un vault para arrancar, el planner y las respuestas. Lo que decidís vos es el [schema](docs/schema.es.md), o sea, qué tipos de nota hay y con qué campos, porque depende de cómo trabajás.
 
 ## Empezar
 
@@ -48,20 +48,20 @@ claude
 
 Clonalo en una carpeta que tenga sólo repos: la limpieza semanal, que es opcional, puede leer todo lo que esté al lado.
 
-**1. Empezá por el planner.** Anda sin vault. Adentro de Claude Code:
+**Adentro de Claude Code, corré `/onboarding`.** Mira qué tenés instalado, arma con vos lo que falta y te pregunta por tus proyectos y tus horarios. Podés quedarte sólo con el planner, sumarle el vault o conectar todas las fuentes. Antes de tocar algo de tu máquina, te lo muestra.
+
+Todo lo que instala, para qué sirve cada cosa y cómo hacerlo a mano está en la **[instalación completa](docs/setup.es.md)**.
+
+Después, el día a día:
 
 | Comando | Qué hace |
 |---|---|
-| `/onboarding` | unos 10 minutos de preguntas para cargar tus proyectos y fuentes |
+| `/entrada` | procesa lo nuevo de todas tus fuentes |
+| `/panorama` | cómo viene todo |
 | `/plan-hoy` | tu plan del día |
 | `/capturar <texto>` | guarda algo suelto como tarea |
-| `/panorama` | cómo viene todo |
 
 `/plan-hoy` te abre el plan en el navegador. Para abrirlo en otro momento, corré `bash scripts/open-viewer.sh`, o entrá a `localhost:5173` si ya está andando. El paso a paso está en el [manual](docs/PLANNER.md).
-
-**2. Armá tu vault** en `~/second-brain`, con su propio repo de git privado: leé la [guía](docs/guia.es.md), adaptá el [schema](docs/schema.es.md) y guardalo como `_meta/taxonomy.md`, y copiá las [plantillas](templates/) (necesitan el plugin [Templater](https://github.com/SilentVoid13/Templater) de Obsidian). La guía también explica cómo [conectarle el agente](docs/guia.es.md#9-integración-con-claude-code).
-
-**3. Prendé la entrada.** Cuando ya hay dónde anotar lo que es para saber, corré `/entrada`.
 
 > [!NOTE]
 > **Las fechas usan la hora de Buenos Aires.** Si vivís en otra zona, pedile al agente que reemplace `America/Argentina/Buenos_Aires` y `-03:00` en todo el repo, y `3 * 3600 * 1000` en los `.js`. Los dos últimos son fijos: donde cambia la hora, quedan una hora corridos parte del año.
@@ -70,9 +70,9 @@ Cada fuente es opcional, y la que no tenés se saltea:
 
 | Fuente | Qué necesita |
 |---|---|
-| Reuniones grabadas | la app Yogurt, en una Mac, y tu propia skill para armar la nota |
+| Reuniones grabadas | la app [Yogurt](https://yogurt.so), en una Mac con Apple Silicon |
 | WhatsApp | [`wacli`](https://github.com/openclaw/wacli) y una lista de los chats que puede leer |
-| Calendario y mail | sus conectores en Claude Code |
+| Calendario y mail | sus conectores de Claude |
 | Lo que anotás al pasar | nada |
 
 Para sumar otra fuente, escribí un lector en `input/` y registralo en `input/entrada.py`.
@@ -110,7 +110,7 @@ Un second brain suele morir por el mantenimiento. Acá el mantenimiento lo hace 
 - **Lo que no puede fallar no depende de la memoria.** Las reglas críticas corren como hooks. Por ejemplo, una sesión que trabajó en un proyecto no puede cerrar sin anotar cómo quedó, o decir que no había nada para anotar.
 - **Nada se comparte por las dudas.** Una nota nace adentro de un proyecto y pasa a la biblioteca compartida el día que un segundo proyecto la usa. [Por qué →](docs/guia.es.md#4-las-tres-capas-de-conocimiento-técnico)
 
-Lo que mantiene el vault no viene incluido, porque depende de tu schema: los hooks, los chequeos, y las skills que registran tus correcciones y arman la nota de una reunión. La guía explica cómo funcionan.
+Las skills, los hooks y los chequeos que hacen esto vienen en el repo, y `/onboarding` los conecta. Si no los querés en todas tus sesiones, se saltean o [se sacan](docs/setup.es.md#3-el-agente).
 
 ## Tus datos son tuyos
 
@@ -125,8 +125,9 @@ Lo que mantiene el vault no viene incluido, porque depende de tu schema: los hoo
 |---|---|
 | `input/` | un lector por fuente, y la memoria de lo ya procesado |
 | `.claude/` | las skills y los comandos |
-| `viewer/` · `scripts/` | el visor web local, la limpieza semanal, el control de tareas |
-| `docs/` · `templates/` | la guía, el schema, el manual del planner, las plantillas del vault |
+| `vault/` · `templates/` | el vault para arrancar y sus plantillas |
+| `viewer/` · `scripts/` | el visor web local, el instalador, los hooks, la limpieza semanal |
+| `docs/` | la instalación, la guía, el schema, el manual del planner |
 | `examples/` | datos inventados para arrancar |
 
 **Para ir más a fondo:** la guía explica todo el sistema carpeta por carpeta, con ejemplos resueltos y gente inventada. Leela [acá](docs/guia.es.md) o en [PDF](docs/guia.es.pdf). Está exportada de un vault en uso, así que tiene `[[wikilinks]]` entre notas.

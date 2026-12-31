@@ -47,4 +47,5 @@ _drafts/
 
 # Editor / temporales
 .obsidian/
+!vault/.obsidian/
 *.tmp

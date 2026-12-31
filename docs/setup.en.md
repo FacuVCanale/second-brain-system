@@ -1,0 +1,210 @@
+**English** · [Español](setup.es.md)
+
+# Full setup
+
+Everything I use to make the system work, in the order it makes sense to install it.
+
+**The shortcut:** clone the repo, open `claude` inside it and run `/onboarding`. It checks what you have, installs what's missing with you, and asks its questions. This page is the same thing in writing: use it to do it by hand, or to know what will be touched before you start.
+
+Each part works without the ones after it. With the first four you already have a system that remembers; sources are added one at a time.
+
+| | Part | What it gives you | Needed |
+|---|---|---|---|
+| 1 | [The basics](#1-the-basics) | the agent and this repo | yes |
+| 2 | [The vault](#2-the-vault) | somewhere for what you know to live | for `/entrada` |
+| 3 | [The agent](#3-the-agent) | it reads and maintains the vault from any folder | recommended |
+| 4 | [Your data](#4-your-data) | projects, goals and schedule | yes |
+| 5 | [The sources](#5-the-sources) | meetings, chats, calendar and email | the ones you want |
+| 6 | [The backups](#6-the-backups) | losing nothing if the machine breaks | recommended |
+| 7 | [The first run](#7-the-first-run) | seeing it work | yes |
+
+At any point, this tells you what's there and what's missing. It only looks:
+
+```bash
+python3 scripts/setup.py
+```
+
+> [!NOTE]
+> I use it on a Mac with Apple Silicon, and the commands are for that. Yogurt and the weekly cleanup are Mac only. The rest should work on Linux, but I haven't tried it. On Windows the planner works; the rest is untested too.
+>
+> The agent, the commands and the starter vault are in Spanish. You can ask the agent to work in English and to translate the vault's pages. Leave the section titles of project notes (`## Estado actual`, `## Cierre`, `## Aprendizajes`, `## Tasks activas`) and the schema's values as they are: the scripts read them.
+
+## 1. The basics
+
+You need [Homebrew](https://brew.sh).
+
+```bash
+brew install git node python uv ffmpeg gh rclone
+curl -fsSL https://claude.ai/install.sh | bash
+gh auth login
+```
+
+| Program | What for |
+|---|---|
+| [Claude Code](https://code.claude.com/docs/en/setup) | the agent. It needs a paid Claude plan |
+| `git` and `gh` | the vault's history and its private copy on GitHub |
+| `node` and `python` | the viewer and the scripts |
+| `uv` and `ffmpeg` | turning audio into text. If you don't care for it, skip them |
+| `rclone` | the planner's copy on Google Drive |
+
+Clone the repo into a folder that holds only repos: the optional weekly cleanup can read everything next to it. Don't use a temporary folder, because the agent will be linked to it.
+
+```bash
+mkdir -p ~/code && cd ~/code
+git clone https://github.com/FacuVCanale/second-brain-system.git
+cd second-brain-system
+```
+
+If you plan to keep your own changes to the system, fork it and clone your fork.
+
+## 2. The vault
+
+```bash
+python3 scripts/setup.py vault
+```
+
+It builds `~/second-brain`, ready to use: the folders, a home page, one map per context (work, study, life), the templates, the schema, two checks and a link to the planner. It gets its own git history. If you already have a vault there, it adds only what's missing and doesn't touch any of your notes: `--dry-run` shows the list first.
+
+The path is fixed. If your vault lives somewhere else, link it first: `ln -s "/path/to/your/vault" ~/second-brain`.
+
+**Adapt the schema.** `~/second-brain/_meta/taxonomy.md` says which types of note exist, with which fields and which values ([English version](schema.en.md)). The lists are an example: change them for yours once, then leave them alone. It's the only thing worth thinking through before you start.
+
+**Obsidian**, for you to read and edit it. The agent doesn't need it.
+
+```bash
+brew install --cask obsidian
+```
+
+Open `~/second-brain` with "Open folder as vault". In Settings → Community plugins, turn them on and install these four:
+
+| Plugin | What for | What to set |
+|---|---|---|
+| [Dataview](https://obsidian.md/plugins?id=dataview) | the tables that fill themselves. Without it, the home page looks empty | nothing |
+| [Templater](https://obsidian.md/plugins?id=templater-obsidian) | creating a note from a template | "Template folder location": `Templates` |
+| [Tasks](https://obsidian.md/plugins?id=obsidian-tasks-plugin) | gathering the to-dos from meetings | nothing |
+| [Git](https://obsidian.md/plugins?id=obsidian-git) | saving what you edit by hand | "Auto commit-and-sync interval": 10, and "Pull on startup" on |
+
+## 3. The agent
+
+```bash
+python3 scripts/setup.py agente --dry-run
+python3 scripts/setup.py agente
+```
+
+The first shows what will change and the second does it. It touches four things in your `~/.claude` folder, and applies to all your sessions, not just the ones in this repo:
+
+| What | What for | How to skip it |
+|---|---|---|
+| **Skills** | using `entrada`, `panorama`, `second-brain`, `yogurt-os` and `escuchar-audios` from any folder. They're links to this repo, so a `git pull` updates them | `--sin skills` |
+| **Hooks** | two automatic reminders, below. Before touching your `settings.json` it leaves a copy next to it | `--sin hooks` |
+| **MCP** | [`mcpvault`](https://github.com/bitbonsai/mcpvault), which lets the agent search and edit notes | `--sin mcp` |
+| **CLAUDE.md** | a section at the end that tells it the vault exists and when to open it | `--sin claude-md` |
+
+The two hooks:
+
+- **On closing.** If a session committed, pushed or merged, or read messages from other people, and that project's note didn't change, it won't close until it records it or says there was nothing to record. The note is found through the `repos:` field in its header.
+- **On editing a convention.** If it's no longer short, it tells the agent what to move to a lesson.
+
+To take it all out: delete the five links in `~/.claude/skills/`, the two entries in `settings.json` that name `vault-al-dia.py` and `check_conventions.py`, the section in `CLAUDE.md`, and run `claude mcp remove --scope user second-brain`.
+
+## 4. Your data
+
+Open `claude` in the repo's folder and run `/onboarding`. It asks about your projects, your goals, your fixed hours and your energy, and builds the files in `state/`. You can tell it everything at once, in any order. The model of projects, milestones and tasks is explained in [PROYECTOS.md](PROYECTOS.md) (in Spanish).
+
+After that, `/plan-hoy` plans your day and opens it in the browser.
+
+**If you don't live in Buenos Aires**, ask the agent to change the time zone before you start loading data. It's written in the code: `America/Argentina/Buenos_Aires` and `-03:00` across the repo, and `3 * 3600 * 1000` in the `.js` files. Those last two are fixed offsets: where clocks change, they'll be an hour off for part of the year.
+
+## 5. The sources
+
+Each one is optional, and one you don't have is skipped without an error.
+
+### Meetings: Yogurt
+
+[Yogurt](https://yogurt.so) records the meeting, transcribes it on your Mac and keeps the audio. It needs Apple Silicon and macOS 14 or later.
+
+```bash
+brew install --cask yogurt
+```
+
+The first recording asks for microphone and system audio permissions. There's nothing else to connect: the system reads what the app keeps on disk, without writing to it. Say "process the last meeting" and the `yogurt-os` skill writes the note from the transcript, not from the app's summary, and updates your tasks.
+
+Optional: Settings → AI apps connects the app to Claude Code, so it can also file each meeting in its folder.
+
+Tell people you're recording. In many places it's required by law.
+
+### WhatsApp: wacli
+
+[`wacli`](https://github.com/openclaw/wacli) links as WhatsApp Web and keeps a copy of your messages on your machine.
+
+```bash
+brew install openclaw/tap/wacli
+wacli auth
+```
+
+Scan the QR code from your phone, under Linked devices. Then choose which chats the agent may read: `/onboarding` shows you the list and builds `state/chats.txt`. About the ones that aren't there, it only knows there was activity.
+
+> [!WARNING]
+> `wacli` isn't official. Using it may go against WhatsApp's terms and, although the risk is low for reading your own messages, your account could be restricted. Also, the local copy holds every chat WhatsApp syncs, not just the ones on your list: the limit applies to the agent.
+
+To bring a whole chat into the vault, with audio and photos, there's [`wa2vault`](https://github.com/FacuVCanale/wa2vault), which uses the same `wacli`. `/entrada` doesn't need it, because it only keeps what changes something.
+
+### Calendar and email
+
+Connect them at [claude.ai/customize/connectors](https://claude.ai/customize/connectors): Google Calendar, and Gmail or Microsoft 365. If you signed in to Claude Code with your Claude plan, and not with an API key, they show up on their own; `/mcp` lists them. `state/context.md` is where you note which calendars to look at and which account to use.
+
+If your email has no connector, there's the [Claude in Chrome](https://code.claude.com/docs/en/chrome) extension: the agent reads it in your browser, in the session you already have open. Note it under `## Entrada` in `state/context.md`, as "read only".
+
+### Audio to text
+
+With `uv` and `ffmpeg` you're set. The first time it downloads a model of about 3 GB, and from then on it runs on your machine, sending nothing out. It's used for voice notes and for listening again to an unclear stretch of a meeting.
+
+### What you jot down
+
+Nothing to install. From Claude Code, `/capturar <text>`. From Obsidian, a note in `Inbox/`.
+
+## 6. The backups
+
+| What | Where | How |
+|---|---|---|
+| The vault | a **private** GitHub repo | `gh repo create second-brain --private --source ~/second-brain --remote origin --push` |
+| The planner's data | your Google Drive | [SYNC.md](SYNC.md) (in Spanish), with `rclone` |
+
+Until you do this, everything lives on a single machine. The vault holds things about you and about other people: check that the repo says "Private".
+
+Optional, on a Mac: the [Sunday cleanup](PLANNER.md#control-y-limpieza-de-tareas) leaves you a proposal of which tasks to close, with the evidence. It uses your plan's quota.
+
+## 7. The first run
+
+1. `python3 scripts/setup.py`: there should be no ✗ left among the parts you chose.
+2. `/entrada`: the first time, it reads the last seven days. Look at what it wrote down and correct it. Each correction is kept as a lesson.
+3. `/panorama`: how everything is going.
+4. `/plan-hoy`: what to do today.
+
+That's it. My day is `/plan-hoy` in the morning, `/entrada` when things have piled up, and `/revisar-semana` on Sundays.
+
+## On a second machine
+
+The order changes, so you don't overwrite what you already have:
+
+1. [The basics](#1-the-basics), same as above.
+2. The vault is cloned, not built: `gh repo clone second-brain ~/second-brain`. Then `python3 scripts/setup.py vault` adds only the link to the planner.
+3. The planner's data comes down from Drive, following the ["second device"](SYNC.md#setup-segundo-dispositivo--ej-la-mac) part of SYNC.md, **before** you create anything in `state/`: a file you just made is newer, and would win over yours.
+4. `python3 scripts/setup.py agente`, and the sources. WhatsApp is linked on each machine.
+
+## If something doesn't work
+
+| What happens | What it is |
+|---|---|
+| The vault's home page shows code instead of tables | Dataview is missing, or not enabled |
+| The skills don't show up | they load when a session opens: close it and open another |
+| `/entrada` says there's no vault | part 2 is missing, or your vault isn't in `~/second-brain` |
+| WhatsApp brings nothing new and says `Client outdated` | `brew upgrade wacli`: WhatsApp rejects old versions |
+| WhatsApp asks to be linked again | `wacli auth` |
+| A group shows up without a name | `wacli groups refresh` |
+| A session won't close and asks to record something | that's the first hook. If that repo doesn't have a note, add it to `"vault_al_dia": {"sin_nota": ["the-repo"]}` in `state/config.json` |
+| You moved the repo's folder | delete the five links in `~/.claude/skills/` and run `python3 scripts/setup.py agente` |
+
+## What I use around it
+
+Not part of the system, but they get along. [Rex](https://www.superlogical.com/rex) (`brew install --cask rex-app`) is the terminal where I run several agents at once: put a command that lists them in `panorama.agentes` in `state/config.json`, and `/panorama` also tells you what each one is up to. And [Context7](https://context7.com) gives the agent up-to-date documentation for whatever it's coding.

@@ -1,0 +1,10 @@
+# Estado de la ventana de Obsidian: cambia todo el tiempo y es de cada máquina
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/cache
+.trash/
+.DS_Store
+__pycache__/
+
+# El planner sincroniza sus datos por su cuenta
+/life-planner

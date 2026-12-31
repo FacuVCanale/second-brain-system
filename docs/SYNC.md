@@ -61,7 +61,7 @@ Reconcilia `state/ plans/ log/ reviews/` con `gdrive:life-planner/`. La primera 
 
 ## Setup (segundo dispositivo — ej. la Mac)
 
-1. Cloná **este** repo. No corras `/onboarding` ni `/entrada`, ni copies los ejemplos, antes del `resync`: gana el archivo más nuevo, y uno recién creado le ganaría a tus datos.
+1. Cloná **este** repo. No cargues datos con `/onboarding`, no corras `/entrada` ni copies los ejemplos antes del `resync`: gana el archivo más nuevo, y uno recién creado le ganaría a tus datos.
 2. Instalá rclone (`brew install rclone`).
 3. Conectá el mismo Drive. Dos opciones:
    - **Re-autenticar:** `rclone config create gdrive drive` (mismo flujo OAuth).

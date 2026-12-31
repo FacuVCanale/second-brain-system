@@ -34,7 +34,7 @@ A notes app doesn't fix that, because it's a fifth place to keep up to date. An 
 
 Something is marked as read only after it has been written down, so stopping halfway loses nothing. And its instructions are to never reply to anyone or send anything.
 
-This repo brings the input, the planner and the answers. The vault, where what you know lives, is yours to build with the guide, because it depends on how you work.
+This repo brings all of that: the input, a starter vault, the planner and the answers. What you decide is the [schema](docs/schema.en.md), meaning which types of note exist and with which fields, because that depends on how you work.
 
 ## Get started
 
@@ -48,23 +48,23 @@ claude
 
 Clone it into a folder that holds only repos: the optional weekly cleanup can read everything next to it.
 
-**1. Start with the planner.** It works without a vault. Inside Claude Code:
+**Inside Claude Code, run `/onboarding`.** It checks what you have installed, sets up what's missing with you, and asks about your projects and your schedule. You can stop at the planner, add the vault, or connect every source. Before it touches anything on your machine, it shows you.
+
+Everything it installs, what each piece is for, and how to do it by hand is in the **[full setup](docs/setup.en.md)**.
+
+After that, day to day:
 
 | Command | What it does |
 |---|---|
-| `/onboarding` | about 10 minutes of questions to set up your projects and sources |
+| `/entrada` | processes what's new in all your sources |
+| `/panorama` | how everything is going |
 | `/plan-hoy` | your plan for the day |
 | `/capturar <text>` | saves something loose as a task |
-| `/panorama` | how everything is going |
 
 `/plan-hoy` opens the plan in your browser. To open it any other time, run `bash scripts/open-viewer.sh`, or go to `localhost:5173` if it's already running.
 
-**2. Build your vault** in `~/second-brain`, as its own private git repo: read the [guide](docs/guide.en.md), adapt the [schema](docs/schema.en.md) and save it as `_meta/taxonomy.md`, and copy the [templates](templates/) (they need Obsidian's [Templater](https://github.com/SilentVoid13/Templater) plugin). The guide also covers [connecting the agent to it](docs/guide.en.md#9-claude-code-integration).
-
-**3. Turn on the input.** With somewhere to file what's to know, run `/entrada`.
-
 > [!NOTE]
-> **The agent answers in Spanish by default.** To change that, edit the language line in `CLAUDE.md`. The commands, templates, examples and [planner manual](docs/PLANNER.md) are in Spanish too; the guide and the schema are in both languages.
+> **The agent answers in Spanish by default.** To change that, edit the language line in `CLAUDE.md`. The commands, starter vault, templates, examples and [planner manual](docs/PLANNER.md) are in Spanish too; the setup, the guide and the schema are in both languages.
 >
 > **Dates use Buenos Aires time.** If you live elsewhere, ask the agent to replace `America/Argentina/Buenos_Aires` and `-03:00` across the repo, and `3 * 3600 * 1000` in the `.js` files. Those last two are fixed offsets: where clocks change, they'll be an hour off for part of the year.
 
@@ -72,9 +72,9 @@ Every source is optional, and one you don't have is skipped:
 
 | Source | What it needs |
 |---|---|
-| Recorded meetings | the Yogurt app, on a Mac, and your own skill to write them up |
+| Recorded meetings | the [Yogurt](https://yogurt.so) app, on a Mac with Apple Silicon |
 | WhatsApp | [`wacli`](https://github.com/openclaw/wacli), and a list of the chats it may read |
-| Calendar and email | their connectors in Claude Code |
+| Calendar and email | their Claude connectors |
 | What you jot down | nothing |
 
 To add another source, write a reader in `input/` and register it in `input/entrada.py`.
@@ -112,7 +112,7 @@ A second brain usually dies of upkeep. Here the AI does the upkeep, and four thi
 - **What can't fail isn't left to memory.** The critical rules run as hooks. For example, a session that worked on a project can't close without recording where it stands, or saying there was nothing to record.
 - **Nothing is shared in advance.** A note is born inside one project and moves to the shared library the day a second project uses it. [Why →](docs/guide.en.md#4-the-three-layers-of-technical-knowledge)
 
-What maintains the vault isn't included, because it depends on your schema: the hooks, the checks, and the skills that record your corrections and write up meetings. The guide explains how they work.
+The skills, hooks and checks that do this come in the repo, and `/onboarding` connects them. If you don't want them in all your sessions, you can skip them or [take them out](docs/setup.en.md#3-the-agent).
 
 ## Your data stays yours
 
@@ -127,8 +127,9 @@ What maintains the vault isn't included, because it depends on your schema: the 
 |---|---|
 | `input/` | one reader per source, and the memory of what was already processed |
 | `.claude/` | the skills and commands |
-| `viewer/` · `scripts/` | the local web viewer, the weekly cleanup, the task checker |
-| `docs/` · `templates/` | the guide, the schema, the planner manual, the vault templates |
+| `vault/` · `templates/` | the starter vault and its templates |
+| `viewer/` · `scripts/` | the local web viewer, the installer, the hooks, the weekly cleanup |
+| `docs/` | the setup, the guide, the schema, the planner manual |
 | `examples/` | made-up data to start from |
 
 **To go deeper:** the guide explains the whole system folder by folder, with worked examples and invented people. Read it [here](docs/guide.en.md) or as a [PDF](docs/guide.en.pdf). It's exported from a working vault, so it uses `[[wikilinks]]` between notes.
