@@ -43,7 +43,7 @@ La idea central es separar **dos naturalezas de información** que casi todos lo
 | Guarda | lo **durable y conectado** | lo **operacional** |
 | Pregunta que responde | *¿qué sé? ¿a quién/qué conozco?* | *¿qué hago hoy?* |
 | Ejemplos | personas, empresas, decisiones, lecciones, estado de proyectos | tasks del día, planes, logs, reviews |
-| Persistencia | git (historial completo) | Google Drive (rclone) |
+| Persistencia | git (historial completo) | Google Drive (`rclone bisync`) |
 | Ritmo | cambia lento, se acumula | cambia cada día, se archiva |
 
 > **Regla de oro del sistema:** *organizá por entidad, dejá que los links (el grafo) hagan el trabajo, y empezá simple.* No inventes estructura antes de necesitarla.
@@ -71,10 +71,10 @@ flowchart TB
     end
 
     VAULT -->|vault-extractor.js LEE estado| PLAN["③ Planner — OPERACIÓN"]
-    PLAN -->|logueador/capturador ESCRIBEN estado| VAULT
+    PLAN -->|sus skills ESCRIBEN avance y cierre| VAULT
 
     VAULT <-->|MCP: read/write/search| CLAUDE["Claude Code"]
-    VAULT -.->|"@import auto en cada sesión"| CONV["Brain/Conventions → CLAUDE.md"]
+    VAULT -.->|"se abre la que aplica"| CONV["Brain/Conventions<br/>(listadas en CLAUDE.md)"]
     CONV --> CLAUDE
 ```
 
@@ -92,6 +92,7 @@ Estructura **por tipo de entidad** (no por proyecto ni por fecha). Cada carpeta 
 ├── _meta/                   ← el "esquema" del vault
 │   ├── taxonomy.md          ← CONTRATO: tipos, frontmatter, vocabulario cerrado
 │   ├── guia-second-brain.md ← (este documento)
+│   ├── scripts/             ← chequeos del vault (links rotos, forma de las convenciones)
 │   └── Attachments/         ← imágenes/archivos embebidos
 │
 ├── People/                  ← 1 nota por persona (global a todos los contextos)
@@ -101,25 +102,25 @@ Estructura **por tipo de entidad** (no por proyecto ni por fecha). Cada carpeta 
 │   │   ├── <proyecto>.md     ← hub (type: project raíz)
 │   │   ├── <Módulo-A>/  <Módulo-B>/  …   ← un módulo por carpeta (PascalCase)
 │   │   └── Referencia/       ← conocimiento de dominio mono-proyecto (Models/Papers/…)
-│   └── <Proyecto-simple>.md  ← proyecto chico: una sola nota
+│   └── <Proyecto-simple>/    ← proyecto chico: la carpeta con una sola nota
 │
 ├── Meetings/                ← reuniones, TPs, charlas (destino de la captura)
 ├── Library/                 ← conocimiento REUTILIZABLE agnóstico de proyecto
-│   ├── Models/  Papers/  Datasets/  Concepts/   (+ _index por sub-carpeta)
+│   ├── Models/  Papers/  Datasets/  Concepts/   (+ _index cuando crecen)
 ├── Notes/                   ← notas sueltas (clases, ideas que aún no son entidad)
 │
 ├── Brain/                   ← conocimiento técnico PERSONAL (cómo construye el humano)
-│   ├── Conventions/         ← AUTO-CARGADO en Claude cada sesión (workflow/testing/stack/ml)
+│   ├── Conventions/         ← reglas vigentes; cada sesión abre la que aplica (workflow/testing/stack/ml)
 │   ├── Decisions/           ← ADRs (decisiones de arquitectura, inmutables)
 │   ├── Lessons/             ← postmortems (qué pasó → por qué → regla)
 │   └── Stack/               ← una nota por tecnología (cargadas on-demand)
 │
-├── MOCs/                    ← Maps of Content: Trabajo · Estudio · Vida
+├── MOCs/                    ← Maps of Content: por contexto (Trabajo · Estudio · Vida) y por tema (Viajes)
 ├── Inbox/                   ← captura CRUDA → se procesa y se vacía
 │   └── <fuente>/            ← una sub-carpeta por fuente de captura
 ├── Archive/                 ← crudo ya procesado (no se borra la fuente)
 ├── Finanzas/                ← carpeta de dominio propio (ej. informes periódicos)
-├── Templates/               ← plantillas Templater (person, company, project, adr, meeting, note)
+├── Templates/               ← plantillas Templater (person, company, project, viaje, adr, lesson, meeting, note)
 │
 ├── life-planner →  ~/code/<planner>    (SYMLINK, gitignored)
 ├── .obsidian/               ← config de Obsidian + plugins (parte gitignoreada)
@@ -146,6 +147,7 @@ Estructura **por tipo de entidad** (no por proyecto ni por fecha). Cada carpeta 
 4. **Relaciones por wikilink en el frontmatter** (`company: "[[Empresa]]"`). Las vistas (tablas, listas) se derivan de backlinks + Dataview, no se editan a mano.
 5. **El Inbox es crudo:** se procesa y se vacía. No se borra la fuente hasta promover su contenido.
 6. **Tres capas de conocimiento** con un árbol de decisión explícito (ver §4).
+7. **Una nota se justifica por lo que guarda, no por lo que apunta.** No hay notas-pasillo (ver §4.1).
 
 ### 3.2 Tipos de nota (`type`)
 
@@ -155,11 +157,11 @@ Vocabulario **cerrado** de tipos: `person` · `company` · `project` · `meeting
 
 No se inventan valores fuera de estas listas — así las vistas Dataview son consistentes:
 
-- **`status`**: `active` · `dormido` · `cerrado` · `archived`
+- **`status`**: `active` · `dormido` · `cerrado` · `archived` (en un ADR: `proposed` · `accepted` · `superseded`)
 - **`context`**: `trabajo` · `estudio` · `vida` (puede ser lista si una entidad cruza contextos)
 - **`company.relationship`**: `cliente` · `partner` · `competidor` · `institucion` · `proveedor` · `infra` · `prospecto`
-- **`person.roles`**: `cliente` · `colega` · `stakeholder-cientifico` · `integrador` · `empleado` · `profesor` · `companero` · `inversor` · `contacto`
-- **`meeting.kind`**: `reunion-laburo` · `discord-tp` · `charla-evento` · `clase` · `personal-idea`
+- **`person.roles`**: `cliente` · `colega` · `stakeholder` · `integrador` · `empleado` · `profesor` · `companero` · `inversor` · `contacto`
+- **`meeting.kind`**: `reunion-laburo` · `grupo-tp` · `charla-evento` · `clase` · `personal-idea`
 
 ### 3.4 Frontmatter por tipo (resumen)
 
@@ -180,12 +182,13 @@ Cada tipo tiene un frontmatter canónico (el detalle exacto está en [[taxonomy]
 
 ### 3.5 Naming de archivos (clave para que nada se rompa)
 
-- **Entidades** (person/company/project): **título legible** → `Ana Pérez.md`, `Acme Corp.md`, `Aurora.md`.
+- **Personas y empresas**: **título legible** → `Ana Pérez.md`, `Acme Corp.md`.
+- **Proyectos y módulos**: **kebab**, igual al `module` → `aurora.md`, `aurora-datos.md`. `[[Aurora]]` resuelve igual: Obsidian no distingue mayúsculas.
 - **Time-based** (meeting, captura): **prefijo ISO** → `2026-02-10 - aurora-kickoff.md`.
 - **ADR / conceptos sueltos**: **kebab-case** → `Brain/Decisions/0001-formato-de-export.md`.
 - **Biblioteca y Referencia** (model/paper/dataset/concept): **kebab por nombre canónico, sin prefijo** → `Library/Models/orion.md`. El prefijo de módulo (`<mod>-*`, ej. `datos-*`) se reserva para el **cuaderno**.
 
-> ⚠️ **`module` slug = basename del archivo.** El extractor del planner identifica la nota-proyecto por su nombre de archivo, no por su carpeta. Por eso **mover una nota a una subcarpeta es seguro** (los wikilinks en Obsidian resuelven por nombre, no por ruta), pero **renombrar el archivo NO**: rompe los `[[wikilinks]]` y el vínculo `module ↔ repo ↔ task` del planner.
+> ⚠️ **`module` slug = basename del archivo.** El extractor del planner identifica la nota-proyecto por su nombre de archivo, no por su carpeta. Por eso **mover una nota a una subcarpeta es seguro** (los wikilinks en Obsidian resuelven por nombre, no por ruta), pero **renombrar el archivo NO**: rompe los `[[wikilinks]]` y el vínculo `module ↔ repo ↔ milestone` del planner.
 
 ---
 
@@ -214,7 +217,26 @@ flowchart TD
 
 > **El error a evitar:** meter algo en `Library/` sólo porque "existe en el mundo". Si todavía lo usa un solo proyecto, va a `Referencia/`. La regla de promoción es la misma que `Lessons → Conventions`: **nace local y se promueve cuando el reuso se materializa**, no antes. No adivines el futuro.
 
-La carpeta `Referencia/` de un proyecto-programa **espeja la estructura de `Library/`** (`Models/`, `Papers/`, `Datasets/`, `Concepts/`, `Standards/`, `Tools/`) para que promover una nota sea literalmente un `mv` sin reorganizar nada.
+La carpeta `Referencia/` de un proyecto-programa **espeja la estructura de `Library/`** (`Models/`, `Papers/`, `Datasets/`, `Concepts/`) para que promover una nota sea literalmente un `mv` sin reorganizar nada.
+
+### 4.1 Cuando el detalle vive en un repo
+
+Parte del conocimiento técnico tiene un lugar mejor que el vault: el repo del código. Cómo se calcula algo, con qué parámetros y con qué comando se versiona al lado del código que lo hace. El vault se queda con lo que el repo no dice: **el porqué, el número vigente y qué se puede afirmar con él**.
+
+La nota que cedió su detalle lo dice siempre igual, para que nadie la lea como si estuviera completa:
+
+```yaml
+repo: aurora-backend
+repo-docs:
+  - docs/EXPORT.md
+```
+
+```markdown
+> **El detalle técnico vive en el repo.** Formato, campos y comando: `aurora-backend/docs/EXPORT.md`.
+> Esta nota guarda por qué se eligió y qué se le prometió al cliente.
+```
+
+El archivo del repo lleva la línea inversa hacia la nota. Y si al ceder el detalle la nota se queda **sin nada propio**, no se convierte en un puntero: se pliega a una línea en el hub del módulo y el archivo se borra. La pregunta que decide es *"¿alguien abriría este archivo dos veces?"*.
 
 ---
 
@@ -230,7 +252,7 @@ Frontmatter típico (ejemplo inventado, *Ana Pérez*):
 type: person
 aliases: ["Ana P.", "ana perez"]
 company: "[[Acme Corp]]"          # ← relación persona → empresa
-roles: [cliente, stakeholder-cientifico]
+roles: [cliente, stakeholder]
 projects: ["[[Aurora]]"]           # ← relación persona → proyecto
 context: [trabajo]
 org: "Acme Corp — área de Datos"
@@ -264,9 +286,9 @@ Las secciones `## Personas` y `## Proyectos` son Dataview: listan automáticamen
 
 ### 5.3 `Projects/` — proyectos/áreas con estado (¡la entrada del planner!)
 
-Es la carpeta más rica y la **única que el planner lee y escribe**. Una nota-proyecto conecta el trabajo con **las personas y empresas involucradas** (campos `people[]`, ej. *Ana Pérez*, y `companies[]`, ej. *Acme Corp*), con **sus decisiones** (`decisions[]` → ADRs) y con **el conocimiento técnico** (`## Conocimiento (Brain)`). Dos formas:
+Es la carpeta más rica y la **única donde el planner escribe**. Una nota-proyecto conecta el trabajo con **las personas y empresas involucradas** (campos `people[]`, ej. *Ana Pérez*, y `companies[]`, ej. *Acme Corp*), con **sus decisiones** (`decisions[]` → ADRs) y con **el conocimiento técnico** (`## Conocimiento (Brain)`). Dos formas:
 
-**(a) Proyecto simple** → una sola nota en `Projects/Faro.md`.
+**(a) Proyecto simple** → su carpeta con una sola nota: `Projects/Faro/faro.md`.
 
 **(b) Proyecto-programa** (varios módulos, ej. *Aurora*) → se sub-estructura:
 
@@ -284,28 +306,28 @@ Projects/Aurora/
 
 Las **secciones fijas** de toda nota-proyecto son el contrato con el planner:
 
-- **`## Estado actual`** — snapshot vivo, sin fechas. Lo mantiene el *logueador* del planner.
+- **`## Estado actual`** — snapshot vivo, sin fechas. Lo escribe **la sesión que hizo el trabajo, en el turno en que algo cambia** (un merge, una decisión, la respuesta de un tercero); el *logueador* del planner también. Ver §9.4.
 - **`## Cierre`** — checklist del mínimo funcional para cerrar. El planner lo lee para priorizar hacia el cierre y no hacia features (anti scope-creep). **No inflar con cosas fuera del mínimo.**
 - **`## Aprendizajes`** — append, sólo señal alta. Se promueven a `Brain/Lessons` o a un ADR.
 - **`## Conocimiento (Brain)`** — links *one-way* a `Brain/` y a la `Library/`.
-- **`## Tasks activas`** — vista derivada de `state/tasks.md` del planner. **No editar a mano.**
+- **`## Tasks activas`** — vista derivada de los milestones del planner que apuntan a esta nota. **No editar a mano.**
 
-> El `module:` del frontmatter es el **pegamento** entre el vault y el planner: vincula `task ↔ nota-proyecto ↔ repo`. Ver §10.
+> El `module:` del frontmatter es el **pegamento** entre el vault y el planner: vincula `milestone ↔ nota-proyecto ↔ repo`. Ver §10.
 
 ### 5.4 `Meetings/` — reuniones, TPs, charlas (destino de la captura)
 
-Una nota por interacción, nombre con prefijo ISO (ej. `2026-02-10 - aurora-kickoff.md`). Es el **destino principal de las capturas procesadas**. Estructura: `## TL;DR`, `## Decisiones`, `## Action items` (checkboxes), `## Notas`, `## Quotes`, `## Conexiones`. El frontmatter linkea a `people[]`, `project` y `company`, así que la reunión aparece automáticamente en la vista `## Interacciones` de cada persona y en el grafo del proyecto. Una reunión es el nodo que **conecta de un saque** a las personas, la empresa y el proyecto.
+Una nota por interacción, nombre con prefijo ISO (ej. `2026-02-10 - aurora-kickoff.md`). Es el **destino principal de las capturas procesadas**. Estructura: `## TL;DR`, `## Decisiones`, `## Action items` (checkboxes), `## Notas`, `## Conexiones`. El frontmatter linkea a `people[]`, `project` y `company`, así que la reunión aparece automáticamente en la vista `## Interacciones` de cada persona y en el grafo del proyecto. Una reunión es el nodo que **conecta de un saque** a las personas, la empresa y el proyecto.
 
 ### 5.5 `Library/` — conocimiento reutilizable agnóstico de proyecto
 
-Lo que **existe independientemente de un proyecto** y más de uno puede citar. Cuatro sub-carpetas, cada una con su `_index.md` (un MOC que es a la vez explicación y vista Dataview):
+Lo que **existe independientemente de un proyecto** y más de uno puede citar. Cuatro sub-carpetas:
 
 - **`Models/`** — modelos/arquitecturas/algoritmos. Clasificados por `family` (classic-ml / deep-nn / process-based / hybrid) × `learning` (supervised / self-supervised / …). Cada nota: *qué es + cómo lo prefiero usar + dónde lo uso*. La config y resultados concretos viven en el cuaderno del proyecto, **no acá**.
-- **`Papers/`** — papers (`kind: paper`, con `year`, `domain`).
+- **`Papers/`** — papers (`kind: paper`, con `domain`).
 - **`Datasets/`** — fuentes de datos (`kind: dataset`); el `_index` trae una tabla "qué es / cuándo / gotcha".
 - **`Concepts/`** — conceptos de dominio reutilizables.
 
-El `_index.md` de cada sub-carpeta no es decorativo: combina una **tabla curada a mano** (para decidir sin abrir cada nota) con una **vista Dataview** que se llena sola.
+Cuando una sub-carpeta junta varias notas, suma un `_index.md` (un MOC). No es decorativo: combina una **tabla curada a mano** (para decidir sin abrir cada nota) con una **vista Dataview** que se llena sola.
 
 ### 5.6 `Notes/` — notas sueltas
 
@@ -315,8 +337,8 @@ Conocimiento atómico que todavía **no es una entidad de biblioteca**: una clas
 
 Cómo construye el humano, separado en cuatro:
 
-- **`Conventions/`** — **se auto-carga en Claude en cada sesión** (vía `~/.claude/CLAUDE.md`). Son las reglas de trabajo (`workflow.md`, `testing.md`, `stack.md`, `ml.md`…), unidas por `_index.md`. Por eso se mantiene **corto y de alta señal**: cada línea cuesta tokens en *todas* las sesiones.
-- **`Decisions/`** — ADRs (Architecture Decision Records). Prospectivos e **inmutables**: documentan *por qué* se eligió algo. Si la decisión cambia, se crea **otro** ADR y se marca `superseded-by`; no se edita el viejo.
+- **`Conventions/`** — las reglas de trabajo vigentes (`workflow.md`, `testing.md`, `stack.md`, `ml.md`…). **No se cargan solas**: `~/.claude/CLAUDE.md` las lista con una línea cada una y la sesión **abre la que aplica antes de actuar**. Cada regla ocupa 1 a 3 líneas, con su porqué y el link a la lección; los casos y las fechas van en `Lessons/`. Un script con tope de tamaño lo vigila (§14).
+- **`Decisions/`** — ADRs (Architecture Decision Records). Prospectivos e **inmutables**: documentan *por qué* se eligió algo. Si la decisión cambia, se crea **otro** ADR con `supersedes`, y en el viejo sólo se marca `superseded-by`; el resto no se toca.
 - **`Lessons/`** — postmortems retrospectivos: **qué pasó → por qué → la regla**. Cuando una lección se vuelve recurrente, se **promueve** a `Conventions/`.
 - **`Stack/`** — una nota por tecnología (cargadas on-demand cuando se trabaja con esa tecnología).
 
@@ -324,15 +346,17 @@ Cómo construye el humano, separado en cuatro:
 
 ### 5.8 `MOCs/` — Maps of Content
 
-Tres mapas por **contexto de vida**: [[Trabajo]], [[Estudio]], [[Vida]]. Cada uno es casi puro Dataview: lista los proyectos, empresas y personas de ese contexto. Son la "portada" de cada área. Cuando un dominio crece mucho y es separable (p. ej. material académico de toda una carrera), conviene moverlo a un **vault aparte** y dejar acá sólo lo *en curso* (ver §11).
+Tres mapas por **contexto de vida**: [[Trabajo]], [[Estudio]], [[Vida]]. Cada uno es casi puro Dataview: lista los proyectos, empresas y personas de ese contexto. Son la "portada" de cada área.
+
+Además hay **mapas por tema**, que indexan por **tag** porque el tema cruza contextos. El primero es `Viajes`: un viaje puede ser de vida o de estudio, y conviene verlos juntos. Un viaje no es un tipo nuevo: es un `type: project` con el tag `viaje` y los campos `inicio` / `fin`. El MOC separa próximos de hechos comparando `fin` con hoy, y junta en una sola lista las reservas sin tildar de todos los `## Cierre`. Así se suma un tema sin tocar el vocabulario cerrado. Cuando un dominio crece mucho y es separable (p. ej. material académico de toda una carrera), conviene moverlo a un **vault aparte** y dejar acá sólo lo *en curso* (ver §11).
 
 ### 5.9 `Inbox/`, `Archive/`, `Finanzas/`, `Templates/`, `_meta/`
 
 - **`Inbox/`** — captura cruda, una sub-carpeta por fuente (`Inbox/<fuente>/`). Se procesa y **se vacía**.
 - **`Archive/`** — el crudo ya procesado (no se borra la fuente original; se mueve acá).
 - **`Finanzas/`** — carpeta de dominio propio: informes periódicos (ej. trimestrales). Vive en el vault por ser conocimiento durable; es un ejemplo de **carpeta de dominio** fuera de las entidades del grafo.
-- **`Templates/`** — plantillas Templater (`person`, `company`, `project`, `adr`, `meeting`, `note`): arrancan la nota con el frontmatter correcto y las secciones fijas.
-- **`_meta/`** — el schema ([[taxonomy]]), esta guía, y `Attachments/`.
+- **`Templates/`** — plantillas Templater (`person`, `company`, `project`, `viaje`, `adr`, `lesson`, `meeting`, `note`): arrancan la nota con el frontmatter correcto y las secciones fijas.
+- **`_meta/`** — el schema ([[taxonomy]]), esta guía, los scripts de chequeo y `Attachments/`.
 
 ---
 
@@ -346,7 +370,7 @@ El vault **no se navega por carpetas**, se navega por el grafo. Tres mecanismos:
 
 ### La red de relaciones (lo importante)
 
-Las entidades se referencian **en ambos sentidos**: un Proyecto lista sus personas y empresas; esas personas listan su empresa y sus proyectos; esa empresa lista sus personas y proyectos. Es una **malla recíproca**, no un árbol. Una Reunión, además, toca las tres a la vez. Líneas llenas = link guardado en el frontmatter; líneas punteadas = vista derivada por Dataview (la "vuelta" del link).
+Las entidades se referencian **en ambos sentidos**: un Proyecto lista sus personas y empresas; esas personas listan su empresa y sus proyectos; esa empresa lista sus personas y proyectos. Es una **malla recíproca**, no un árbol. Una Reunión, además, toca las tres a la vez. Líneas llenas = link guardado en el frontmatter; líneas punteadas = una vista derivada por Dataview o un link escrito en el cuerpo de la nota.
 
 El ejemplo: *Ana Pérez* trabaja en *Acme Corp*, ambas conectadas al proyecto *Aurora*; la reunión *aurora-kickoff* las toca a las tres; *Aurora* apunta a su decisión y a su conocimiento técnico.
 
@@ -370,7 +394,7 @@ flowchart TB
 - **Ana ↔ Acme Corp:** *Ana* declara su `company: "[[Acme Corp]]"`; *Acme Corp* la lista en `people[]` (y su sección `## Personas` la muestra automáticamente).
 - **Ana ↔ Aurora:** *Ana* declara `projects: ["[[Aurora]]"]`; *Aurora* la lista en `people[]`.
 - **Acme Corp ↔ Aurora:** *Acme Corp* declara `projects: ["[[Aurora]]"]`; *Aurora* la lista en `companies[]` (y su sección `## Proyectos` la muestra sola).
-- **Reunión → todo:** *aurora-kickoff* linkea a *Ana*, *Acme Corp* y *Aurora* a la vez, y aparece en la vista `## Interacciones` de cada uno — sin tocar nada a mano.
+- **Reunión → todo:** *aurora-kickoff* linkea a *Ana*, *Acme Corp* y *Aurora* a la vez, y aparece en la vista `## Interacciones` de *Ana* y en los backlinks de los otros dos — sin tocar nada a mano.
 - **Proyecto → conocimiento:** *Aurora* apunta a su decisión (ADR 0001) y a sus notas técnicas (*orion*, *rotor*, `Brain/`), y a su MOC de contexto (*Trabajo*).
 
 > Resultado: tirás de cualquier nodo y traés todo el contexto pegado. Por eso "una entidad = una nota" y "relaciones por wikilink" son las dos reglas que sostienen el sistema.
@@ -386,11 +410,10 @@ El vault usa estos community plugins (en `.obsidian/community-plugins.json`):
 | **dataview** | Vistas vivas (tablas/listas) desde el frontmatter. El motor de `Home`, MOCs e `_index`. | — |
 | **templater-obsidian** | Plantillas con lógica (fecha automática, título del archivo). | carpeta `Templates/` |
 | **obsidian-tasks-plugin** | Query y manejo de checkboxes `- [ ]` a través del vault (action items, cierres). | — |
-| **quickadd** | Atajos para crear notas nuevas con el template correcto de un toque. | — |
-| **calendar** + **periodic-notes** | Vista de calendario y daily notes (`Daily/`, formato `YYYY-MM-DD`). | template `Templates/daily` |
+| **calendar** + **periodic-notes** | Vista de calendario. Las daily notes casi no se usan: el día a día vive en el planner. | — |
 | **obsidian-git** | **Backup automático**: commit + push a GitHub. | `autoSaveInterval: 10`, `autoPushInterval: 10`, `autoPullOnBoot: true`, `pullBeforePush: true` |
 
-> **obsidian-git** es la red de seguridad: cada **10 minutos** hace `commit` + `push` con mensaje `vault backup: {{fecha}}`, y hace `pull` al abrir Obsidian. Por eso el historial de git está lleno de commits "vault backup: …". El estado de UI (`workspace.json`, `cache`) está gitignoreado para no ensuciar la sincronización entre dispositivos.
+> **obsidian-git** es la red de seguridad, no el mecanismo principal: sólo corre **con Obsidian abierto**. El agente commitea y pushea lo que escribió al terminar cada tramo (§11). El plugin, cada **10 minutos**, hace `commit` + `push` con mensaje `vault backup: {{date}}`, y hace `pull` al abrir Obsidian. Por eso en el historial aparecen commits "vault backup: …" entre los del agente. El estado de UI (`workspace.json`, `cache`) está gitignoreado para no ensuciar la sincronización entre dispositivos.
 
 ---
 
@@ -398,7 +421,7 @@ El vault usa estos community plugins (en `.obsidian/community-plugins.json`):
 
 El `Inbox/` es la bandeja de entrada cruda, con **una sub-carpeta por fuente de captura**. Típicamente:
 
-- **`Inbox/<transcriptor>/`** — reuniones, TPs, charlas, clases y notas de voz transcriptas por una skill de captura. Cada captura llega ya clasificada con un `kind` (del vocabulario `meeting.kind`).
+- **`Inbox/<transcriptor>/`** — reuniones, TPs, charlas, clases y notas de voz transcriptas por una skill de captura. Cada captura llega ya clasificada con un `kind` (del vocabulario `meeting.kind`), con el transcript guardado al lado. **La nota se arma leyendo el transcript, nunca el resumen automático de la app**, que puede inventar una fecha o cambiar el dueño de una tarea; sirve para orientarse.
 - **`Inbox/<chats>/`** — mensajería/chats exportados a Markdown.
 - **`Inbox/planner/`** — avances que vienen del lado del planner.
 
@@ -410,7 +433,9 @@ flowchart TD
     B --> C{{"/procesar-inbox"}}
     C --> D["Leer crudo: menciones,<br/>wikilinks, nombres en el texto"]
     D --> E{"¿Participantes/entidades<br/>claros?"}
-    E -->|no| ASK["PREGUNTAR al usuario<br/>(no inventar nombres)"]
+    E -->|no| BUS["Buscar: transcript,<br/>calendario, vault"]
+    BUS -->|sigue faltando| ASK["PREGUNTAR al usuario<br/>(no inventar nombres)"]
+    BUS -->|apareció| F
     ASK --> F
     E -->|sí| F["Por cada entidad mencionada"]
     F --> G{"search_notes<br/>(título + aliases)"}
@@ -419,27 +444,27 @@ flowchart TD
     H --> J["Crear la nota FINAL"]
     I --> J
     J --> K{"kind?"}
-    K -->|reunion / discord / charla| L["Meetings/AAAA-MM-DD - slug"]
+    K -->|reunion / grupo / charla| L["Meetings/AAAA-MM-DD - slug"]
     K -->|clase / idea| M["Notes/slug"]
-    J --> N["Action items →<br/>planner (skill capturador)"]
+    J --> N["Action items → planner:<br/>cerrar, actualizar o crear"]
     L --> O["Mover crudo a Archive/<br/>y vaciar Inbox"]
     M --> O
     N --> O
-    O --> P["Mostrar al usuario:<br/>qué se creó/actualizó"]
+    O --> P["Commit + push, y mostrar<br/>qué se creó/actualizó"]
 ```
 
 **Decisiones clave del procesamiento:**
 
-- **Buscar antes de crear** (regla "una entidad = una nota"): siempre `search_notes` por título + `aliases` y hacer **merge** si existe.
-- **No inventar nombres:** si no está claro quién participó, se pregunta.
-- **Los action items NO se escriben en el vault como tasks** — van al **planner** vía la skill `capturador`. El vault guarda la reunión; el planner, las tareas que salieron de ella.
+- **Buscar antes de crear** (regla "una entidad = una nota"): siempre `search_notes` por título + `aliases` (con `searchFrontmatter: true`: por defecto no mira el frontmatter) y hacer **merge** si existe.
+- **No inventar nombres:** si no está claro quién participó, se busca en el transcript, en el evento del calendario y en el vault. Recién si sigue faltando, se pregunta, diciendo lo que ya se encontró.
+- **Los action items NO se escriben en el vault como tasks** — van al **planner**. Antes de crear se **concilia** con lo que ya hay: una reunión cierra, actualiza o frena tareas más seguido de lo que crea nuevas. Lo evidente se aplica y se cuenta en una línea; se pregunta sólo lo dudoso. Lo que tiene que hacer otro entra como *espera*, no como tarea propia.
 - **El crudo se archiva, no se borra** (regla 5 del schema).
 
 ---
 
 ## 9. Integración con Claude Code
 
-Claude no "ve" el vault por casualidad: hay tres mecanismos deliberados.
+Claude no "ve" el vault por casualidad: hay cuatro mecanismos deliberados.
 
 ### 9.1 El MCP del vault
 
@@ -449,7 +474,7 @@ Un servidor MCP **expone el vault como herramientas**. Config (en `~/.claude.jso
 "second-brain": {
   "type": "stdio",
   "command": "npx",
-  "args": ["-y", "<an-obsidian-vault-mcp-server>", "~/second-brain"],
+  "args": ["-y", "<an-obsidian-vault-mcp-server>", "/ruta/absoluta/second-brain"],
   "env": {}
 }
 ```
@@ -458,32 +483,48 @@ Herramientas que expone (las que empiezan con `mcp__second-brain__`):
 
 | Categoría | Herramientas |
 |---|---|
-| Lectura | `read_note`, `read_multiple_notes`, `get_frontmatter`, `get_notes_info`, `get_vault_stats` |
-| Escritura | `write_note`, `patch_note`, `update_frontmatter` (modos: overwrite / append / prepend) |
+| Lectura | `read_note`, `read_multiple_notes`, `read_note_lines`, `get_note_outline`, `get_frontmatter`, `get_notes_info`, `get_vault_stats` |
+| Escritura | `write_note` (modos: overwrite / append / prepend), `patch_note`, `update_frontmatter` |
 | Mover | `move_note`, `move_file` |
 | Búsqueda | `search_notes` (ranking BM25) |
 | Listar | `list_directory`, `list_all_tags` |
 | Tags / borrado | `manage_tags`, `delete_note` (pide confirmación) |
+| Links | `wiki_link` |
 
 El patrón barato de lectura es **`search_notes` → previsualizar `summary` (`get_frontmatter`) → `read_note`** sólo si hace falta el cuerpo completo. Por eso el `summary` obligatorio importa tanto.
 
 ### 9.2 La skill `second-brain`
 
-La skill (en `~/.claude/skills/second-brain/`) le enseña a Claude **cómo** mantener el vault: leer [[taxonomy]] antes de escribir, buscar antes de crear, usar wikilinks en el frontmatter, procesar el Inbox (`/procesar-inbox`), y respetar la frontera con el planner (action items → `capturador`).
+La skill (en `~/.claude/skills/second-brain/`) le enseña a Claude **cómo** mantener el vault: leer [[taxonomy]] antes de escribir, buscar antes de crear, usar wikilinks en el frontmatter, procesar el Inbox (`/procesar-inbox`), respetar la frontera con el planner (action items → `capturador`), y cerrar cada tramo con commit y push de las rutas que escribió.
 
-### 9.3 Auto-carga de Conventions + el contrato de aprendizaje
+En una charla larga, lo relevante se anota **mientras pasa**, no al final: si el contexto se compacta antes de escribirlo, se pierde.
 
-`~/.claude/CLAUDE.md` hace `@import` de `Brain/Conventions/_index.md`, que a su vez importa las notas de convenciones. Resultado: **en cada sesión de Claude Code, las convenciones ya están en contexto** sin que haya que repetirlas.
+### 9.3 Conventions + el contrato de aprendizaje
 
-El **contrato de aprendizaje** cierra el loop: cuando el usuario corrige a Claude o expresa una preferencia, Claude escribe/actualiza la nota correspondiente en `Brain/` (una `Lesson`, o directamente una regla en `Conventions/`). Una lección recurrente se **promueve** a `Conventions/`. Así el sistema mejora solo y no se repite la misma corrección dos veces.
+`~/.claude/CLAUDE.md` sí se carga en cada sesión, y por eso es corto: tiene los principios y **la lista de convenciones con una línea cada una**. No las importa. La sesión abre la que aplica antes de actuar.
+
+> Podrían importarse todas con `@import`, pero entonces cada sesión paga los tokens de reglas que no va a usar. Listarlas y abrir la que corresponde escala mejor. El costo es que **si la sesión no la abre, la regla no existe**, y por eso las que no pueden fallar van como hook (§9.4).
+
+El **contrato de aprendizaje** cierra el loop: cuando el usuario corrige a Claude o expresa una preferencia, Claude la registra en `Brain/` sin que se lo pidan. Hay dos niveles, con permisos distintos:
+
+- **Una `Lesson` se escribe sin preguntar** (o se suma el caso a la que ya cubre esa regla).
+- **Una regla en `Conventions/` necesita el sí del usuario**: Claude propone el renglón exacto y lo escribe cuando se lo aprueban. Son las reglas que gobiernan a todas las sesiones, así que no las cambia un agente solo.
+
+Una lección recurrente se **promueve** a `Conventions/`. Así el sistema mejora solo y no se repite la misma corrección dos veces.
 
 ```mermaid
 flowchart LR
     F["El usuario corrige /<br/>expresa preferencia"] --> L["Brain/Lessons/<br/>qué pasó → por qué → regla"]
-    L -->|recurrente / regla firme| C["Brain/Conventions/<br/>(auto-cargado)"]
-    C -->|"@import en CLAUDE.md"| S["Toda sesión futura<br/>de Claude Code"]
+    L -->|recurrente / regla firme| C["Brain/Conventions/<br/>(con OK del usuario)"]
+    C -->|listada en CLAUDE.md| S["Toda sesión futura<br/>abre la que aplica"]
     S -.->|ya no repite el error| F
 ```
+
+### 9.4 Lo que no puede fallar va como hook
+
+Una regla escrita depende de que el agente la lea y se acuerde. *"El estado de un proyecto se actualiza en el momento"* estaba escrita y se incumplía igual. Ahora la vigila un **hook `Stop`** de Claude Code: si la sesión hizo trabajo (un commit, un push, un PR mergeado, novedades que llegaron por mail o chat) y la nota de `Projects/` que nombra ese repo en su `repos[]` no cambió, **la sesión no cierra** hasta anotarlo o decir que no había nada para anotar.
+
+El criterio para elegir: si incumplir la regla se nota tarde y se puede detectar mirando archivos, es un hook. Si pide juicio, es una convención.
 
 ---
 
@@ -491,12 +532,14 @@ flowchart LR
 
 El vault y el planner son **dos repos** que se hablan. El vault guarda el **estado durable** de cada proyecto; el planner, la **operación** (tasks, planes, logs). El pegamento es el slug `module`.
 
-### 10.1 El pegamento: `module ↔ repo ↔ task`
+El planner organiza el trabajo en **proyectos** (las carpetas de `Projects/`, no terminan), **milestones** (un resultado con final: prioridad, estado, `cierra cuando:` y una próxima acción) y **tareas** (un renglón dentro de un milestone). Contesta dos preguntas distintas sin mezclarlas: *¿qué tengo que hacer?* y *¿qué puedo adelantar?*. El formato completo está en [cc-life-planner](https://github.com/FacuVCanale/cc-life-planner/blob/main/docs/PROYECTOS.md).
+
+### 10.1 El pegamento: `module ↔ repo ↔ milestone`
 
 - **`module`** (frontmatter de la nota-proyecto) = **basename del archivo** = el slug que todo referencia.
-- **`state/task-module-map.json`** (planner): mapea `task_id → module`. Ej.: `"<task-id>": "<module>"`.
+- **`nota: [[<module>]]`** (en cada milestone de `state/tasks.md`): apunta a la nota-proyecto. Una nota puede recibir varios milestones; un milestone sin nota lleva `nota: —`.
 - **`state/repo-map.json`** (planner): mapea `repo de ~/code → task_id + module`. Ej.: `"<repo>": { "module": "<module>" }`. Lo usa un scan de git para proponer logs desde commits.
-- **`state/tasks.md`** (planner): tareas en dos niveles `## Tema → ### Módulo`; el `### Módulo` matchea el `module` de la nota.
+- **`state/tasks.md`** (planner): `## Proyecto → ### Milestone → tareas`. La historia y el detalle no van acá: van a la nota.
 
 ### 10.2 El extractor: `viewer/vault-extractor.js`
 
@@ -511,7 +554,7 @@ flowchart TB
     end
     subgraph PL["PLANNER (Drive) — operación"]
       TM["state/tasks.md"]
-      MAP["task-module-map.json<br/>repo-map.json"]
+      MAP["repo-map.json"]
       LOG["log/ · plans/ · reviews/"]
     end
 
@@ -520,6 +563,8 @@ flowchart TB
     ARCH["archivador"] -->|status → cerrado/dormido,<br/>regenera ## Tasks activas| NM
     NM -->|vault-extractor.js LEE| PD["planner-diario"]
     NM -->|LEE ## Cierre| RS["revisor-semanal /<br/>revisor-objetivos"]
+    NM -->|LEE como evidencia| LIM["limpieza-semanal"]
+    LIM -->|cierra lo cumplido,<br/>propone el resto| TM
     TM --- MAP
     MAP --- LOG
 ```
@@ -528,11 +573,14 @@ flowchart TB
 |---|---|---|
 | **capturador** | — | crea `Projects/**/<module>.md`; regenera `## Tasks activas` |
 | **logueador** | `extractModuleState` | sobrescribe `## Estado actual`, marca `## Cierre [x]`, append a `## Aprendizajes` |
-| **archivador** | tasks/log | regenera `## Tasks activas`, cambia `status` (`cerrado` si `## Cierre` completo, si no `dormido`) |
+| **archivador** | tasks/log | regenera `## Tasks activas`, cambia `status` (`active` si le quedan milestones vivos; `cerrado` si se confirmaron todos los cierres y `## Cierre` está completo; si no, `dormido`) |
 | **planner-diario** | `## Cierre`, `cierre_pendiente` | — (lectura pura) |
-| **revisor-semanal / -objetivos** | `## Cierre`, `## Estado actual` | — (lectura pura) |
+| **revisor-semanal / -objetivos** | `## Cierre`, `## Estado actual` | — (a lo sumo propone una lección) |
+| **limpieza-semanal** | `## Estado actual`, `## Cierre`, `Meetings/` | — (deja una propuesta con evidencia; al aplicarla, lo que cumplió su `cierra cuando:` se cierra sin preguntar y el resto espera el sí del usuario) |
 
 > **One-way:** ninguna skill del planner toca `Brain/Conventions/`. Los links `Projects/ → Brain/` son de ida.
+>
+> **Lo hecho se cierra solo:** si hay evidencia en su fuente (el commit, la nota, el mail enviado), la tarea se archiva sin preguntar y se cuenta en una línea. Se pregunta sólo cuando no se sabe si terminó o cambió.
 
 ### 10.4 El symlink y la frontera de datos
 
@@ -546,8 +594,8 @@ Tres planos de persistencia, cada uno para una cosa distinta:
 
 ```mermaid
 flowchart TB
-    CC["Claude Code"] -->|"MCP escribe archivos"| OBS["Obsidian (usuario)"]
-    OBS -->|"obsidian-git: commit + push cada 10 min"| VK
+    CC["Claude Code"] -->|"escribe, commitea y pushea<br/>al cerrar cada tramo"| VK
+    OBS["Obsidian (usuario)"] -->|"obsidian-git: cada 10 min,<br/>si está abierto"| VK
     OBS -.->|"symlink life-planner (gitignored)"| DK
     subgraph GIT["git → GitHub privado (repo del vault)"]
       VK["Brain · People · Companies · Projects · Library · Meetings<br/>Notes · MOCs · Finanzas · _meta"]
@@ -560,7 +608,7 @@ flowchart TB
     end
 ```
 
-- **Vault → git/GitHub:** todo el conocimiento durable. Backup automático cada 10 min vía obsidian-git (`pull` al abrir, `commit`+`push` periódico). Historial completo, privado.
+- **Vault → git/GitHub:** todo el conocimiento durable, privado y con historial completo. El agente commitea y pushea **sólo las rutas que escribió** (nunca `git add -A`: puede haber otra sesión escribiendo) con `pull --rebase` antes y sin `--force`. obsidian-git cubre lo que edita el humano, cada 10 min y con Obsidian abierto.
 - **Planner → Google Drive (rclone):** la data operacional. `drive-sync.sh pull` al empezar a planificar, `push` al terminar. **No** está en git (ni del vault ni del planner).
 - **Vault aparte:** cuando un dominio crece mucho y es separable, vive en **su propio repo y su propio grafo** para no contaminar el grafo del second brain. El MOC de ese contexto lo aclara y deja en el second brain sólo lo *en curso*.
 
@@ -579,23 +627,23 @@ flowchart TB
 ### 12.1 Procesar una reunión grabada (kickoff de *Aurora*)
 
 1. El transcriptor → una skill de captura deja la nota cruda en `Inbox/<fuente>/` con su `kind`.
-2. Se corre `/procesar-inbox`. Claude lee el crudo, identifica *Ana Pérez*, *Acme Corp* y *Aurora* (pregunta si algo no está claro).
+2. Se corre `/procesar-inbox`. Claude lee el crudo, identifica *Ana Pérez*, *Acme Corp* y *Aurora* (lo que no está claro lo busca en el calendario y en el vault antes de preguntar).
 3. Por cada entidad: `search_notes` → si existe, `patch_note` (merge); si no, `write_note` con template.
-4. Crea la nota final `Meetings/2026-02-10 - aurora-kickoff.md` con `## TL;DR`, `## Decisiones`, `## Action items` (y `people: [Ana Pérez], company: [Acme Corp], project: [Aurora]`).
-5. Los action items van al **planner** (`capturador`), no al vault.
-6. Mueve el crudo a `Archive/` y muestra qué creó/actualizó.
+4. Crea la nota final `Meetings/2026-02-10 - aurora-kickoff.md` con `## TL;DR`, `## Decisiones`, `## Action items` (y `people: ["[[Ana Pérez]]"]`, `company: "[[Acme Corp]]"`, `project: "[[Aurora]]"`).
+5. Los action items se concilian con el **planner**: uno cierra una tarea que ya estaba, otro pasa a *esperando a Ana*, y sólo el que falta se crea.
+6. Mueve el crudo a `Archive/`, commitea, pushea y muestra qué creó/actualizó.
 
 ### 12.2 Capturar y cerrar una task
 
-1. `/capturar "agregar exportación CSV al módulo Datos de Aurora"` → el `capturador` agrega la tarea a `state/tasks.md` bajo `### Datos` y **crea/actualiza** la nota-proyecto `Projects/Aurora/Datos/aurora-datos.md` (regenera `## Tasks activas`).
-2. `/plan-hoy` → el `planner-diario` lee `## Cierre` de *Aurora · Datos* vía el extractor y prioriza hacia el mínimo funcional.
+1. `/capturar "agregar exportación CSV al módulo Datos de Aurora"` → el `capturador` chequea que no exista, ubica el milestone (*Exportación para Acme Corp*, `cierra cuando: Acme abre el archivo sin ayuda`) y agrega ahí la tarea. Como el milestone tiene `nota: [[aurora-datos]]`, regenera `## Tasks activas` de esa nota.
+2. `/plan-hoy` → el `planner-diario` trae las próximas acciones de los milestones `tengo que` y lo que vence en la semana, y lee `## Cierre` de *Aurora · Datos* vía el extractor para empujar el mínimo funcional.
 3. `/log "2h, done"` → el `logueador` registra `log/2026-02-12.json` y **actualiza el vault**: reescribe `## Estado actual`, marca el ítem de `## Cierre` y, si hubo hallazgo, lo agrega a `## Aprendizajes`.
-4. Al terminar: `drive-sync.sh push`. Obsidian, por su lado, commitea el vault solo.
+4. Al terminar: `drive-sync.sh push` para el planner, y commit + push de la nota en el vault.
 
 ### 12.3 Registrar una decisión (ADR) y una lección
 
-- **ADR** → `Brain/Decisions/0001-formato-de-export.md` con `## Contexto / ## Decisión ("We will…") / ## Alternativas / ## Consecuencias`. Es **inmutable**: si cambia, otro ADR con `superseded-by`. Se linkea desde `decisions[]` de *aurora-datos*.
-- **Lesson** → `Brain/Lessons/no-asumir-salida-de-comandos.md` con *qué pasó → por qué → regla*. Si es recurrente, se promueve a `Conventions/`.
+- **ADR** → `Brain/Decisions/0001-formato-de-export.md` con `## Contexto / ## Decisión ("We will…") / ## Alternativas / ## Consecuencias`. Es **inmutable**: si cambia, otro ADR con `supersedes`. Se linkea desde `decisions[]` de *Aurora*.
+- **Lesson** → `Brain/Lessons/no-asumir-salida-de-comandos.md` con *qué pasó → por qué → regla*. Si es recurrente, se propone promoverla a `Conventions/`.
 
 ### 12.4 Promover una referencia a `Library/`
 
@@ -611,13 +659,15 @@ flowchart TB
 - ✅ `summary` en **toda** nota (es el preview barato para el agente).
 - ✅ Relaciones por **wikilink en el frontmatter**; dejá que Dataview genere las vistas.
 - ✅ Empezá el conocimiento **local** (`Referencia/`) y promovelo a `Library/` cuando el reuso aparezca.
-- ✅ Mantené `Brain/Conventions/` **corto** (se carga en cada sesión, cuesta tokens siempre).
+- ✅ Mantené `Brain/Conventions/` **corto** y **abrí la que aplica** antes de actuar: no se carga sola.
+- ✅ Escribí el estado de un proyecto **en el momento en que cambia**, y commiteá y pusheá al cerrar el tramo.
 
 **No hagas:**
 
-- ❌ **Renombrar** el archivo de una nota-proyecto → rompe `[[wikilinks]]` y el mapeo `module ↔ task ↔ repo`. (Mover de carpeta sí es seguro.)
+- ❌ **Renombrar** el archivo de una nota-proyecto → rompe `[[wikilinks]]` y el vínculo `module ↔ milestone ↔ repo`. (Mover de carpeta sí es seguro.)
 - ❌ Meter en `Library/` algo que todavía usa **un solo** proyecto.
-- ❌ Editar un **ADR** ya aceptado → creá uno nuevo con `superseded-by`.
+- ❌ Dejar una nota que sólo dice "esto vive en tal lado": se pliega a una línea en la nota que alguien sí abre.
+- ❌ Editar un **ADR** ya aceptado → creá uno nuevo con `supersedes`.
 - ❌ Escribir **tasks** directamente en el vault → van al planner (`capturador`).
 - ❌ Editar a mano las secciones derivadas (`## Tasks activas`, vistas Dataview).
 - ❌ Dejar el `Inbox/` sin procesar (es crudo, hay que vaciarlo) ni borrar la fuente sin archivarla.
@@ -630,8 +680,9 @@ flowchart TB
 - **Procesar el Inbox** seguido (`/procesar-inbox`) para que no se acumule crudo.
 - **Revisar `summary` y `tags`** al crear/editar — son lo que hace navegable y barato el vault.
 - **Promover** lecciones recurrentes (`Lessons → Conventions`) y referencias citadas por 2+ proyectos (`Referencia → Library`).
-- **Cerrar proyectos**: cuando el `## Cierre` está completo, el `archivador` los marca `cerrado`; los inactivos pasan a `dormido`.
-- **Confiar en obsidian-git** para el backup, pero recordar que es cada 10 min: tras un cambio grande desde Claude, un commit manual no está de más.
+- **Cerrar notas-proyecto**: sin milestones vivos y con el `## Cierre` completo, el `archivador` las marca `cerrado`; si no se completó, `dormido`.
+- **Correr los chequeos** de `_meta/scripts/`: uno busca wikilinks rotos o ambiguos; otro vigila la forma de las convenciones (tope de tamaño y de largo por regla, sin casos, citas ni fechas) y corre como hook `PostToolUse` cada vez que un agente edita una de las que más crecen.
+- **No confiar sólo en obsidian-git** para el backup: con Obsidian cerrado no corre.
 - **Mantener separados los grafos:** un dominio grande y separable va a su propio vault, no acá.
 
 ---
@@ -644,13 +695,14 @@ flowchart TB
 | **Frontmatter** | El bloque YAML al inicio de cada nota: tipo, relaciones, summary, tags. |
 | **`summary`** | Resumen de 1-2 frases, obligatorio: preview barato para el agente. |
 | **Wikilink** | `[[Nombre]]` — arista del grafo; resuelve por nombre de archivo, no por ruta. |
-| **MOC** | Map of Content: nota-índice (Trabajo/Estudio/Vida) hecha con Dataview. |
+| **MOC** | Map of Content: nota-índice por contexto (Trabajo/Estudio/Vida) o por tema (Viajes), hecha con Dataview. |
 | **Cuaderno** | Notas de trabajo propio dentro de un módulo (`Projects/X/Mod/`, prefijo de módulo). |
 | **Referencia** | Conocimiento "qué es X" que hoy usa **un solo** proyecto (`Projects/X/Referencia/`). |
 | **Library** | Conocimiento "qué es X" reutilizable por **2+** proyectos (`Library/`). |
 | **ADR** | Architecture Decision Record: decisión prospectiva e inmutable (`Brain/Decisions/`). |
 | **Lesson** | Postmortem retrospectivo (`Brain/Lessons/`): qué pasó → por qué → regla. |
-| **`module`** | Slug = basename de la nota-proyecto; pega `task ↔ nota ↔ repo` con el planner. |
+| **Milestone** | Unidad del planner: un resultado con final, prioridad, `cierra cuando:` y próxima acción. Apunta a una nota con `nota:`. |
+| **`module`** | Slug = basename de la nota-proyecto; pega `milestone ↔ nota ↔ repo` con el planner. |
 | **Extractor** | `vault-extractor.js`: lee el estado de los proyectos para el planner. |
 | **MCP del vault** | El servidor MCP que le da a Claude las herramientas read/write/search del vault. |
 

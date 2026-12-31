@@ -1,4 +1,4 @@
-<%* /* Proyecto / módulo (type: project). Modelo migrado de temas/ del planner. */ -%>
+<%* /* Proyecto / módulo (type: project). */ -%>
 ---
 type: project
 status: active
@@ -14,7 +14,7 @@ tags: [project]
 # <% tp.file.title %>
 
 ## Estado actual
-<!-- snapshot vivo, sin fechas. Lo mantiene el logueador del planner. -->
+<!-- snapshot vivo, sin fechas. Lo escribe la sesión que hizo el trabajo, en el turno en que algo cambia. -->
 
 ## Cierre
 <!-- mínimo funcional para cerrar. El planner lo lee para priorizar. NO inflar con features fuera de esto. -->
@@ -29,4 +29,4 @@ tags: [project]
 - 
 
 ## Tasks activas
-<!-- vista derivada de state/tasks.md (la escribe el planner). No editar a mano. -->
+<!-- vista derivada de los milestones del planner con `nota:` a esta nota. No editar a mano. -->

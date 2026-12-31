@@ -18,7 +18,7 @@ tags: [adr]
 ## Decisión
 We will 
 
-## Alternativas consideradas
+## Alternativas
 - **<alternativa>** — descartada por <razón>.
 
 ## Consecuencias

@@ -9,7 +9,7 @@ tags: [meta, schema]
 >
 > Every example uses an **invented cast** (nothing real): people *Ana Pérez* and *Beto Díaz*; companies *Acme Corp* and *Globex*; program-project *Aurora* (modules *Backend* / *Datos* / *App*) and simple project *Faro*; models *orion* and *rotor*; dataset *atlas*.
 >
-> Note on names: this vault is run in Spanish, so real identifiers stay literal — fixed section names like `## Estado actual`, planner skills like `capturador`, and the closed vocabulary (`trabajo`, `cliente`, …). They're glossed in English the first time.
+> Note on names: this vault is run in Spanish, so real identifiers stay literal — fixed section names like `## Estado actual`, planner skills like `capturador`, and the closed vocabulary (`trabajo`, `cliente`, …). The ones that aren't obvious are glossed in English.
 
 ## Golden rules
 1. **One entity = one note.** Before creating, search by title + `aliases`. If it exists, **update (merge), don't duplicate.**
@@ -25,7 +25,7 @@ tags: [meta, schema]
    |---|---|---|
    | own work | — | **Notebook** → `Projects/<Project>/<Module>/` with module prefix (`datos-*`); links to the reference, doesn't copy it |
    | reference *"what X is"* | **only this project** | **Single-project reference** → `Projects/<Project>/Referencia/`, **no prefix**, tags by topic |
-   | reference *"what X is"* | **2+ projects** | **Global Library** → `Library/{Models,Papers,Datasets,Concepts,Standards}/`, **no prefix**, project-agnostic |
+   | reference *"what X is"* | **2+ projects** | **Global Library** → `Library/{Models,Papers,Datasets,Concepts}/`, **no prefix**, project-agnostic |
 
    **Promotion rule** (same as `Lessons → Conventions`): a reference is born in `Projects/<Project>/Referencia/`; the day a 2nd project cites it, it **moves** to `Library/`. Don't guess future reuse — start local and promote when it materializes. *E.g.: the model `rotor` lives in `Projects/Aurora/Referencia/Models/` (today only Aurora uses it); `orion` and the dataset `atlas` are in `Library/` because both Aurora **and** Faro cite them.* The mistake to avoid: putting something in `Library/` that fails (b) just because "it exists in the world" — that's what breaks it.
 
@@ -34,6 +34,7 @@ tags: [meta, schema]
 
 ## Closed vocabulary
 - **status**: `active` · `dormido` (dormant) · `cerrado` (closed) · `archived`
+- **adr.status**: `proposed` · `accepted` · `superseded`
 - **context**: `trabajo` (work) · `estudio` (study) · `vida` (life) — can be a list if it crosses contexts
 - **company.relationship**: `cliente` · `partner` · `competidor` · `institucion` · `proveedor` · `infra` · `prospecto`
 - **person.roles**: `cliente` · `colega` · `stakeholder` · `integrador` · `empleado` · `profesor` · `companero` · `inversor` · `contacto`
@@ -56,11 +57,19 @@ tags: [meta, schema]
 **model** — `type, family(classic-ml|deep-nn|process-based|hybrid), learning(supervised|self-supervised|unsupervised|na), domain, aliases[], ref, summary, tags[model]` (reusable model/architecture/algorithm; lives in `Library/Models/`)
 **concept** — `type, domain, aliases[], ref, summary, tags[concept]` (reusable domain concept; lives in `Library/Concepts/`)
 
+**A new theme isn't a new type.** `type` is closed vocabulary: whatever cuts across contexts is solved with an existing `type` plus a **tag** and the fields it needs. Example, a trip:
+
+**viaje** (trip) — it's a `type: project` with the `viaje` tag: `type: project, status, context, module, inicio(YYYY-MM-DD), fin(YYYY-MM-DD), fechas-firmes(bool), destinos[], base, people[], costo-estimado, costo-real, summary, tags[project, viaje]` (start, end, firm dates, destinations, base, estimated and real cost)
+  · it adds an `## Itinerario` (itinerary) section to a project's fixed ones.
+  · timing comes from `inicio`/`fin`, not from `status`: the MOC splits upcoming from past by comparing `fin` with today. `status` says whether work is left, not whether the trip happened.
+  · its `## Cierre` (bookings and decisions) is gathered with every other trip's into one list → each item must make sense **outside its note** ("train Lisbon→Porto, May 12", not "the train").
+
 ## File naming
-- **Entities** (person/company/project): **readable title** → `Ana Pérez.md`, `Acme Corp.md`, `Aurora.md`.
+- **People and companies**: **readable title** → `Ana Pérez.md`, `Acme Corp.md`.
+- **Projects and modules**: **kebab**, same as `module` → `aurora.md`, `aurora-datos.md` (`[[Aurora]]` still resolves).
 - **Time-based** (meeting, capture): **ISO prefix** → `2026-02-10 - aurora-kickoff.md`.
 - **ADR / concepts**: **kebab** → `Brain/Decisions/0001-formato-de-export.md`, `Notes/some-concept.md`.
-- **Library and Referencia** (model/paper/dataset/concept/standard): **kebab by canonical name**, no project prefix → `Library/Models/orion.md`, `Library/Papers/<paper>.md`, or `Projects/<Project>/Referencia/Models/rotor.md` if single-project (rule 6). The module prefix is reserved for the **notebook** (`Projects/Aurora/Datos/datos-notas.md`).
+- **Library and Referencia** (model/paper/dataset/concept): **kebab by canonical name**, no project prefix → `Library/Models/orion.md`, `Library/Papers/<paper>.md`, or `Projects/<Project>/Referencia/Models/rotor.md` if single-project (rule 6). The module prefix is reserved for the **notebook** (`Projects/Aurora/Datos/datos-notas.md`).
 
 ## Program-project structure (several modules)
 When a project grows into several modules (e.g. *Aurora*), sub-structure `Projects/<Project>/`:
@@ -68,13 +77,26 @@ When a project grows into several modules (e.g. *Aurora*), sub-structure `Projec
 - one **folder per module** in PascalCase (`Backend/`, `Datos/`, `App/`), each with its module note (`type: project`, its `module` slug) + the notebook with prefix (`datos-*`);
 - a **`Referencia/`** folder for single-project reference (rule 6).
 
-> ⚠️ The planner's extractor walks `Projects/**` **recursively** and identifies the note by its **`basename` == `module` slug** (not by folder). That's why **moving notes into subfolders is safe** (it doesn't touch wikilinks, which resolve by name in Obsidian, nor the planner mapping). **Renaming the file is NOT**: it breaks the `[[wikilinks]]` and the `module ↔ repo ↔ task` link.
+> ⚠️ The planner's extractor walks `Projects/**` **recursively** and identifies the note by its **`basename` == `module` slug** (not by folder). That's why **moving notes into subfolders is safe** (it doesn't touch wikilinks, which resolve by name in Obsidian, nor the planner mapping). **Renaming the file is NOT**: it breaks the `[[wikilinks]]` and the `module ↔ repo ↔ milestone` link.
+
+## A note earns its place by what it holds, not by what it points to
+
+**There are no hallway notes.** A file whose body is "this lives in that repo" isn't a note: it's a redirect with frontmatter. If handing its detail over to a repo leaves a note with nothing of its own, **it doesn't become a stub: it's folded into one line** in the note someone actually reads (the module's hub, `_index.md`) and the file is deleted, repointing its wikilinks.
+
+| Stays | Folds into one line |
+|---|---|
+| The number quoted in meetings, and what you can claim with it | The summary of what the repo already says |
+| The impact on the client, or where some paperwork stands | "We decided X, the detail is in that ADR" |
+| "What X is in the world", when the repo has "how we run it" | A pointer with no data of its own |
+
+A pointer to the repo is right **alongside** the note's own content, never **instead** of it. It goes in the frontmatter (`repo:` and `repo-docs: []`) and in a line below it saying what's there and what stays here; the repo file carries the reverse line. The question that decides: **"would anyone open this file twice?"**
 
 ## ADR ≠ Lesson
-- **ADR** (`Brain/Decisions/`): prospective and **immutable** — "why we chose X". If it changes, a new ADR is created and marked `superseded-by`. It isn't edited.
+- **ADR** (`Brain/Decisions/`): prospective and **immutable** — "why we chose X". If it changes, a new ADR is created with `supersedes`, and the old one only gets `superseded-by`.
 - **Lesson** (`Brain/Lessons/`): retrospective — "what we learned when something happened/went wrong". It links to the ADR, doesn't replace it.
+- **Convention** (`Brain/Conventions/`): the current rule, in 1 to 3 lines, with its why and a link to the lesson. No cases, quotes or dates. The agent writes lessons without asking; a new or changed convention needs the user's yes.
 
 ## Planner integration
-- `Projects/` notes are the **source of truth for state**. The planner (skills `logueador`/`capturador`/`archivador`) **writes** `## Estado actual` / `## Cierre` / `## Aprendizajes` / `## Tasks activas`; the planner (`planner-diario`/`revisor-*`) **reads** `## Cierre` / `## Estado actual` via the extractor.
-- `module:` is the **slug** that links task ↔ project note ↔ repo (in the planner's `state/task-module-map.json` and `state/repo-map.json`). **Don't change it** without updating those mappings.
+- `Projects/` notes are the **source of truth for state**. `## Estado actual` is written by the session that did the work, in the same turn something changes. The planner (skills `logueador`/`capturador`/`archivador`) also **writes** there and in `## Cierre` / `## Aprendizajes` / `## Tasks activas`; the planner (`planner-diario`/`revisor-*`) **reads** `## Cierre` / `## Estado actual` via the extractor.
+- `module:` is the **slug** that links milestone ↔ project note ↔ repo: each planner milestone points at the note with `nota: [[<module>]]`, and `state/repo-map.json` maps the repos. **Don't change it** without updating both.
 - Links `Projects/ → Brain/` are **one-way**. No planner skill edits `Brain/Conventions/`.

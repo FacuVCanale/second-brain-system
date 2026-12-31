@@ -29,7 +29,7 @@ Most tools force you to choose between a note app and a to-do app, then watch th
 | Examples | people, companies, decisions, lessons, project state | today's tasks, plans, logs, weekly reviews |
 | Tempo | changes slowly, **accumulates** | changes daily, **gets archived** |
 
-The Vault is the hub. Everything durable lives there as a **graph of entities** — one note per person, company, project, meeting — wired together with links. The Planner is a separate place for the noise of daily execution — in my own setup that's **[cc-life-planner](https://github.com/FacuVCanale/cc-life-planner)**, its own open-source repo (Markdown state + Claude Code skills + a local web viewer for Slack-based daily planning). A small script lets the Planner *read* the Vault's project state so it can plan without ever duplicating it.
+The Vault is the hub. Everything durable lives there as a **graph of entities** — one note per person, company, project, meeting — wired together with links. The Planner is a separate place for the noise of daily execution — in my own setup that's **[cc-life-planner](https://github.com/FacuVCanale/cc-life-planner)**, its own open-source repo (Markdown state + Claude Code skills + a local web viewer; in Spanish). It organizes work into projects, milestones with an end, and tasks, and answers *what I have to do* and *what I could get ahead on* separately. A small script lets the Planner *read* the Vault's project state so it can plan without ever duplicating it.
 
 > **Golden rule of the whole system:** *organize by entity, let the links do the work, and start simple.* Don't invent structure before you need it.
 
@@ -50,18 +50,21 @@ flowchart LR
 
 ## What makes it different: the AI loop
 
-A second brain is only as good as how well it's maintained — and maintenance is exactly where people quit. So in this system **the maintenance is shared with an AI agent**. Three things make that work:
+A second brain is only as good as how well it's maintained — and maintenance is exactly where people quit. So in this system **the maintenance is shared with an AI agent**. Four things make that work:
 
 - **🗂️ A schema, not vibes.** One file ([`taxonomy`](docs/schema.en.md)) defines every note type, its fields, and a *closed* vocabulary. It's the contract both the human and the AI follow, so the vault stays consistent instead of drifting into chaos. Think `schema.sql`, for your life.
 
-- **📥 Capture → entities, automatically.** Raw stuff (a transcribed meeting, an exported chat, a voice note) lands in an `Inbox`. One command and the AI **distills it into the right entities** — finds the people and projects mentioned, merges them into existing notes (never duplicating), files the meeting, and empties the inbox.
+- **📥 Capture → entities, automatically.** Raw stuff (a transcribed meeting, an exported chat, a voice note) lands in an `Inbox`. One command and the AI **distills it into the right entities** — finds the people and projects mentioned, merges them into existing notes (never duplicating), files the meeting, reconciles what changed with the planner, and empties the inbox.
 
-- **🔁 It learns your corrections — once.** The killer feature. When you correct the assistant or state a preference, it **writes that down as a rule** in the vault. Those rules auto-load into every future session. So you never have to repeat yourself: the system gets better the more you use it.
+- **🔁 It learns your corrections — once.** The killer feature. When you correct the assistant or state a preference, it **writes that down as a lesson** in the vault: what happened, why, and the rule. Firm ones get promoted to conventions with your OK, and every future session opens the ones that apply before acting. So you don't have to repeat yourself, and you don't pay the context for all of them every time.
+
+- **🪝 What can't fail doesn't rely on memory.** A written rule can be forgotten. The critical ones run as **hooks**: for example, a session that did work on a project can't close without writing its state in the vault or saying there was nothing to write.
 
 ```mermaid
 flowchart LR
-    F["You correct the AI /<br/>state a preference"] --> L["It's written as a rule<br/>in the vault"]
-    L --> S["Auto-loads into every<br/>future session"]
+    F["You correct the AI /<br/>state a preference"] --> L["It's written as a lesson<br/>in the vault"]
+    L -->|"if it's firm, with your OK"| C["It becomes<br/>a convention"]
+    C --> S["Every future session<br/>opens the one that applies"]
     S -.->|"never repeats the mistake"| F
 ```
 
@@ -78,9 +81,10 @@ By **entity type**, not by project or by date. Each top-level folder is a *kind 
 | `People/` · `Companies/` · `Projects/` · `Meetings/` | the **graph entities** — the "nouns" of your life, one note each |
 | `Library/` | **reusable** knowledge any project can cite (models, papers, datasets, concepts) |
 | `Notes/` | loose atomic notes (a class, an idea) not yet a full entity |
-| `Brain/` | how *you* work: **conventions** (auto-loaded for the AI), **decisions** (ADRs), **lessons** |
+| `Brain/` | how *you* work: **conventions** (the AI opens the one that applies), **decisions** (ADRs), **lessons** |
 | `Inbox/` → `Archive/` | raw capture in, processed and emptied, originals archived |
-| `_meta/` · `Templates/` | the schema + note templates so every note starts correct |
+| `MOCs/` | maps by context (work, study, life) and by theme (travel): views that fill themselves |
+| `_meta/` · `Templates/` | the schema, the checks and the note templates so every note starts correct |
 
 The trick that keeps `Library/` from becoming a junk drawer: knowledge is **born local** to one project and only **promoted** to the shared library the day a second project actually cites it. You don't guess reuse in advance — you let it earn its place. ([Full reasoning in the guide →](docs/guide.en.md#4-the-three-layers-of-technical-knowledge))
 
@@ -92,9 +96,11 @@ This isn't a product — it's a system you can copy today.
 
 1. **Read the guide** ([English](docs/guide.en.md) · [Español](docs/guia.es.md)) — or download the polished PDF ([EN](docs/guide.en.pdf) · [ES](docs/guia.es.pdf)) — the whole thing explained folder by folder, with diagrams and end-to-end walkthroughs. Every example uses an invented cast, so there's no real data anywhere.
 2. **Grab the [schema](docs/schema.en.md)** — adapt the note types and vocabulary to your own life.
-3. **Grab the [templates](templates/)** — drop-in [Templater](https://github.com/SilentVoid13/Templater) templates for each note type, so every note is born with the right structure.
+3. **Grab the [templates](templates/)** — drop-in [Templater](https://github.com/SilentVoid13/Templater) templates for the most used note types, so every note is born with the right structure.
 4. **Wire up the AI** — point an MCP-capable agent at the vault and let the loop above do the upkeep.
 
+> The PDFs are built from the Markdown with `scripts/build-pdf.sh`.
+>
 > The guides are exported from a working Obsidian vault, so they use `[[wikilinks]]` — those are internal note references, harmless to read on GitHub.
 
 ---

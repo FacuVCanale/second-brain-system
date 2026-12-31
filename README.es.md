@@ -29,7 +29,7 @@ La mayoría de las herramientas te obligan a elegir entre una app de notas y una
 | Ejemplos | personas, empresas, decisiones, lecciones, estado de proyectos | tareas del día, planes, logs, reviews semanales |
 | Ritmo | cambia lento, **se acumula** | cambia cada día, **se archiva** |
 
-El Vault es el hub. Todo lo durable vive ahí como un **grafo de entidades** — una nota por persona, empresa, proyecto, reunión — cableadas entre sí con links. El Planner es un lugar aparte para el ruido de la ejecución diaria — en mi caso es **[cc-life-planner](https://github.com/FacuVCanale/cc-life-planner)**, su propio repo open-source (estado en Markdown + skills de Claude Code + un visor web local para la planificación diaria por Slack). Un script chico deja que el Planner *lea* el estado de los proyectos del Vault para planificar sin duplicarlo nunca.
+El Vault es el hub. Todo lo durable vive ahí como un **grafo de entidades** — una nota por persona, empresa, proyecto, reunión — cableadas entre sí con links. El Planner es un lugar aparte para el ruido de la ejecución diaria — en mi caso es **[cc-life-planner](https://github.com/FacuVCanale/cc-life-planner)**, su propio repo open-source (estado en Markdown + skills de Claude Code + un visor web local). Organiza el trabajo en proyectos, milestones con un final y tareas, y contesta por separado *qué tengo que hacer* y *qué puedo adelantar*. Un script chico deja que el Planner *lea* el estado de los proyectos del Vault para planificar sin duplicarlo nunca.
 
 > **Regla de oro de todo el sistema:** *organizá por entidad, dejá que los links hagan el trabajo, y empezá simple.* No inventes estructura antes de necesitarla.
 
@@ -50,18 +50,21 @@ flowchart LR
 
 ## Lo que lo hace distinto: el loop con IA
 
-Un second brain vale lo que vale su mantenimiento — y el mantenimiento es justo donde la gente abandona. Por eso en este sistema **el mantenimiento se comparte con un agente de IA**. Tres cosas hacen que funcione:
+Un second brain vale lo que vale su mantenimiento — y el mantenimiento es justo donde la gente abandona. Por eso en este sistema **el mantenimiento se comparte con un agente de IA**. Cuatro cosas hacen que funcione:
 
 - **🗂️ Un schema, no a ojo.** Un solo archivo ([`taxonomy`](docs/schema.es.md)) define cada tipo de nota, sus campos y un vocabulario *cerrado*. Es el contrato que siguen tanto el humano como la IA, así el vault se mantiene consistente en vez de degenerar en caos. Pensalo como un `schema.sql`, para tu vida.
 
-- **📥 Captura → entidades, automático.** Lo crudo (una reunión transcripta, un chat exportado, una nota de voz) cae en un `Inbox`. Un comando y la IA lo **destila en las entidades correctas** — encuentra las personas y proyectos mencionados, los mergea con las notas que ya existen (sin duplicar nunca), archiva la reunión y vacía el inbox.
+- **📥 Captura → entidades, automático.** Lo crudo (una reunión transcripta, un chat exportado, una nota de voz) cae en un `Inbox`. Un comando y la IA lo **destila en las entidades correctas** — encuentra las personas y proyectos mencionados, los mergea con las notas que ya existen (sin duplicar nunca), archiva la reunión, concilia lo que cambió con el planner y vacía el inbox.
 
-- **🔁 Aprende tus correcciones — una sola vez.** La función clave. Cuando corregís al asistente o expresás una preferencia, **la escribe como una regla** en el vault. Esas reglas se auto-cargan en cada sesión futura. Así nunca tenés que repetirte: el sistema mejora cuanto más lo usás.
+- **🔁 Aprende tus correcciones — una sola vez.** La función clave. Cuando corregís al asistente o expresás una preferencia, **la escribe como una lección** en el vault: qué pasó, por qué y la regla. Las firmes se promueven a convenciones con tu OK, y cada sesión futura abre las que aplican antes de actuar. Así no tenés que repetirte, y no pagás el contexto de todas en cada sesión.
+
+- **🪝 Lo que no puede fallar no depende de la memoria.** Una regla escrita se puede olvidar. Las críticas corren como **hooks**: por ejemplo, una sesión que hizo trabajo en un proyecto no puede cerrar sin anotar su estado en el vault o decir que no había nada para anotar.
 
 ```mermaid
 flowchart LR
-    F["Corregís a la IA /<br/>expresás una preferencia"] --> L["Se escribe como una regla<br/>en el vault"]
-    L --> S["Se auto-carga en cada<br/>sesión futura"]
+    F["Corregís a la IA /<br/>expresás una preferencia"] --> L["Se escribe como una lección<br/>en el vault"]
+    L -->|"si es firme, con tu OK"| C["Pasa a ser<br/>una convención"]
+    C --> S["Cada sesión futura<br/>abre la que aplica"]
     S -.->|"no repite el error"| F
 ```
 
@@ -78,9 +81,10 @@ Por **tipo de entidad**, no por proyecto ni por fecha. Cada carpeta de primer ni
 | `People/` · `Companies/` · `Projects/` · `Meetings/` | las **entidades del grafo** — los "sustantivos" de tu vida, una nota cada uno |
 | `Library/` | conocimiento **reutilizable** que cualquier proyecto puede citar (modelos, papers, datasets, conceptos) |
 | `Notes/` | notas atómicas sueltas (una clase, una idea) que todavía no son una entidad |
-| `Brain/` | cómo trabajás *vos*: **convenciones** (auto-cargadas para la IA), **decisiones** (ADRs), **lecciones** |
+| `Brain/` | cómo trabajás *vos*: **convenciones** (la IA abre la que aplica), **decisiones** (ADRs), **lecciones** |
 | `Inbox/` → `Archive/` | captura cruda que entra, se procesa y se vacía; los originales se archivan |
-| `_meta/` · `Templates/` | el schema + plantillas para que cada nota arranque correcta |
+| `MOCs/` | mapas por contexto (trabajo, estudio, vida) y por tema (viajes): vistas que se llenan solas |
+| `_meta/` · `Templates/` | el schema, los chequeos y las plantillas para que cada nota arranque correcta |
 
 El truco que evita que `Library/` se vuelva un cajón de sastre: el conocimiento **nace local** a un proyecto y solo se **promueve** a la biblioteca compartida el día que un segundo proyecto realmente lo cita. No adivinás el reuso de antemano — dejás que se gane el lugar. ([Razonamiento completo en la guía →](docs/guia.es.md#4-las-tres-capas-de-conocimiento-técnico))
 
@@ -92,9 +96,11 @@ Esto no es un producto — es un sistema que podés copiar hoy.
 
 1. **Leé la guía** ([Español](docs/guia.es.md) · [English](docs/guide.en.md)), o descargá el PDF ([ES](docs/guia.es.pdf) · [EN](docs/guide.en.pdf)) — todo explicado carpeta por carpeta, con diagramas y recorridos de punta a punta. Cada ejemplo usa un elenco inventado, así que no hay data real en ningún lado.
 2. **Agarrá el [schema](docs/schema.es.md)** — adaptá los tipos de nota y el vocabulario a tu propia vida.
-3. **Agarrá las [plantillas](templates/)** — plantillas [Templater](https://github.com/SilentVoid13/Templater) listas para cada tipo de nota, así cada nota nace con la estructura correcta.
+3. **Agarrá las [plantillas](templates/)** — plantillas [Templater](https://github.com/SilentVoid13/Templater) para los tipos de nota más usados, así cada nota nace con la estructura correcta.
 4. **Conectá la IA** — apuntá un agente con MCP al vault y dejá que el loop de arriba haga el mantenimiento.
 
+> Los PDF se generan desde el Markdown con `scripts/build-pdf.sh`.
+>
 > Las guías están exportadas de un vault de Obsidian real, así que usan `[[wikilinks]]` — son referencias internas entre notas, inofensivas para leer en GitHub.
 
 ---
