@@ -8,6 +8,7 @@ project: "[[ ]]"
 company: "[[ ]]"
 context: 
 summary: ""
+yogurt: 
 tags: [meeting]
 ---
 # <% tp.file.title %>

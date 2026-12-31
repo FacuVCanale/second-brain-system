@@ -1,0 +1,12 @@
+{
+  "_doc": "Configuración privada que leen los scripts. Va en state/config.json (gitignored). Lo que leen las skills (calendarios, lugar, herramientas propias) va en state/context.md.",
+  "nombre": "Vos",
+  "categorias": {
+    "por_modulo": { "ferr": "carrera", "cocina": "carrera", "gym": "carrera" },
+    "por_task_id": [["habilitacion|seguro", "personal"]],
+    "tipo": { "carrera": "dev", "personal": "admin" }
+  },
+  "drive": false,
+  "panorama": { "vault": "~/second-brain", "agentes": "" },
+  "limpieza_zona": "America/Argentina/Buenos_Aires"
+}

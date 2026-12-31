@@ -425,7 +425,9 @@ El `Inbox/` es la bandeja de entrada cruda, con **una sub-carpeta por fuente de 
 - **`Inbox/<chats>/`** — mensajería/chats exportados a Markdown.
 - **`Inbox/planner/`** — avances que vienen del lado del planner.
 
-El procesamiento lo hace la skill **`second-brain`** (comando `/procesar-inbox`). El flujo:
+**La puerta es una sola: `/entrada`.** Junta lo nuevo de cada fuente desde la última vez (reuniones grabadas, los chats de una lista cerrada, calendario, mail, el `Inbox/` y la Bandeja del planner) y manda cada cosa a su lugar: *para saber* va al vault, *para hacer* va al planner y el resto se marca como visto. Un chat no se copia entero: va sólo lo que cambia algo. La memoria de hasta dónde leyó está en `state/entrada.json`, y avanza recién cuando lo leído quedó escrito.
+
+Para lo que quedó crudo en `Inbox/`, el procesamiento lo hace la skill **`second-brain`** (comando `/procesar-inbox`). El flujo:
 
 ```mermaid
 flowchart TD
@@ -530,9 +532,9 @@ El criterio para elegir: si incumplir la regla se nota tarde y se puede detectar
 
 ## 10. Integración con el planner
 
-El vault y el planner son **dos repos** que se hablan. El vault guarda el **estado durable** de cada proyecto; el planner, la **operación** (tasks, planes, logs). El pegamento es el slug `module`.
+El vault es tu repo privado; el planner viene en el repo público del sistema, junto con esta guía, y deja tu data fuera de git. Los dos se hablan. El vault guarda el **estado durable** de cada proyecto; el planner, la **operación** (tasks, planes, logs). El pegamento es el slug `module`.
 
-El planner organiza el trabajo en **proyectos** (las carpetas de `Projects/`, no terminan), **milestones** (un resultado con final: prioridad, estado, `cierra cuando:` y una próxima acción) y **tareas** (un renglón dentro de un milestone). Contesta dos preguntas distintas sin mezclarlas: *¿qué tengo que hacer?* y *¿qué puedo adelantar?*. El formato completo está en [cc-life-planner](https://github.com/FacuVCanale/cc-life-planner/blob/main/docs/PROYECTOS.md).
+El planner organiza el trabajo en **proyectos** (las carpetas de `Projects/`, no terminan), **milestones** (un resultado con final: prioridad, estado, `cierra cuando:` y una próxima acción) y **tareas** (un renglón dentro de un milestone). Contesta dos preguntas distintas sin mezclarlas: *¿qué tengo que hacer?* y *¿qué puedo adelantar?*. El formato completo está en [PROYECTOS.md](https://github.com/FacuVCanale/second-brain-system/blob/main/docs/PROYECTOS.md).
 
 ### 10.1 El pegamento: `module ↔ repo ↔ milestone`
 
@@ -681,7 +683,7 @@ flowchart TB
 
 ## 14. Mantenimiento e higiene del vault
 
-- **Procesar el Inbox** seguido (`/procesar-inbox`) para que no se acumule crudo.
+- **Procesar lo que entra** seguido (`/entrada`, que incluye el Inbox) para que no se acumule crudo.
 - **Revisar `summary` y `tags`** al crear/editar — son lo que hace navegable y barato el vault.
 - **Promover** lecciones recurrentes (`Lessons → Conventions`) y referencias citadas por 2+ proyectos (`Referencia → Library`).
 - **Cerrar notas-proyecto**: sin milestones vivos y con el `## Cierre` completo, el `archivador` las marca `cerrado`; si no se completó, `dormido`.

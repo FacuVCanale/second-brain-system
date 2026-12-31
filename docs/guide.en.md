@@ -429,7 +429,9 @@ The `Inbox/` is the raw inbox, with **one sub-folder per capture source**. Typic
 - **`Inbox/<chats>/`** — messaging/chats exported to Markdown.
 - **`Inbox/planner/`** — progress coming from the planner side.
 
-Processing is done by the **`second-brain`** skill (command `/procesar-inbox`). The flow:
+**There is a single door: `/entrada`.** It gathers what's new in each source since last time (recorded meetings, the chats on a closed list, calendar, mail, `Inbox/` and the planner's Bandeja) and files each thing: *to know* goes to the vault, *to do* goes to the planner, and the rest is marked as seen. A chat is never copied whole: only what changes something goes in. The memory of how far it read lives in `state/entrada.json`, and it only moves forward once what was read has been written down.
+
+For whatever is still raw in `Inbox/`, processing is done by the **`second-brain`** skill (command `/procesar-inbox`). The flow:
 
 ```mermaid
 flowchart TD
@@ -534,9 +536,9 @@ How to choose: if breaking the rule is noticed late and can be detected by looki
 
 ## 10. Planner integration
 
-The vault and the planner are **two repos** that talk to each other. The vault holds the **durable state** of each project; the planner, the **operation** (tasks, plans, logs). The glue is the `module` slug.
+The vault is your private repo; the planner ships in the public system repo, next to this guide, and keeps your data out of git. The two talk to each other. The vault holds the **durable state** of each project; the planner, the **operation** (tasks, plans, logs). The glue is the `module` slug.
 
-The planner organizes work into **projects** (the folders in `Projects/`; they don't end), **milestones** (a result with an end: priority, state, `cierra cuando:` = "closes when", and a next action) and **tasks** (one line inside a milestone). It answers two different questions without mixing them: *what do I have to do?* and *what could I get ahead on?*. The full format is in [cc-life-planner](https://github.com/FacuVCanale/cc-life-planner/blob/main/docs/PROYECTOS.md) (in Spanish).
+The planner organizes work into **projects** (the folders in `Projects/`; they don't end), **milestones** (a result with an end: priority, state, `cierra cuando:` = "closes when", and a next action) and **tasks** (one line inside a milestone). It answers two different questions without mixing them: *what do I have to do?* and *what could I get ahead on?*. The full format is in [PROYECTOS.md](https://github.com/FacuVCanale/second-brain-system/blob/main/docs/PROYECTOS.md) (in Spanish).
 
 ### 10.1 The glue: `module ↔ repo ↔ milestone`
 
@@ -685,7 +687,7 @@ flowchart TB
 
 ## 14. Maintenance and vault hygiene
 
-- **Process the Inbox** often (`/procesar-inbox`) so raw doesn't pile up.
+- **Process what comes in** often (`/entrada`, which includes the Inbox) so raw doesn't pile up.
 - **Review `summary` and `tags`** when creating/editing — they're what makes the vault navigable and cheap.
 - **Promote** recurring lessons (`Lessons → Conventions`) and references cited by 2+ projects (`Referencia → Library`).
 - **Close project notes**: with no live milestones and `## Cierre` complete, the `archivador` marks them `cerrado`; if it wasn't completed, `dormido`.

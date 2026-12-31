@@ -29,7 +29,7 @@ La mayoría de las herramientas te obligan a elegir entre una app de notas y una
 | Ejemplos | personas, empresas, decisiones, lecciones, estado de proyectos | tareas del día, planes, logs, reviews semanales |
 | Ritmo | cambia lento, **se acumula** | cambia cada día, **se archiva** |
 
-El Vault es el hub. Todo lo durable vive ahí como un **grafo de entidades** — una nota por persona, empresa, proyecto, reunión — cableadas entre sí con links. El Planner es un lugar aparte para el ruido de la ejecución diaria — en mi caso es **[cc-life-planner](https://github.com/FacuVCanale/cc-life-planner)**, su propio repo open-source (estado en Markdown + skills de Claude Code + un visor web local). Organiza el trabajo en proyectos, milestones con un final y tareas, y contesta por separado *qué tengo que hacer* y *qué puedo adelantar*. Un script chico deja que el Planner *lea* el estado de los proyectos del Vault para planificar sin duplicarlo nunca.
+El Vault es el hub. Todo lo durable vive ahí como un **grafo de entidades** — una nota por persona, empresa, proyecto, reunión — cableadas entre sí con links. El Planner es un lugar aparte para el ruido de la ejecución diaria — y **viene en este repo** (estado en Markdown + skills de Claude Code + un visor web local; [manual](docs/PLANNER.md)). Organiza el trabajo en proyectos, milestones con un final y tareas, y contesta por separado *qué tengo que hacer* y *qué puedo adelantar*. Un script chico deja que el Planner *lea* el estado de los proyectos del Vault para planificar sin duplicarlo nunca.
 
 > **Regla de oro de todo el sistema:** *organizá por entidad, dejá que los links hagan el trabajo, y empezá simple.* No inventes estructura antes de necesitarla.
 
@@ -72,7 +72,50 @@ Ese último loop es lo que hace que esto se sienta menos como un software de not
 
 ---
 
-## Cómo está organizado
+## Una entrada, un sistema, una salida
+
+Las cosas te llegan por seis lados y las necesitás en uno. Todo entra por la misma puerta, cada cosa va a su lugar una sola vez, y lo que mirás sale ya cruzado.
+
+```mermaid
+flowchart LR
+    subgraph IN["📥 ENTRADA — /entrada"]
+      R["Reuniones grabadas"]
+      W["WhatsApp"]
+      C["Calendario · mail"]
+      I["Inbox · lo que le contás"]
+    end
+    subgraph SYS["🧠 SISTEMA"]
+      V["Vault<br/>lo que sabés"]
+      P["Planner<br/>lo que tenés que hacer"]
+      V <--> P
+    end
+    subgraph OUT["📤 SALIDA"]
+      PA["/panorama<br/>cómo viene todo"]
+      PH["/plan-hoy + visor<br/>qué hago hoy"]
+      RS["/revisar-semana<br/>cómo me fue"]
+    end
+    IN --> SYS --> OUT
+```
+
+- **Entrada.** `/entrada` junta lo nuevo de cada fuente desde la última vez y decide, cosa por cosa, si es *para saber* (vault), *para hacer* (planner) o *nada*. Recuerda hasta dónde leyó, y marca algo como visto recién cuando quedó escrito: si se corta a la mitad, no se pierde nada.
+- **Sistema.** El vault y el planner, con el mismo schema y las mismas reglas para cerrar algo. Este repo es el código y la guía; **tus datos no están acá**: el vault va en tu repo privado y la data del planner está ignorada por git.
+- **Salida.** Lo mismo, contado según la pregunta: cómo viene todo, qué hago hoy, cómo me fue.
+
+**Lo que armás vos:** tu vault, y las skills y los hooks que lo mantienen (`/procesar-inbox`, el aviso de cierre). La guía explica cómo; acá no vienen porque dependen de tu schema.
+
+Cada fuente es opcional. La que no tenés instalada no molesta, y sumar una es escribir un lector en `input/`. Los chats se leen de una lista cerrada que armás vos, y nada se contesta ni se manda solo.
+
+| Carpeta del repo | Qué es |
+|---|---|
+| `input/` | la entrada: un lector por fuente y la memoria de lo ya procesado |
+| `.claude/` | las skills y los comandos (`/entrada`, `/panorama`, `/plan-hoy`, `/capturar`…) |
+| `viewer/` · `scripts/` | el visor web local, la limpieza semanal, el control de tareas |
+| `docs/` · `templates/` | la guía, el schema, el manual del planner y las plantillas del vault |
+| `examples/` | datos inventados para arrancar |
+
+---
+
+## Cómo está organizado el vault
 
 Por **tipo de entidad**, no por proyecto ni por fecha. Cada carpeta de primer nivel es un *tipo de cosa*; la navegación la da el grafo (los links), no carpetas profundas.
 
@@ -98,6 +141,7 @@ Esto no es un producto — es un sistema que podés copiar hoy.
 2. **Agarrá el [schema](docs/schema.es.md)** — adaptá los tipos de nota y el vocabulario a tu propia vida.
 3. **Agarrá las [plantillas](templates/)** — plantillas [Templater](https://github.com/SilentVoid13/Templater) para los tipos de nota más usados, así cada nota nace con la estructura correcta.
 4. **Conectá la IA** — apuntá un agente con MCP al vault y dejá que el loop de arriba haga el mantenimiento.
+5. **Prendé el planner y la entrada** — cloná el repo, abrí `claude` adentro y corré `/onboarding`; después, `/entrada`. El [manual](docs/PLANNER.md) tiene el paso a paso.
 
 > Los PDF se generan desde el Markdown con `scripts/build-pdf.sh`.
 >

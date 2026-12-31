@@ -50,7 +50,7 @@ tags: [meta, schema]
   · fixed sections: `## Estado actual` (current state) · `## Cierre` (closing) · `## Aprendizajes` (learnings) · `## Conocimiento (Brain)` (knowledge) · `## Tasks activas` (active tasks)
 **adr** — `type, id, status, date, project "[[ ]]", supersedes, superseded-by, summary, tags[adr]`
   · sections: `## Contexto` · `## Decisión` ("We will…") · `## Alternativas` · `## Consecuencias`
-**meeting** — `type, kind, date, people[], project "[[ ]]", company "[[ ]]", context, summary, tags[meeting]`
+**meeting** — `type, kind, date, people[], project "[[ ]]", company "[[ ]]", context, summary, yogurt?, tags[meeting]` (`yogurt`: id of the recording, if it came from one; that's how `/entrada` knows it already has a note)
 **note** — `type, context, source, summary, tags[note]`
 **lesson** — `type, date, rule, area, summary, tags[lesson]` (format what happened→why→rule; lives in `Brain/Lessons/`)
 **resource** — `type, kind(paper|dataset|snippet|link), url, topic, domain, summary, tags[resource]` (lives in `Library/Papers/` or `Library/Datasets/`)

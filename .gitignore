@@ -1,7 +1,50 @@
-# Local drafts
+# Personal data — never commit
+state/*
+!state/.gitkeep
+plans/*
+!plans/.gitkeep
+log/*
+!log/.gitkeep
+reviews/*
+!reviews/.gitkeep
+
+# rclone pull backups (red de seguridad de drive-sync)
+.drive-backups/
+
+# Node
+node_modules/
+*.log
+.DS_Store
+__pycache__/
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# artefactos de Playwright MCP
+.playwright-mcp/
+
+# Runtime de oh-my-codex (cache/logs/estado local)
+.omx/
+
+# reportes de infra con IPs/puertos — no se commitean
+*-inventario.md
+
+# Worktrees efimeros de agentes
+.claude/worktrees/
+
+# Encargos a agentes y corridas de benchmark: nombran repos y tareas propias
+briefs/
+bench/
+
+# Cachés de herramientas
+.playwright-cli/
+.wrangler/
+
+# Borradores locales de la guía
 _drafts/
 
-# OS / editor cruft
-.DS_Store
+# Editor / temporales
 .obsidian/
 *.tmp

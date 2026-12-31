@@ -48,7 +48,7 @@ tags: [meta, schema]
   · secciones fijas: `## Estado actual` · `## Cierre` · `## Aprendizajes` · `## Conocimiento (Brain)` · `## Tasks activas`
 **adr** — `type, id, status, date, project "[[ ]]", supersedes, superseded-by, summary, tags[adr]`
   · secciones: `## Contexto` · `## Decisión` ("We will…") · `## Alternativas` · `## Consecuencias`
-**meeting** — `type, kind, date, people[], project "[[ ]]", company "[[ ]]", context, summary, tags[meeting]`
+**meeting** — `type, kind, date, people[], project "[[ ]]", company "[[ ]]", context, summary, yogurt?, tags[meeting]` (`yogurt`: id de la grabación, si salió de una; con eso `/entrada` sabe que ya tiene nota)
 **note** — `type, context, source, summary, tags[note]`
 **lesson** — `type, date, rule, area, summary, tags[lesson]` (formato qué pasó→por qué→regla; vive en `Brain/Lessons/`)
 **resource** — `type, kind(paper|dataset|snippet|link), url, topic, domain, summary, tags[resource]` (vive en `Library/Papers/` o `Library/Datasets/`)

@@ -1,0 +1,4 @@
+# Los chats que /entrada y /panorama pueden abrir, uno por línea: JID | nombre
+# El JID sale de `wacli chats list`. Lo que no está acá no se lee.
+120363000000000001@g.us | Proveedores
+120363000000000002@g.us | Turnos del local
