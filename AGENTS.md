@@ -27,9 +27,10 @@ No omitas el push después de una escritura. Para ver el planner en Obsidian, `~
 El repo es público. Nombres propios, proyectos, clientes, calendarios, lugares, rutas y comercios van en `state/`:
 
 - `state/context.md`, lo que leen las skills: `## Calendarios`, `## Lugar y zona horaria`, `## Hábitos diarios`,
-  `## Herramientas propias`.
+  `## Herramientas propias`, `## Panorama`.
 - `state/config.json`, lo que leen los scripts: categorías por módulo, si se usa Drive y zona de la limpieza semanal. Formato en
   `examples/config.example.json`.
+- `state/chats.txt`: los chats que `panorama` puede abrir, uno por línea (`JID | nombre`). Opcional.
 - `state/repo-map.json`: repos, módulos y mails de autor para el logueo desde git. Formato en `examples/repo-map.example.json`.
 
 En código, skills, docs y tests, los ejemplos usan un elenco inventado (Aurora, Faro, Acme Corp, Ana Pérez; en `examples/`, alguien con una ferretería). Un commit
@@ -42,6 +43,7 @@ en `main` es una publicación: antes de commitear se relee el diff buscando dato
 | onboarding | `state/*.md` | `state/context.md`, `goals.md`, `tasks.md`, `config.json`, `repo-map.json`; bootstrap opcional en `~/second-brain/Projects/` |
 | archivador | tasks, archive, pausadas, log de ayer | tasks/archive/pausadas; `## Tasks activas` y status de notas del vault afectadas |
 | planner-diario | state, logs recientes, Calendar, notas del vault relevantes, repos relevantes | los dos `plans/YYYY-MM-DD.*` |
+| panorama | tasks, Calendar, vault, chats de `state/chats.txt`, agentes y PRs abiertas, reuniones | nada propio; lo evidente en tasks vía `archivador` y `capturador`, y una decisión sin anotar en su nota del vault |
 | capturador | tasks, pausadas, archive, goals, notas del vault | tasks o goals; notas del vault afectadas |
 | logueador | plan/log del día; scanner git en ese modo | los dos `log/YYYY-MM-DD.*`; estado/cierre/aprendizajes de notas del vault si cambió |
 | revisor-semanal | semana, goals/tasks, Bandeja, esperas, cierres | `reviews/YYYY-WW.md`; propone cambios sin editar tasks |

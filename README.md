@@ -59,6 +59,7 @@ Editá cada uno con tu data real. `repo-map.json` hace falta sólo si vas a logu
 |---|---|
 | `/onboarding` | Guía interactiva paso a paso para poblar `state/` desde cero. Empezá por acá. |
 | `/plan-hoy [adelantar] [YYYY-MM-DD]` | Contesta qué tenés que hacer; con `adelantar`, agrega qué podés adelantar. Escribe `plans/*.md` y `plans/*.json`. |
+| `/panorama` | Cuenta cómo viene todo, no sólo el planner: lo que quedó sin resolver, lo de hoy y los próximos 7 días. No agenda. Junta tareas, calendario, vault, PRs y, si los configurás, chats y agentes (skill `panorama`). |
 | `/capturar <texto>` | Ubica la acción en un milestone; confirma prioridades propuestas y respeta el tope. Lo que falta ubicar queda en `## Bandeja` de `tasks.md`. |
 | `/archivar` | Archiva tareas hechas y milestones sin tareas abiertas que cumplieron su `cierra cuando:`; si no lo cumplieron, pregunta. |
 | `/log [texto]` | Registra avance del día en `log/YYYY-MM-DD.json`. |

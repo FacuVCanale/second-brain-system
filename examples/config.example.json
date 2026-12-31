@@ -6,5 +6,6 @@
     "tipo": { "carrera": "dev", "personal": "admin" }
   },
   "drive": false,
+  "panorama": { "vault": "~/second-brain", "agentes": "" },
   "limpieza_zona": "America/Argentina/Buenos_Aires"
 }

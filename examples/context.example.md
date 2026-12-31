@@ -51,6 +51,13 @@ Cuánto se estira o se achica lo estimado, por tipo de trabajo. Es la guía mien
 - Lo que hago por primera vez: ~2x.
 - Trámites: ~1.5x.
 
+## Panorama
+
+Lo que la skill `panorama` tiene que saber de vos:
+
+- No se abre ni se cuenta: el grupo de la familia y las cuentas del local.
+- Los turnos del mostrador son fijos: van en una línea, no uno por día.
+
 ## Días cortos
 
 - Sábados: el local cierra a las 13:00, tarde libre.
