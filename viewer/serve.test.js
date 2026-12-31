@@ -1,0 +1,82 @@
+// node --test viewer/
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+const { upsertEntry } = require('./log-utils');
+
+function pedir(port, { method = 'GET', ruta = '/api/dates', headers = {}, body } = {}) {
+  return new Promise((ok, mal) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: ruta, headers }, (res) => {
+      res.resume();
+      res.on('end', () => ok({ status: res.statusCode, cors: res.headers['access-control-allow-origin'] }));
+    });
+    req.on('error', mal);
+    req.end(body);
+  });
+}
+
+async function levantar(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'viewer-'));
+  const env = { ...process.env, PLANNER_DIR: dir, PORT: '0' };
+  delete env.HOST;
+  const srv = spawn(process.execPath, [path.join(__dirname, 'serve.js')], { env });
+  t.after(() => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const port = await new Promise((ok) => srv.stdout.on('data', (d) => {
+    const m = String(d).match(/localhost:(\d+)/);
+    if (m) ok(Number(m[1]));
+  }));
+  return { dir, port };
+}
+
+test('el viewer atiende sólo a esta máquina y a su propia página', async (t) => {
+  const { dir, port } = await levantar(t);
+
+  assert.deepEqual(await pedir(port), { status: 200, cors: undefined });
+  assert.equal((await pedir(port, { headers: { origin: `http://127.0.0.1:${port}` } })).status, 200);
+  assert.equal((await pedir(port, { headers: { host: 'otra-pagina.example' } })).status, 403);
+
+  const post = { method: 'POST', ruta: '/api/log/2026-11-04', body: JSON.stringify({ task_id: 'a', time_spent_min: 5 }) };
+  assert.equal((await pedir(port, { ...post, headers: { origin: 'https://otra-pagina.example' } })).status, 403);
+  assert.equal(fs.existsSync(path.join(dir, 'log', '2026-11-04.json')), false);
+  assert.equal((await pedir(port, post)).status, 200);
+  assert.equal(fs.existsSync(path.join(dir, 'log', '2026-11-04.json')), true);
+
+  const externas = Object.values(os.networkInterfaces()).flat().filter((i) => i.family === 'IPv4' && !i.internal);
+  for (const { address } of externas) {
+    await assert.rejects(new Promise((ok, mal) => {
+      http.get({ host: address, port, path: '/api/dates', timeout: 1000 }, ok).on('error', mal).on('timeout', function corte() { this.destroy(new Error('timeout')); });
+    }));
+  }
+});
+
+test('un log del día roto no se pisa', async (t) => {
+  const { dir, port } = await levantar(t);
+  const file = path.join(dir, 'log', '2026-11-04.json');
+  fs.mkdirSync(path.dirname(file));
+  fs.writeFileSync(file, '{ roto');
+  const post = { method: 'POST', ruta: '/api/log/2026-11-04', body: JSON.stringify({ task_id: 'a', time_spent_min: 5 }) };
+  assert.equal((await pedir(port, post)).status, 500);
+  assert.equal(fs.readFileSync(file, 'utf8'), '{ roto');
+});
+
+test('las notas se suman, y editar en el viewer no pisa lo que entró por otra vía', () => {
+  const nota = (inicial, entry) => {
+    const log = { entries: [] };
+    upsertEntry(log, { task_id: 'a', time_spent_min: 10, status: 'done', notes: inicial });
+    upsertEntry(log, { task_id: 'a', time_spent_min: 0, ...entry });
+    assert.equal(log.entries[0].status, 'done');
+    return log.entries[0].notes;
+  };
+  assert.equal(nota('uno', { notes: 'dos' }), 'uno\ndos');
+  assert.equal(nota('uno', {}), 'uno');
+  assert.equal(nota('uno\ndos', { notes: 'uno', notes_base: 'uno\ndos' }), 'uno');     // acortar
+  assert.equal(nota('uno', { notes: '', notes_base: 'uno' }), '');                      // vaciar
+  assert.equal(nota('uno\ndel chat', { notes: 'UNO', notes_base: 'uno' }), 'UNO\ndel chat');
+  assert.equal(nota('del chat', { notes: 'mía', notes_base: '' }), 'mía\ndel chat');
+  assert.equal(nota('otra', { notes: 'mía', notes_base: 'uno' }), 'otra\nmía');         // cambió entera: quedan las dos
+});
