@@ -530,7 +530,7 @@ flowchart LR
 
 ### 9.4 What can't fail becomes a hook
 
-A written rule depends on the agent reading it and remembering. *"A project's state gets updated right away"* was written down and still got skipped. Now a Claude Code **`Stop` hook** watches it: if the session did work (a commit, a push, a merged PR, news that came in by email or chat) and the `Projects/` note that names that repo in its `repos[]` didn't change, **the session can't close** until it writes it down or says there was nothing to write. It's `scripts/vault-al-dia.py`, and `python3 scripts/setup.py agente` connects it.
+A written rule depends on the agent reading it and remembering. *"A project's state gets updated right away"* was written down and still got skipped. Now a Claude Code **`Stop` hook** watches it: if the session did work (a commit, a push, a merged PR, news that came in by email or chat) and the `Projects/` note that names that repo in its `repos[]` didn't change, **it stops the session before it closes**, once, and says which note is missing. It's `scripts/vault-al-dia.py`, and `python3 scripts/setup.py agente` connects it.
 
 How to choose: if breaking the rule is noticed late and can be detected by looking at files, it's a hook. If it takes judgment, it's a convention.
 

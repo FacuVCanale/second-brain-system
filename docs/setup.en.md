@@ -36,6 +36,11 @@ You need [Homebrew](https://brew.sh).
 ```bash
 brew install git node python uv ffmpeg gh rclone
 curl -fsSL https://claude.ai/install.sh | bash
+```
+
+Open another terminal, so it finds what you just installed, and continue:
+
+```bash
 gh auth login
 git config --global user.name "Your name"
 git config --global user.email "you@example.com"
@@ -57,7 +62,7 @@ git clone https://github.com/FacuVCanale/second-brain-system.git
 cd second-brain-system
 ```
 
-If you plan to keep your own changes to the system, fork it and clone your fork.
+If you plan to keep your own changes to the system, fork it and clone your fork. **If you don't live in Buenos Aires, you'll need to**: the time zone is written in the code and [has to be changed](#4-your-data).
 
 ## 2. The vault
 
@@ -65,7 +70,7 @@ If you plan to keep your own changes to the system, fork it and clone your fork.
 python3 scripts/setup.py vault
 ```
 
-It builds `~/second-brain`, ready to use: the folders, a home page, one map per context (work, study, life), the templates, the schema, two checks and a link to the planner. It gets its own git history. If you already have a vault there, it adds only what's missing and doesn't touch any of your notes: `--dry-run` shows the list first. Once it's built, it won't put back what you take out.
+It builds `~/second-brain`, ready to use: the folders, a home page, one map per context (work, study, life), the templates, the schema, two checks and a link to the planner. It gets its own git history. If you already have a vault there, it adds only what's missing and doesn't touch any of your notes: `--dry-run` shows the list first. Once it's built, you can delete what you don't use: it won't create it again.
 
 The path is fixed. If your vault lives somewhere else, link it first: `ln -s "/path/to/your/vault" ~/second-brain`.
 
@@ -81,7 +86,7 @@ Open `~/second-brain` with "Open folder as vault". In Settings → Community plu
 
 | Plugin | What for | What to set |
 |---|---|---|
-| [Dataview](https://obsidian.md/plugins?id=dataview) | the tables that fill themselves. Without it, the home page looks empty | nothing |
+| [Dataview](https://obsidian.md/plugins?id=dataview) | the tables that fill themselves. Without it, the home page shows code | nothing |
 | [Templater](https://obsidian.md/plugins?id=templater-obsidian) | creating a note from a template | "Template folder location": `Templates` |
 | [Tasks](https://obsidian.md/plugins?id=obsidian-tasks-plugin) | gathering the to-dos from meetings | nothing |
 | [Git](https://obsidian.md/plugins?id=obsidian-git) | saving what you edit by hand, automatically | "Auto commit-and-sync interval": 10, and "Pull on startup" on. Install it after [the GitHub copy](#6-the-backups): without one, it keeps asking for a destination |
@@ -104,7 +109,10 @@ The first shows what will change and the second does it. It touches four things 
 
 The two hooks:
 
-- **On closing.** If a session committed or pushed, created or merged a PR, or opened your chats or your email, and that project's note didn't change, the agent won't close until it records it or says there was nothing to record. The note is found through the `repos:` field in its header. For a repo no note names, it reminds you once a week, and if it doesn't need a note you exclude it in `state/config.json`: `"vault_al_dia": {"sin_nota": ["the-repo"]}`. The chats `/entrada` reads don't count, because it does its own recording.
+- **On closing.** If a session committed or pushed, created or merged a PR, or opened your chats or your email, and that project's note didn't change, the hook stops it once and tells the agent which note is missing. Small things remind you every two hours at most; a merge, always.
+  - The note is found through the `repos:` field in its header.
+  - For a repo no note names, it reminds you once a week. If it doesn't need a note, exclude it in `state/config.json`: `"vault_al_dia": {"sin_nota": ["the-repo"]}`.
+  - The chats `/entrada` reads don't count, because it does its own recording.
 - **On editing a convention.** If it's no longer short, it tells the agent what to move to a lesson.
 
 To take it all out: delete the five links in `~/.claude/skills/`, the two entries in `settings.json` that name `vault-al-dia.py` and `check_conventions.py`, the section in `CLAUDE.md`, and run `claude mcp remove --scope user second-brain`.
@@ -115,7 +123,7 @@ Open `claude` in the repo's folder and run `/onboarding`. It asks about your pro
 
 After that, `/plan-hoy` plans your day and opens it in the browser.
 
-**If you don't live in Buenos Aires**, ask the agent to change the time zone before you start loading data. It's written in the code: `America/Argentina/Buenos_Aires` and `-03:00` across the repo, and `3 * 3600 * 1000` in the `.js` files. Those last two are fixed offsets: where clocks change, they'll be an hour off for part of the year. The change touches many files in the repo, so make it in your own fork: that keeps it for your other machine, and bringing in updates from here may cause conflicts.
+**If you don't live in Buenos Aires**, ask the agent to change the time zone before you start loading data. It's written in the code: `America/Argentina/Buenos_Aires` and `-03:00` across the repo, and `3 * 3600 * 1000` in the `.js` files. `-03:00` and `3 * 3600 * 1000` are a fixed offset: where clocks change, they'll be an hour off for part of the year. The change touches many files in the repo, so make it in your own fork: that keeps it for your other machine, and bringing in updates from here may cause conflicts.
 
 ## 5. The sources
 
@@ -172,7 +180,14 @@ Nothing to install. From Claude Code, `/capturar <text>`. From Obsidian, a note 
 | The vault | a **private** GitHub repo | `gh repo create second-brain --private --source ~/second-brain --remote origin --push` |
 | The planner's data | your Google Drive | [SYNC.md](SYNC.md) (in Spanish), with `rclone` |
 
-Until you do this, everything lives on a single machine. The vault holds things about you and about other people, so the repo has to say "Private". `python3 scripts/setup.py` warns you if it ended up public.
+The vault's copy only uploads what's committed. Before creating it, save what you changed since you built it:
+
+```bash
+git -C ~/second-brain add -A
+git -C ~/second-brain commit -m "My vault"
+```
+
+Until you do this, everything lives on a single machine. The vault holds things about you and about other people, so the repo has to say "Private". `python3 scripts/setup.py` warns you if it ended up public, and if anything is uncommitted or not uploaded.
 
 Optional, on a Mac: the [Sunday cleanup](PLANNER.md#control-y-limpieza-de-tareas) leaves you a proposal of which tasks to close, with the evidence. It uses your plan's quota.
 
@@ -198,14 +213,15 @@ The order changes, so you don't overwrite what you already have:
 
 | What happens | What it is |
 |---|---|
+| `command not found` for something you just installed | open another terminal |
 | The vault's home page shows code instead of tables | Dataview is missing, or not enabled |
-| The skills don't show up | they load when a session opens: close it and open another |
+| The skills don't show up | `/reload-skills`, or close the session and open another |
 | `/entrada` says there's no vault | part 2 is missing, or your vault isn't in `~/second-brain` |
-| WhatsApp brings nothing new and says `Client outdated` | `brew upgrade wacli`: WhatsApp rejects old versions |
+| `/entrada` says it couldn't confirm WhatsApp is up to date | it's almost always an old version, which WhatsApp rejects: `brew upgrade wacli`. If it persists, `wacli sync --once` shows the error |
 | WhatsApp asks to be linked again | `wacli auth` |
 | A group shows up without a name | `wacli groups refresh` |
 | A session won't close and asks to record something | that's the [first hook](#3-the-agent), which also says how to exclude a repo |
-| You moved the repo's folder | run `python3 scripts/setup.py vault` and then `python3 scripts/setup.py agente`: they fix the links and the paths |
+| You moved the repo's folder | run `python3 scripts/setup.py vault` and then `python3 scripts/setup.py agente`: they fix the links and the paths. With Drive, also `./scripts/drive-sync.sh resync`. The Sunday cleanup has to be [installed again](PLANNER.md#control-y-limpieza-de-tareas) |
 
 ## What I use around it
 

@@ -30,7 +30,8 @@ def archivos(vault):
     for carpeta, subs, nombres in os.walk(vault):
         subs[:] = [s for s in subs if s not in FUERA]
         for n in nombres:
-            yield Path(carpeta, n).relative_to(vault)
+            if Path(carpeta, n).exists():  # un enlace roto no es una nota
+                yield Path(carpeta, n).relative_to(vault)
 
 
 def revisar(vault):

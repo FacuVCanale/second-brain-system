@@ -526,7 +526,7 @@ flowchart LR
 
 ### 9.4 Lo que no puede fallar va como hook
 
-Una regla escrita depende de que el agente la lea y se acuerde. *"El estado de un proyecto se actualiza en el momento"* estaba escrita y se incumplía igual. Ahora la vigila un **hook `Stop`** de Claude Code: si la sesión hizo trabajo (un commit, un push, un PR mergeado, novedades que llegaron por mail o chat) y la nota de `Projects/` que nombra ese repo en su `repos[]` no cambió, **la sesión no cierra** hasta anotarlo o decir que no había nada para anotar. Es `scripts/vault-al-dia.py`, y lo conecta `python3 scripts/setup.py agente`.
+Una regla escrita depende de que el agente la lea y se acuerde. *"El estado de un proyecto se actualiza en el momento"* estaba escrita y se incumplía igual. Ahora la vigila un **hook `Stop`** de Claude Code: si la sesión hizo trabajo (un commit, un push, un PR mergeado, novedades que llegaron por mail o chat) y la nota de `Projects/` que nombra ese repo en su `repos[]` no cambió, **la frena antes de cerrar**, una vez, y le dice qué nota falta. Es `scripts/vault-al-dia.py`, y lo conecta `python3 scripts/setup.py agente`.
 
 El criterio para elegir: si incumplir la regla se nota tarde y se puede detectar mirando archivos, es un hook. Si pide juicio, es una convención.
 

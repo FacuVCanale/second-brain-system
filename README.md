@@ -109,7 +109,7 @@ A second brain usually dies of upkeep. Here the AI does the upkeep, and four thi
 
 - **A schema.** [One file](docs/schema.en.md) defines every type of note, its fields and the allowed values. An AI is great at maintaining a system and bad at inventing yours from a blank page, so the structure is decided once, by you.
 - **It learns from your corrections.** When you correct it, it writes down what happened, why, and the rule. With your OK, the firm ones become conventions, and later sessions open the ones that apply before acting. You don't repeat yourself.
-- **What can't fail isn't left to memory.** The critical rules run as hooks. For example, a session that worked on a project can't close without recording where it stands, or saying there was nothing to record.
+- **What can't fail isn't left to memory.** The critical rules run as hooks. For example, if a session worked on a project and didn't record where it stands, a hook stops it before it closes and says which note is missing.
 - **Nothing is shared in advance.** A note is born inside one project and moves to the shared library the day a second project uses it. [Why →](docs/guide.en.md#4-the-three-layers-of-technical-knowledge)
 
 The skills, hooks and checks that do this come in the repo, and `/onboarding` connects them. If you don't want them in all your sessions, you can skip them or [take them out](docs/setup.en.md#3-the-agent).

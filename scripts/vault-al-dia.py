@@ -16,7 +16,6 @@ repos que no llevan nota), `agentes` (regex: cómo empieza el primer mensaje de 
 """
 from __future__ import annotations
 
-import bisect
 import datetime as dt
 import functools
 import json
@@ -70,17 +69,12 @@ try:
     AGENTE = re.compile(str(PROPIO.get("agentes") or r"(?!)"))  # sin configurar, ninguna
 except re.error as ex:
     AGENTE, MAL_CONFIG = re.compile(r"(?!)"), f"`agentes` no es una regex válida ({ex})"
-# sólo donde empieza un comando: «grep "git push" docs/» no pushea nada
-PASO = re.compile(
-    r"(?:^|[\n;&|({!]|\b(?:do|then|else|if|while|until)\b|\b(?:ba|z)?sh\s+-\w*c\s+[\"'])\s*"
-    r"(?:(?:\w+=(?:\"[^\"]*\"|'[^']*'|\S*)|sudo|time|command|exec|env|nohup|caffeinate|timeout)\s+(?:-\w+\s+|\d+\w?\s+)*)*"
-    r"(?:cd\s+(?P<cd>\"[^\"]+\"|'[^']+'|[^\s;&|)]+)"
-    r"|git\s+(?:-C\s+(?P<c>\"[^\"]+\"|'[^']+'|\S+)\s+)?(?:-\w+\s+\S+\s+)*?(?P<git>commit|push)\b(?P<args>[^;&|\n]*)"
-    r"|gh\s+pr\s+(?P<pr>merge|create)\b(?P<prargs>[^;&|\n]*))")
-MENSAJES = re.compile(r"\bwa\.py[\"']?\s+(read|listen)\b|\bwacli\s+messages\s+(list|search)\b")
 CORREO = re.compile(r"mail\.google\.com|outlook\.(office|live|cloud)")
-CORREO_MCP = re.compile(r"mcp__.*(gmail|outlook|microsoft_365|mail).*__(get|read|search|list)", re.I)
-HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)")
+CORREO_MCP = re.compile(r"mcp__.*(?:mail|outlook|microsoft_365).*__(?=.*(?:get|read|search|list))(?=.*(?:thread|message|mail))", re.I)
+PR_MCP = re.compile(r"mcp__.+__(create|merge)_pull_request$")
+HEREDOC = re.compile(r"<<-?[ \t]*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\?([^\s;&|<>()'\"]+))")
+ANTES = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "time"}  # palabras que van antes de un comando
+ENVUELVEN = {"sudo", "command", "exec", "env", "nohup", "nice", "caffeinate", "timeout"}
 NO_CORRIO = re.compile(rb"doesn't want to proceed|requested permissions to use|Permission to use|PreToolUse:\w+ hook error")
 
 
@@ -93,25 +87,98 @@ def segundos(iso: str) -> float:
 
 # --- Lo que hizo la sesión ------------------------------------------------------------------------
 
-def sin_heredocs(comando: str) -> str:
-    """El comando sin el texto de sus heredocs: ahí adentro no se corre nada."""
-    lineas, quedan, i = comando.split("\n"), [], 0
-    donde: dict[str, list[int]] = {}
-    for n, linea in enumerate(lineas):
-        donde.setdefault(linea.strip(), []).append(n)
-    while i < len(lineas):
-        quedan.append(lineas[i])
-        m = HEREDOC.search(lineas[i])
-        cierres = donde.get(m[1], []) if m else []
-        k = bisect.bisect_right(cierres, i)
-        i = (cierres[k] if k < len(cierres) else i) + 1
-    return "\n".join(quedan)
+def comandos(s: str):
+    """Los comandos simples de un script de shell, cada uno como lista de palabras; «(» y «)» marcan un subshell.
+
+    Lo que va entre comillas, en un comentario o en un heredoc es texto y no un comando, salvo lo de adentro de un `$( )`.
+    """
+    sale, palabras, p, citado = [], [], None, False  # p: la palabra en curso; citado: adentro de comillas dobles
+    pila, heredocs, ausentes, i = [], [], set(), 0
+
+    def cerrar(comando=True):
+        nonlocal palabras, p
+        if p is not None:
+            palabras.append(p)
+            p = None
+        if comando and palabras:
+            sale.append(palabras)
+            palabras = []
+
+    def entrar(tipo):
+        nonlocal palabras, p, citado
+        if tipo == "(":
+            cerrar()
+        pila.append((tipo, i, palabras, p, citado))
+        palabras, p, citado = [], None, False
+        sale.append("(")
+
+    def salir():
+        nonlocal palabras, p, citado
+        cerrar()
+        sale.append(")")
+        tipo, desde, palabras, p, citado = pila.pop()
+        if tipo != "(":
+            p = (p or "") + s[desde:i + 1]  # queda escrito, sin resolver
+
+    while i < len(s):
+        c = s[i]
+        if c == "\\":
+            if s[i + 1:i + 2] != "\n":
+                p = (p or "") + s[i + 1:i + 2]
+            i += 1
+        elif c == "`":
+            salir() if pila and pila[-1][0] == "`" else entrar("`")
+        elif c == "$" and s[i + 1:i + 2] == "(":
+            entrar("$")
+            i += 1
+        elif c == '"':
+            p, citado = p or "", not citado
+        elif citado:
+            p = (p or "") + c
+        elif c == "'":
+            fin = s.find("'", i + 1)
+            fin = len(s) if fin < 0 else fin
+            p, i = (p or "") + s[i + 1:fin], fin
+        elif c == "(":
+            entrar("(")
+        elif c == ")":
+            salir() if pila and pila[-1][0] != "`" else cerrar()
+        elif c == "#" and p is None:
+            fin = s.find("\n", i)
+            i = (len(s) if fin < 0 else fin) - 1
+        elif c == "<" and s[i:i + 3] == "<<<":
+            cerrar(False)
+            i += 2
+        elif c == "<" and HEREDOC.match(s, i):
+            m = HEREDOC.match(s, i)
+            heredocs.append(m[1] or m[2] or m[3])
+            cerrar(False)
+            i = m.end() - 1
+        elif c == "&" and ((p or "")[-1:] in ("<", ">") and p or s[i + 1:i + 2] == ">"):
+            p = (p or "") + c  # 2>&1, &>archivo
+        elif c in ";&|\n":
+            cerrar()
+            while c == "\n" and heredocs:
+                d = heredocs.pop(0)
+                fin = None if d in ausentes else re.compile(rf"^[ \t]*{re.escape(d)}[ \t]*$", re.M).search(s, i + 1)
+                if fin:
+                    i = fin.end()
+                else:
+                    ausentes.add(d)
+        elif c.isspace():
+            cerrar(False)
+        else:
+            p = (p or "") + c
+        i += 1
+    while pila:  # quedó algo sin cerrar
+        salir()
+    cerrar()
+    return sale
 
 
 def ruta(texto: str, base: str) -> str:
-    t = texto.strip("\"'").replace("$HOME", str(Path.home())).replace("${HOME}", str(Path.home()))
-    t = os.path.expanduser(t)
-    return t if os.path.isabs(t) else os.path.normpath(os.path.join(base or "/", t))
+    t = os.path.expanduser(texto)
+    return t if os.path.isabs(t) or "$" in t or "`" in t else os.path.normpath(os.path.join(base or "/", t))
 
 
 def correr_git(carpeta, *args: str) -> str:
@@ -122,11 +189,12 @@ def correr_git(carpeta, *args: str) -> str:
 @functools.lru_cache(maxsize=None)
 def repo_de(carpeta: str) -> str | None:
     """Nombre del repo de una carpeta: el de su remoto `origin`, o el de la carpeta si no tiene."""
-    if "$" in carpeta:
+    if "$" in carpeta or "`" in carpeta:
         return None
     real = Path(carpeta).resolve()
-    if any(r == real or r in real.parents for r in (VAULT.resolve(), REPO)):
-        return "second-brain"  # el vault y este sistema, aunque su remoto se llame distinto
+    for propio, nombre in ((VAULT.resolve(), "second-brain"), (REPO, "second-brain-system")):
+        if propio == real or propio in real.parents:
+            return nombre  # aunque su remoto se llame distinto
     url = correr_git(carpeta, "remote", "get-url", "origin").strip()
     if url:
         return re.sub(r"\.git$", "", re.split(r"[/:]", url)[-1]).lower()
@@ -135,18 +203,54 @@ def repo_de(carpeta: str) -> str | None:
 
 
 def trabajo(comando: str, cwd: str) -> list[tuple[str, str, bool]]:
-    """[(repo, qué se hizo, es un merge)] de un comando de Bash."""
-    hechos, aca = [], cwd
-    for m in PASO.finditer(sin_heredocs(comando)):
-        if m["cd"]:
-            aca = ruta(m["cd"], aca)
-        elif m["git"]:
-            if not re.search(r"--dry-run|--help", m["args"]):
-                hechos.append((repo_de(ruta(m["c"], aca) if m["c"] else aca), m["git"], False))
-        else:
-            r = re.search(r"(?:-R|--repo)[ =][\"']?([^\s\"']+)", m["prargs"])
-            repo = (None if "$" in r[1] else r[1].split("/")[-1].lower()) if r else repo_de(aca)
-            hechos.append((repo, f"pr {m['pr']}", m["pr"] == "merge"))
+    """[(repo, qué se hizo, es un merge)] de un comando de Bash. Los mensajes leídos van como el repo `EXTERNO`."""
+    hechos: list = []
+    aca, antes, pila, variables = cwd, cwd, [], {"HOME": str(Path.home()), "PWD": cwd}
+
+    def valor(texto):
+        return re.sub(r"\$(?:(\w+)|\{(\w+)\})", lambda m: variables.get(m[1] or m[2], m[0]), texto)
+
+    for w in comandos(comando):
+        if w == "(":
+            pila.append(aca)
+            continue
+        if w == ")":
+            aca = pila.pop()
+            continue
+        while w and (w[0] in ANTES or re.match(r"\w+=", w[0]) or w[0] in ENVUELVEN or w[0] == "export"):
+            if "=" in w[0]:
+                nombre, _, v = w[0].partition("=")
+                variables[nombre] = valor(v)
+            opciones = w[0] in ENVUELVEN
+            w = w[1:]
+            while opciones and w and re.match(r"-|\d+\w?$", w[0]):
+                w = w[1:]
+        if not w:
+            continue
+        que, args = os.path.basename(w[0]), w[1:]
+        if que in ("sh", "bash", "zsh"):
+            k = next((k for k, a in enumerate(args) if re.match(r"-\w*c$", a)), None)
+            if k is not None and args[k + 1:]:
+                hechos += trabajo(args[k + 1], aca)
+        elif que in ("cd", "pushd"):
+            destino = next((valor(a) for a in args if a != "--" and not re.match(r"-\w", a)), "~")
+            if "git rev-parse --show-toplevel" not in destino:  # ése es el mismo repo
+                antes, aca = aca, antes if destino == "-" else ruta(destino, aca)
+        elif que == "git":
+            donde = aca
+            while args and args[0].startswith("-"):
+                if args[0] == "-C" and args[1:]:
+                    donde = ruta(valor(args[1]), donde)
+                args = args[2 if args[0] in ("-C", "-c", "--git-dir", "--work-tree") else 1:]
+            if args[:1] in (["commit"], ["push"]) and not {"--dry-run", "--help", "-n" if args[0] == "push" else ""} & set(args):
+                hechos.append((repo_de(donde), args[0], False))
+        elif que == "gh" and args[:1] == ["pr"] and args[1:2] in (["merge"], ["create"]) and not {"--dry-run", "--help"} & set(args):
+            m = re.search(r"(?:^| )(?:(?:-R|--repo)[ =]?|https://github\.com/)([^\s/]+/)?([^\s/]+)(?:/pull/|/?(?: |$))", valor(" ".join(args[2:])))
+            repo = (None if "$" in m[0] else re.sub(r"\.git$", "", m[2]).lower()) if m else repo_de(aca)
+            hechos.append((repo, f"pr {args[1]}", args[1] == "merge"))
+        elif que == "wacli" and args[:1] == ["messages"] and args[1:2] in (["list"], ["search"]) or \
+                any(a.endswith("wa.py") and b in ("read", "listen") for a, b in zip(w, args)):
+            hechos.append((EXTERNO, "leídos", False))
     return [h for h in hechos if h[0]]
 
 
@@ -162,7 +266,7 @@ def escribe_vault(nombre: str, entrada: dict) -> bool:
 
 
 def nuevo() -> dict:
-    return {"leido": 0, "agente": None, "pend": {}, "vault": 0.0, "aviso": 0.0}
+    return {"leido": 0, "agente": None, "pend": {}, "vault": 0.0, "commits": [], "aviso": 0.0}
 
 
 def rechazos(linea: bytes) -> set[str]:
@@ -193,10 +297,14 @@ def sumar(e: dict, d: dict, no_corrio: frozenset | set = frozenset()) -> None:
         if escribe_vault(nombre, entrada):
             e["vault"] = t
         hechos = trabajo(entrada.get("command", ""), d.get("cwd", "")) if nombre == "Bash" else []
-        if nombre == "Bash" and MENSAJES.search(entrada.get("command", "")) or \
-                nombre.startswith("mcp__claude-in-chrome__") and CORREO.search(json.dumps(entrada)) or CORREO_MCP.match(nombre):
+        if nombre.startswith("mcp__claude-in-chrome__") and CORREO.search(json.dumps(entrada)) or CORREO_MCP.match(nombre):
             hechos.append((EXTERNO, "leídos", False))
+        pr = PR_MCP.match(nombre)
+        if pr and entrada.get("repo"):
+            hechos.append((str(entrada["repo"]).lower(), f"pr {pr[1]}", pr[1] == "merge"))
         for repo, que, fuerte in hechos:
+            if (repo, que) == ("second-brain", "commit"):
+                e["commits"] = [*e["commits"][-50:], t]
             if repo in SIN_NOTA:
                 continue
             p = e["pend"].setdefault(repo, {"desde": t, "t": t, "que": [], "fuerte": False})
@@ -210,7 +318,7 @@ def sumar(e: dict, d: dict, no_corrio: frozenset | set = frozenset()) -> None:
 def notas_por_repo() -> dict[str, list[str]]:
     """Las notas de proyecto o entregable que nombran cada repo en su frontmatter (`repos:` o `repo:`)."""
     mapa: dict[str, list[str]] = {}
-    for p in sorted((VAULT / "Projects").rglob("*.md")):
+    for p in sorted(p for p in (VAULT / "Projects").rglob("*.md") if p.is_file()):
         with open(p, encoding="utf-8", errors="replace") as f:
             cabeza = f.read(4000)
         if not cabeza.startswith("---"):
@@ -221,7 +329,7 @@ def notas_por_repo() -> dict[str, list[str]]:
         for valor in re.findall(r"^repos?:[ \t]*(.*(?:\n[ \t]*- .+)*)", fm, re.M):
             for r in re.findall(r"[\w./~-]*\w", valor):
                 rel = str(p.relative_to(VAULT))
-                notas = mapa.setdefault(os.path.basename(r).lower(), [])
+                notas = mapa.setdefault(re.sub(r"\.git$", "", os.path.basename(r)).lower(), [])
                 if rel not in notas:
                     notas.append(rel)
     return mapa
@@ -251,16 +359,22 @@ def cambio(nota: str, desde: float, hasta: float | None = None) -> float:
     return 0.0
 
 
-def faltan(e: dict, ahora: float, mapa: dict[str, list[str]], hasta: float | None = None, avisados: dict | None = None) -> list[dict]:
+def anoto(e: dict, desde: float) -> bool:
+    """¿Esta sesión escribió en el vault algo de un proyecto, una persona…? Lo que hizo por Bash se ve en sus commits."""
+    return e["vault"] >= desde or any(git("log", f"--since={int(t) - 5}", f"--until={int(t) + 180}", "--format=%h", "--", *CARPETAS)
+                                      for t in e["commits"] if t >= desde)
+
+
+def faltan(e: dict, ahora: float, mapa: dict[str, list[str]], hasta: float | None = None, avisado=lambda repo: 0.0) -> list[dict]:
     """Lo pendiente que el vault no tiene. Saca de `e` lo que ya está, lo muy viejo y el repo sin nota ya avisado."""
     lista = []
     for repo, p in list(e["pend"].items()):
-        avisado = (avisados or {}).get(repo, 0) if repo != EXTERNO and not mapa.get(repo) else 0
-        if p["t"] < ahora - VIEJO or ahora - avisado < DIAS_SIN_NOTA * 86400:
+        hace = ahora - (avisado(repo) if repo != EXTERNO and not mapa.get(repo) else 0)
+        if p["t"] < ahora - VIEJO or hace < DIAS_SIN_NOTA * 86400:
             del e["pend"][repo]
             continue
         notas = mapa.get(repo, [])
-        al_dia = any(cambio(n, p["t"] - MARGEN, hasta) for n in notas) if notas else e["vault"] >= p["t"] - MARGEN
+        al_dia = any(cambio(n, p["t"] - MARGEN, hasta) for n in notas) if notas else anoto(e, p["t"] - MARGEN)
         if al_dia:
             del e["pend"][repo]
         else:
@@ -337,23 +451,22 @@ def hook() -> int:
     except (OSError, ValueError):
         e = nuevo()
     leer_nuevo(transcript, e)
-    sin_nota = ESTADO / "repos-sin-nota.txt"  # «repo cuándo», uno por línea
-    try:
-        avisados = {r: float(t) for r, t in (x.rsplit(" ", 1) for x in sin_nota.read_text().splitlines())}
-    except (OSError, ValueError):
-        avisados = {}
+    def marca(repo):  # un archivo vacío por repo sin nota ya avisado: su fecha es la del aviso
+        return ESTADO / "sin-nota" / re.sub(r"[^\w.-]", "_", repo)
+
     lista = []
     corriendo = [t for t in evento.get("background_tasks") or []
                  if t.get("status") not in ("completed", "failed", "killed", "stopped", "cancelled", "canceled")]
     viejo = min((p["desde"] for p in e["pend"].values()), default=time.time()) < time.time() - CON_ALGO_CORRIENDO
     if not e["agente"] and e["pend"] and not evento.get("stop_hook_active") and (viejo or not corriendo):
-        lista = faltan(e, time.time(), notas_por_repo(), avisados=avisados)
+        lista = faltan(e, time.time(), notas_por_repo(), avisado=lambda r: marca(r).stat().st_mtime if marca(r).exists() else 0.0)
     if lista:
         e["aviso"], e["pend"] = time.time(), {}
     ESTADO.mkdir(parents=True, exist_ok=True)
-    nuevos = {x["repo"]: time.time() for x in lista if not x["notas"] and x["repo"] != EXTERNO}
-    if nuevos:
-        sin_nota.write_text("".join(f"{r} {t}\n" for r, t in {**avisados, **nuevos}.items()))
+    for x in lista:
+        if not x["notas"] and x["repo"] != EXTERNO:
+            marca(x["repo"]).parent.mkdir(exist_ok=True)
+            marca(x["repo"]).touch()
     for viejo_json in ESTADO.glob("*.json"):  # Claude Code borra las sesiones a los 30 días
         if time.time() - viejo_json.stat().st_mtime > 40 * 86400:
             viejo_json.unlink(missing_ok=True)

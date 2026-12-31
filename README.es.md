@@ -107,7 +107,7 @@ Un second brain suele morir por el mantenimiento. Acá el mantenimiento lo hace 
 
 - **Un schema.** [Un solo archivo](docs/schema.es.md) define cada tipo de nota, sus campos y los valores permitidos. Una IA es buenísima manteniendo un sistema y mala inventando el tuyo desde una hoja en blanco, así que la estructura la decidís vos, una vez.
 - **Aprende de tus correcciones.** Cuando la corregís, escribe qué pasó, por qué y la regla. Con tu OK, las firmes pasan a ser convenciones, y las sesiones siguientes abren las que aplican antes de actuar. No tenés que repetirte.
-- **Lo que no puede fallar no depende de la memoria.** Las reglas críticas corren como hooks. Por ejemplo, una sesión que trabajó en un proyecto no puede cerrar sin anotar cómo quedó, o decir que no había nada para anotar.
+- **Lo que no puede fallar no depende de la memoria.** Las reglas críticas corren como hooks. Por ejemplo, si una sesión trabajó en un proyecto y no anotó cómo quedó, un hook la frena antes de cerrar y le dice qué nota falta.
 - **Nada se comparte por las dudas.** Una nota nace adentro de un proyecto y pasa a la biblioteca compartida el día que un segundo proyecto la usa. [Por qué →](docs/guia.es.md#4-las-tres-capas-de-conocimiento-técnico)
 
 Las skills, los hooks y los chequeos que hacen esto vienen en el repo, y `/onboarding` los conecta. Si no los querés en todas tus sesiones, se saltean o [se sacan](docs/setup.es.md#3-el-agente).

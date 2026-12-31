@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import os
+import plistlib
 import re
 import shlex
 import stat
@@ -108,6 +109,22 @@ class Vault(Base):
         self.assertEqual(self.git("rev-list", "--all"), "")
         self.assertFalse((self.vault / ".obsidian/app.json").exists())  # sus ajustes de Obsidian son suyos
 
+    def test_un_enlace_roto_adentro_es_del_usuario(self):
+        self.vault.mkdir()
+        (self.vault / "People").symlink_to("/disco/externo/People")
+        self.correr("vault")
+        self.assertEqual((self.codigo, os.readlink(self.vault / "People")), (0, "/disco/externo/People"))
+
+    def test_una_copia_cortada_no_deja_una_nota_a_medias(self):
+        def corta(origen, destino):
+            Path(destino).write_text("a med")
+            raise OSError("disco lleno")
+        with mock.patch.object(self.s.shutil, "copyfile", corta), self.assertRaises(OSError):
+            self.correr("vault")
+        self.assertFalse((self.vault / ".gitignore").exists() or (self.vault / "Home.md").exists())
+        self.correr("vault")
+        self.assertIn("Índice del vault", (self.vault / "Home.md").read_text())
+
     def test_no_commitea_en_otro_repo(self):
         otro = self.casa / "otro"
         subprocess.run(["git", "init", "-q", str(otro)], check=True)
@@ -134,9 +151,33 @@ class Vault(Base):
         self.correr("vault")
         self.git("remote", "add", "origin", "https://github.com/ana/second-brain.git")
         antes = self.s.correr
-        for ve, marca in (("PUBLIC", self.s.NO), ("PRIVATE", self.s.SI)):
+        for ve, marca in (("PUBLIC", self.s.NO), ("PRIVATE", self.s.SI), ("", self.s.INFO)):
             self.s.correr = lambda *c, **k: (True, ve) if c[:3] == ("gh", "repo", "view") else antes(*c, **k)
             self.assertEqual([m for m, n, _ in self.s.vault() if "GitHub" in n], [marca])
+
+    def test_avisa_lo_que_no_esta_guardado_y_lo_que_no_se_subio(self):
+        remoto = self.casa / "copia.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(remoto)], check=True)
+        self.correr("vault")
+        falta = lambda: [(n, como) for m, n, como in self.s.vault() if m == self.s.NO]
+        self.assertEqual(falta(), [])
+        (self.vault / "People/Ana.md").write_text("x")
+        self.git("remote", "add", "origin", str(remoto))
+        nombres = []
+        while falta() and len(nombres) < 5:  # cada comando que propone alcanza para resolver lo suyo
+            nombre, como = falta()[0]
+            nombres.append(nombre)
+            subprocess.run(como, shell=True, capture_output=True)
+        self.assertEqual(nombres, ["guardar en git lo nuevo del vault (1)", "subir a la copia los últimos commits del vault"])
+        self.assertIn("People/Ana.md", subprocess.run(["git", "-C", str(remoto), "ls-tree", "-r", "--name-only", "main"], capture_output=True, text=True).stdout)
+
+    @unittest.skipUnless(sys.platform == "darwin", "launchd")
+    def test_la_limpieza_que_apunta_a_otra_carpeta(self):
+        plists = self.casa / "Library/LaunchAgents"
+        plists.mkdir(parents=True)
+        for ruta, marca in ((REPO / "scripts/limpieza-semanal.sh", self.s.SI), ("/ruta/vieja/scripts/limpieza-semanal.sh", self.s.NO)):
+            (plists / "com.x.limpieza-semanal.plist").write_bytes(plistlib.dumps({"ProgramArguments": ["/bin/bash", str(ruta)]}))
+            self.assertEqual([m for m, n, _ in self.s.planner() if "limpieza" in n], [marca])
 
 
 class Agente(Base):
@@ -235,10 +276,52 @@ class Agente(Base):
             self.correr("agente")
             self.assertEqual(stat.S_IMODE(self.ajustes.stat().st_mode), permisos)
         self.assertEqual(stat.S_IMODE((self.claude / "CLAUDE.md").stat().st_mode), 0o644)
+        for archivo, texto in ((self.ajustes, "{}"), (self.claude / "CLAUDE.md", "lo mío")):
+            archivo.write_text(texto)
+            archivo.chmod(0o444)
+            self.assertIn("sólo lectura", self.correr("agente"))
+            self.assertEqual((self.codigo, archivo.read_text()), (1, texto))
+
+    def test_nadie_mas_lee_las_claves_mientras_escribe(self):
+        self.claude.mkdir()
         self.ajustes.write_text("{}")
-        self.ajustes.chmod(0o444)
-        self.assertIn("sólo lectura", self.correr("agente"))
-        self.assertEqual(self.ajustes.read_text(), "{}")
+        self.ajustes.chmod(0o600)
+        vistos, de_verdad = [], Path.chmod
+        def chmod(tmp, permisos, **k):  # ya está escrito y todavía no tomó los permisos del original
+            vistos.append((tmp.name, stat.S_IMODE(tmp.stat().st_mode), self.ajustes.read_text()))
+            return de_verdad(tmp, permisos, **k)
+        with mock.patch.object(Path, "chmod", chmod):
+            self.correr("agente", "--sin", "claude-md")
+        self.assertEqual(vistos, [("settings.json.tmp", 0o600, "{}")])  # hasta el último paso, el viejo está entero
+
+    def test_con_dos_copias_del_repo_no_avisa_doble(self):
+        otra = self.casa / "otra copia"
+        (otra / "scripts").mkdir(parents=True)
+        (otra / "scripts/vault-al-dia.py").write_text("")
+        (otra / "state").mkdir()
+        self.correr("agente")
+        md, ajustes = self.claude / "CLAUDE.md", json.loads(self.ajustes.read_text())
+        md.write_text(md.read_text().replace(str(REPO), str(otra)))
+        ajustes["hooks"]["Stop"][0]["hooks"][0]["command"] = f"exec python3 {shlex.quote(str(otra / 'scripts/vault-al-dia.py'))} hook"
+        self.ajustes.write_text(json.dumps(ajustes))
+        antes = self.foto()
+        self.correr("agente")
+        self.assertEqual(self.foto(), antes)
+
+    def test_una_ruta_con_virgulilla_no_se_toca(self):
+        self.correr("agente")
+        md = self.claude / "CLAUDE.md"
+        (self.casa / "repo").symlink_to(REPO)
+        md.write_text(md.read_text().replace(str(REPO), "~/repo"))
+        antes = md.read_text()
+        self.correr("agente")
+        self.assertEqual(md.read_text(), antes)
+
+    def test_un_enlace_roto_ajeno_en_skills_no_se_toca(self):
+        (self.claude / "skills").mkdir(parents=True)
+        (self.claude / "skills/entrada").symlink_to("/disco/externo/mi-entrada")
+        self.assertIn("no la toco", self.correr("agente"))
+        self.assertEqual(os.readlink(self.claude / "skills/entrada"), "/disco/externo/mi-entrada")
 
     def test_si_no_puede_escribir_claude_md_queda_el_viejo(self):
         (self.claude / "CLAUDE.md.tmp").mkdir(parents=True)
@@ -315,6 +398,7 @@ class Agente(Base):
         self.assertEqual((r.returncode, r.stdout), (0, ""))
         for nombre in ("Edit", "Write", "mcp__second-brain__patch_note"):
             self.assertTrue(re.fullmatch(h["PostToolUse"][0]["matcher"], nombre), nombre)
+        self.assertFalse(re.fullmatch(h["PostToolUse"][0]["matcher"], "mcp__second-brain__read_note"))
         self.assertTrue(all(g[0]["hooks"][0]["timeout"] for g in h.values()))
         sin_python = subprocess.run(["/bin/sh", "-c", parar], input="{}", capture_output=True, text=True, env={"PATH": "/nada"})
         self.assertEqual(sin_python.returncode, 0)
@@ -346,6 +430,20 @@ class Estado(Base):
         self.assertFalse(self.vault.exists() or self.claude.exists())
 
 
+class Convenciones(Base):
+    def test_cada_tope(self):
+        self.correr("vault")
+        regla = self.vault / "Brain/Conventions/workflow.md"
+        for texto, que in (("- Caso: algo.", "trae un caso"), ('- Porque *"así lo dijo"*.', "trae una cita"), ("- El 2026-01-02.", "trae una fecha"),
+                           ("- " + "x" * 1200, "caracteres"), ("- corta\n" * 4000, "bytes")):
+            regla.write_text(texto + "\n")
+            r = subprocess.run([sys.executable, str(self.vault / "_meta/scripts/check_conventions.py")], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1, que)
+            self.assertIn(que, r.stdout)
+        regla.write_bytes("- año\n".encode("latin-1"))
+        self.assertEqual(subprocess.run([sys.executable, str(self.vault / "_meta/scripts/check_conventions.py")], capture_output=True).returncode, 0)
+
+
 class Links(Base):
     def test_roto_ambiguo_y_lo_que_no_es_un_link(self):
         self.correr("vault")
@@ -353,6 +451,7 @@ class Links(Base):
                             "People/Ana Pérez.md": "[[doble]] [[Notes/a]] [[ana pérez]]", "Notes/doble.md": "", "Meetings/doble.md": "",
                             "Notes/Jose\u0301.md": "", "Notes/z.md": "[[José]] [[Notes/José]]"}.items():
             (self.vault / ruta).write_text(texto)
+        (self.vault / "Notes/enlace.md").symlink_to("/no/esta.md")
         r = subprocess.run([sys.executable, str(self.vault / "_meta/scripts/check-links.py")], capture_output=True, text=True)
         self.assertEqual(r.returncode, 1)
         self.assertEqual(r.stdout.splitlines(), ["Notes/a.md:1 -> [[no-existe]]", "AMBIGUO People/Ana Pérez.md:1 -> [[doble]]", "rotos: 1 | ambiguos: 1"])

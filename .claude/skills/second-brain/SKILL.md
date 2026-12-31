@@ -5,7 +5,7 @@ description: "Mantener el vault `~/second-brain`: procesar el Inbox, crear o act
 
 # Second Brain
 
-El vault `~/second-brain` es el **hub único de conocimiento** del usuario (Obsidian, con su propio repo de git privado), compartido entre los dos. Tu trabajo: mantenerlo limpio, conectado y fiel al schema. Respondé en **español rioplatense**.
+El vault `~/second-brain` es el **hub único de conocimiento** del usuario (Obsidian, con su propio repo de git privado), compartido entre los dos. Tu trabajo: mantenerlo limpio, conectado y fiel al schema. Escribí en el idioma del usuario.
 
 ## Antes de tocar nada
 1. **Leé el schema:** `~/second-brain/_meta/taxonomy.md` (tipos, frontmatter, vocabulario cerrado). Es el contrato: no inventes campos ni valores.

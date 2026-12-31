@@ -13,6 +13,7 @@ sección al final de CLAUDE.md, con copia antes). Guía completa: docs/setup.es.
 import argparse
 import json
 import os
+import plistlib
 import re
 import shlex
 import shutil
@@ -61,6 +62,19 @@ def leer_json(ruta):
         return {}
 
 
+def hay(ruta):
+    """También si es un enlace roto: es del usuario y no se pisa."""
+    return ruta.exists() or ruta.is_symlink()
+
+
+def leer_plist(ruta):
+    try:
+        d = plistlib.loads(ruta.read_bytes())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return {}
+
+
 def roto(enlace):
     return enlace.is_symlink() and not enlace.exists()
 
@@ -101,11 +115,20 @@ def vault():
         yield NO, "historial de git del vault", " && ".join(shlex.join(c) for c in PRIMER_COMMIT)
     else:
         remoto = correr("git", "-C", str(VAULT), "remote", "get-url", "origin")[1]
-        if "github.com" in remoto and correr("gh", "repo", "view", remoto, "--json", "visibility", "--jq", ".visibility")[1] == "PUBLIC":
+        ve = correr("gh", "repo", "view", remoto, "--json", "visibility", "--jq", ".visibility")[1] if "github.com" in remoto else "-"
+        if ve == "PUBLIC":
             yield NO, "el vault está PÚBLICO en GitHub: lo puede leer cualquiera", "pasalo a privado en Settings del repo → Danger Zone"
+        elif not ve:
+            yield INFO, "copia del vault en GitHub", f"no pude ver si es privada: miralo en {remoto}"
         else:
             yield (SI if remoto else OPCIONAL, "copia del vault en GitHub",
                    shlex.join(("gh", "repo", "create", "second-brain", "--private", "--source", str(VAULT), "--remote", "origin", "--push")))
+        g = ("git", "-C", str(VAULT))
+        cambios = len(correr(*g, "status", "--porcelain")[1].splitlines())
+        if cambios:
+            yield NO, f"guardar en git lo nuevo del vault ({cambios})", f"{shlex.join((*g, 'add', '-A'))} && {shlex.join((*g, 'commit', '-m', 'Mi vault'))}"
+        if remoto and correr(*g, "log", "--format=%h", "HEAD", "--not", "--remotes")[1]:
+            yield NO, "subir a la copia los últimos commits del vault", shlex.join((*g, "push", "-u", "origin", "HEAD"))
     if roto(VAULT / "life-planner"):
         yield NO, "el planner adentro del vault", "python3 scripts/setup.py vault"
     obsidian = Path("/Applications/Obsidian.app").exists() or shutil.which("obsidian")
@@ -124,15 +147,15 @@ def partes(comando):
 
 
 def apunta_a(comando, script):
-    """¿El comando de un hook corre este script? Resuelve enlaces: puede estar llamado por otra ruta."""
+    """¿El comando de un hook corre este script? Por otra ruta también vale, y desde otra copia del repo: dos avisarían doble."""
     rutas = [Path(q).expanduser() for p in partes(comando) if p.endswith(".py") for q in (p, os.path.expandvars(p))]
-    return any(r.exists() and r.resolve() == script.resolve() for r in rutas)
+    return any(r.exists() and (r.resolve() == script.resolve() or r.name == script.name) for r in rutas)
 
 
 def hooks():
     """Los dos hooks: (evento, matcher, script, argumento)."""
     return (("Stop", None, REPO / "scripts/vault-al-dia.py", "hook"),
-            ("PostToolUse", "Edit|Write|MultiEdit|mcp__second-brain__.*", VAULT / "_meta/scripts/check_conventions.py", "--hook"))
+            ("PostToolUse", "Edit|Write|MultiEdit|mcp__second-brain__(write|patch)_note", VAULT / "_meta/scripts/check_conventions.py", "--hook"))
 
 
 def ordenes(ajustes, evento):
@@ -161,9 +184,9 @@ def nombra_el_vault(texto):
 
 
 def repo_viejo(texto):
-    """La carpeta de este repo que quedó escrita en la sección que puso `agente`, si después se movió."""
+    """La carpeta de este repo que quedó escrita en la sección que puso `agente`, si ya no existe."""
     m = re.search(rf"{MARCA}.*?`([^`\n]+)/state/tasks\.md`.*?{MARCA}", texto, re.S)
-    return m[1] if m and m[1] != str(REPO) else None
+    return m[1] if m and not Path(m[1]).expanduser().exists() else None
 
 
 def mcp_puesto():
@@ -200,8 +223,10 @@ def planner():
         ok = "gdrive:" in correr("rclone", "listremotes")[1].split()
         yield SI if ok else NO, "copia del planner en Google Drive", "docs/SYNC.md"
     if MAC:
-        ok = any("limpieza-semanal" in p.name for p in (CASA / "Library/LaunchAgents").glob("*.plist"))
-        yield SI if ok else OPCIONAL, "limpieza de los domingos", "docs/PLANNER.md"
+        plists = [leer_plist(p) for p in (CASA / "Library/LaunchAgents").glob("*limpieza-semanal*.plist")]
+        ok = any(Path(str(a)).exists() for p in plists for a in p.get("ProgramArguments") or [] if "limpieza-semanal.sh" in str(a))
+        yield (SI if ok else NO if plists else OPCIONAL, "limpieza de los domingos",
+               ("apunta a una carpeta que ya no está; instalala de nuevo: " if plists else "") + "docs/PLANNER.md")
 
 
 def fuentes():
@@ -254,8 +279,8 @@ def armar_vault(seco):
         return 1
     vacio = not VAULT.exists() or not any(VAULT.iterdir())
     armado = (VAULT / "_meta/taxonomy.md").exists()  # se copia al final: si está, lo que falta lo sacó el usuario
-    nuevos = [] if armado else [(o, d) for o, d in piezas_del_vault() if not (VAULT / d).exists()]
-    carpetas = [] if armado else [c for c in CARPETAS if not (VAULT / c).exists()]
+    nuevos = [] if armado else [(o, d) for o, d in piezas_del_vault() if not hay(VAULT / d)]
+    carpetas = [] if armado else [c for c in CARPETAS if not hay(VAULT / c)]
     print(f"{VAULT}: " + ("vault nuevo" if vacio else "ya está armado; miro sólo el enlace al planner" if armado else
                           "ya tiene cosas; agrego sólo lo que falta y no toco nada de lo que hay"))
     for _, d in nuevos:
@@ -315,6 +340,8 @@ def escribir(archivo, texto):
     archivo.parent.mkdir(parents=True, exist_ok=True)
     permisos = 0o644
     if archivo.exists():
+        if not os.access(archivo, os.W_OK):
+            raise PermissionError(f"{archivo} es de sólo lectura")
         permisos = stat.S_IMODE(archivo.stat().st_mode)
         copia = archivo.with_name(f"{archivo.name}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
         shutil.copy2(archivo, copia)
@@ -359,9 +386,6 @@ def poner_hooks(seco):
         return 1
     antes = json.dumps(ajustes)
     faltan = [h for h in hooks() if not hook_puesto(ajustes, h[0], h[2])]
-    if faltan and texto and not os.access(archivo, os.W_OK):
-        print(f"  hooks: {archivo} es de sólo lectura; no lo toco")
-        return 1
     for evento, matcher, script, arg in faltan:
         if not script.exists():
             print(f"  hooks: falta {script}; primero va `setup.py vault`")

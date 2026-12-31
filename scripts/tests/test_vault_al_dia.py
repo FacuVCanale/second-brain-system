@@ -132,8 +132,7 @@ class Frena(Base):
         self.assertIn("ninguna nota lo nombra", self.cerrar())
         self.bash("gh pr merge 2", hace=0)
         self.assertIsNone(self.cerrar())
-        f = self.estado / "repos-sin-nota.txt"
-        f.write_text(f"nuevo {self.ahora - 8 * 86400}\n")
+        os.utime(self.estado / "sin-nota/nuevo", (self.ahora - 8 * 86400,) * 2)
         self.bash("gh pr merge 3", hace=0)
         self.assertTrue(self.cerrar())
         self.bash("gh pr merge 4", hace=0)
@@ -142,12 +141,22 @@ class Frena(Base):
 
     def test_mail_leido_en_el_navegador_o_por_un_conector(self):
         for nombre, entrada in (("mcp__claude-in-chrome__navigate", {"url": "https://mail.google.com/mail"}),
-                                ("mcp__claude_ai_Gmail__search_threads", {"query": "x"})):
+                                ("mcp__claude_ai_Gmail__search_threads", {"query": "x"}),
+                                ("mcp__claude_ai_Microsoft_365__outlook_email_search", {"query": "x"})):
             with self.subTest(nombre):
                 self.lineas = self.lineas[:1]
                 self.estado.exists() and shutil.rmtree(self.estado)
                 self.tool(nombre, **entrada)
                 self.assertIn(guarda.EXTERNO, self.cerrar())
+
+    def test_un_pr_mergeado_por_mcp(self):
+        self.tool("mcp__github__merge_pull_request", owner="acme", repo="Aurora", pullNumber=3)
+        self.assertIn("aurora (pr merge)", self.cerrar())
+
+    def test_un_enlace_roto_en_projects_no_lo_apaga(self):
+        (self.vault / "Projects/roto.md").symlink_to("/no/esta.md")
+        self.bash("git push")
+        self.assertTrue(self.cerrar())
 
     def test_un_push_que_fallo_cuenta(self):
         self.bash("git push; false")
@@ -229,6 +238,35 @@ class DejaCerrar(Base):
         self.bash("git -C ~/second-brain add 'People/Ana Pérez.md' && git -C ~/second-brain commit -m x")
         self.assertIsNone(self.cerrar())
 
+    def test_mensajes_anotados_por_bash_en_dos_pasos(self):
+        self.bash("wacli messages list --chat x", hace=60)
+        self.bash(f"cat > {self.vault}/People/ana.md <<'E'\nx\nE", hace=40)
+        self.assertTrue(self.cerrar())
+        self.bash("wacli messages list --chat x", hace=0)
+        (self.vault / "People").mkdir()
+        (self.vault / "People/ana.md").write_text("x")
+        self.git(self.vault, "add", "-A")
+        self.git(self.vault, "commit", "-qm", "ana")
+        self.bash(f"cd {self.vault} && git add -A && git commit -m ana && git push", hace=0)
+        e = json.loads((self.estado / "abc.json").read_text())
+        (self.estado / "abc.json").write_text(json.dumps({**e, "aviso": 0}))
+        self.assertIsNone(self.cerrar())
+
+    def test_un_commit_de_una_leccion_no_cuenta_como_anotarlo(self):
+        self.bash("wacli messages list --chat x", hace=5)
+        (self.vault / "Brain").mkdir()
+        (self.vault / "Brain/x.md").write_text("x")
+        self.git(self.vault, "add", "Brain")
+        self.git(self.vault, "commit", "-qm", "x")
+        self.nota("viejo", "- a", hace=86400, commit=False)
+        self.bash(f"git -C {self.vault} commit -m x", hace=0)
+        self.assertTrue(self.cerrar())
+
+    def test_leer_no_es_solo_nombrar(self):
+        self.bash('grep -rn "wacli messages list" docs/; echo wa.py')
+        self.tool("mcp__claude_ai_Gmail__list_labels")
+        self.assertIsNone(self.cerrar())
+
     def test_subagente(self):
         self.bash("git push")
         self.lineas[-1]["isSidechain"] = True
@@ -295,24 +333,65 @@ class Trabajo(Base):
             "GIT_EDITOR=true caffeinate -i git commit --amend": [("aurora", "commit", False)],
             "if git push; then echo ok; fi": [("aurora", "push", False)],
             f"zsh -lc 'cd {r} && git push'": [("aurora", "push", False)],
+            f"cd / && bash -c 'git -C {r} push'": [("aurora", "push", False)],
+            # lo que está entre comillas, en un comentario o en un heredoc es texto
+            'rg -n "gh pr create|gh pr merge" .github/ docs/; grep -E "(git push|gh pr merge)" x': [],
+            'gh issue create --body "Pasos:\ngit push\ngh pr merge 3"': [],
+            "echo 'uno\ngit push'; ls # git push\n# don't; git push\n": [],
+            "cat <<'FIN-DOC'\ngit push\nFIN-DOC\ncat <<\\EOF\ngit push\nEOF\n": [],
+            "# don't\ngit push": [("aurora", "push", False)],
+            'NEW=$(git commit-tree x)': [],
+            # dónde está parado
+            f"W={r}; cd / && git -C $W commit -m x": [("aurora", "commit", False)],
+            f'export W="{r}"\ncd "${{W}}" && gh pr merge 3': [("aurora", "pr merge", True)],
+            'cd "$(git rev-parse --show-toplevel)" && git push': [("aurora", "push", False)],
+            "(cd /tmp && make) && git push 2>&1 | tail -1": [("aurora", "push", False)],
+            "cd /tmp && cd - && git push": [("aurora", "push", False)],
+            "cd $NO_SE && git push": [],
+            # opciones
+            'git -c user.name="Ana Pérez" --no-pager -c a=b commit -m "Arregla el --help"': [("aurora", "commit", False)],
+            f"cd / && git -c a=b -C {r} push": [("aurora", "push", False)],
+            "git push -n; git commit --help": [],
+            'URL="$(gh pr create \\\n  --title "a (b)" --repo acme/faro)"; echo `git push`': [("faro", "pr create", False), ("aurora", "push", False)],
+            "gh pr merge https://github.com/acme/faro/pull/3 --squash": [("faro", "pr merge", True)],
+            "gh pr merge 3 -R=acme/faro.git": [("faro", "pr merge", True)],
+            "case $x in a) git push;; esac": [("aurora", "push", False)],
+            "wacli messages list --chat x": [(guarda.EXTERNO, "leídos", False)],
         }.items():
             with self.subTest(comando):
                 self.assertEqual(guarda.trabajo(comando, r), esperado)
 
     def test_un_comando_enorme_no_tarda(self):
         antes = time.time()
-        guarda.trabajo("cat <<a\n" * 20000 + "git push", str(self.repo))
-        self.assertLess(time.time() - antes, 3)
+        for comando in ("cat <<a\n" * 20000, "".join(f'K{i}="$HOME/v{i}"\n' for i in range(3000)), "$(" * 3000, "a" * 200000, '"' * 9999):
+            guarda.trabajo(comando + "git push", str(self.repo))
+        self.assertLess(time.time() - antes, 10)
 
     def test_formas_de_nombrar_el_repo(self):
         p = self.vault / "Projects/faro.md"
-        for fm in ('type: "project"\nrepos: [Faro]', "type: project\nrepos:\n- acme/Faro\nsummary: x", "type: project\nrepo: ~/code/Faro"):
+        for fm in ('type: "project"\nrepos: [Faro]', "type: project\nrepos:\n- acme/Faro\nsummary: x", "type: project\nrepo: ~/code/Faro",
+                   "type: project\nrepos: [https://github.com/acme/faro.git]"):
             p.write_text(f"---\n{fm}\n---\n")
             self.assertEqual(guarda.notas_por_repo().get("faro"), ["Projects/faro.md"], fm)
 
     def test_worktree_borrado(self):
         self.assertEqual(guarda.repo_de("/Users/x/code/Aurora-wt/login"), "aurora")
         self.assertIsNone(guarda.repo_de("/Users/x/code/.faro-wt/a"))
+
+    def test_simular_dice_cuando_habria_frenado(self):
+        self.bash("git push", hace=120)
+        self.lineas.append({"type": "system", "subtype": "stop_hook_summary", "timestamp": iso(self.ahora)})
+        self.transcript.write_text("".join(json.dumps(x) + "\n" for x in self.lineas))
+        out = io.StringIO()
+        with redirect_stdout(out):
+            guarda.simular([str(self.transcript)])
+        self.assertIn("cierres=1 frenos=1", out.getvalue())
+        self.assertFalse(self.estado.exists())
+
+    def test_con_git_dir_puesto_mira_el_repo_de_la_carpeta(self):
+        self.git(self.vault, "remote", "add", "origin", "https://github.com/ana/notas.git")
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(self.vault / ".git")}):
+            self.assertEqual(guarda.repo_de(str(self.repo)), "aurora")
 
     def test_sesion_larga_lee_el_principio_y_el_final(self):
         self.lineas = [self.usuario("Leé /x/BRIEF.md")] + [self.usuario("relleno " * 20) for _ in range(300)]

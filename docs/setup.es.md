@@ -34,6 +34,11 @@ Hace falta [Homebrew](https://brew.sh).
 ```bash
 brew install git node python uv ffmpeg gh rclone
 curl -fsSL https://claude.ai/install.sh | bash
+```
+
+Abrí otra terminal, para que encuentre lo recién instalado, y seguí:
+
+```bash
 gh auth login
 git config --global user.name "Tu nombre"
 git config --global user.email "tu@mail.com"
@@ -55,7 +60,7 @@ git clone https://github.com/FacuVCanale/second-brain-system.git
 cd second-brain-system
 ```
 
-Si vas a guardar cambios tuyos en el sistema, hacé un fork y cloná el tuyo.
+Si vas a guardar cambios tuyos en el sistema, hacé un fork y cloná el tuyo. **Si no vivís en Buenos Aires, lo vas a necesitar**: la zona horaria está escrita en el código y [hay que cambiarla](#4-tus-datos).
 
 ## 2. El vault
 
@@ -63,7 +68,7 @@ Si vas a guardar cambios tuyos en el sistema, hacé un fork y cloná el tuyo.
 python3 scripts/setup.py vault
 ```
 
-Arma `~/second-brain` listo para usar: las carpetas, una página de inicio, un mapa por contexto (trabajo, estudio, vida), las plantillas, el schema, dos chequeos y un enlace al planner. Le crea su propio historial de git. Si ya tenés un vault ahí, agrega sólo lo que falta y no toca ninguna nota tuya: con `--dry-run` ves la lista antes. Una vez armado, no vuelve a poner lo que saques.
+Arma `~/second-brain` listo para usar: las carpetas, una página de inicio, un mapa por contexto (trabajo, estudio, vida), las plantillas, el schema, dos chequeos y un enlace al planner. Le crea su propio historial de git. Si ya tenés un vault ahí, agrega sólo lo que falta y no toca ninguna nota tuya: con `--dry-run` ves la lista antes. Una vez armado, podés borrar lo que no uses: no lo vuelve a crear.
 
 La ruta es fija. Si tu vault vive en otro lado, enlazalo antes: `ln -s "/ruta/a/tu/vault" ~/second-brain`.
 
@@ -79,10 +84,10 @@ Abrí `~/second-brain` con «Open folder as vault». En Settings → Community p
 
 | Plugin | Para qué | Qué configurar |
 |---|---|---|
-| [Dataview](https://obsidian.md/plugins?id=dataview) | las tablas que se llenan solas. Sin éste, la página de inicio se ve vacía | nada |
+| [Dataview](https://obsidian.md/plugins?id=dataview) | las tablas que se llenan solas. Sin éste, la página de inicio muestra código | nada |
 | [Templater](https://obsidian.md/plugins?id=templater-obsidian) | crear una nota desde una plantilla | «Template folder location»: `Templates` |
 | [Tasks](https://obsidian.md/plugins?id=obsidian-tasks-plugin) | juntar los pendientes de las reuniones | nada |
-| [Git](https://obsidian.md/plugins?id=obsidian-git) | guardar solo lo que editás a mano | «Auto commit-and-sync interval»: 10, y «Pull on startup» prendido. Instalalo después de [la copia en GitHub](#6-las-copias): sin ella, pide un destino a cada rato |
+| [Git](https://obsidian.md/plugins?id=obsidian-git) | guardar automáticamente lo que editás a mano | «Auto commit-and-sync interval»: 10, y «Pull on startup» prendido. Instalalo después de [la copia en GitHub](#6-las-copias): sin ella, pide un destino a cada rato |
 
 ## 3. El agente
 
@@ -102,7 +107,10 @@ El primero muestra qué va a cambiar y el segundo lo hace. Toca cuatro cosas de 
 
 Los dos hooks:
 
-- **Al cerrar.** Si una sesión hizo un commit o un push, creó o mergeó un PR, o abrió tus chats o tu mail, y la nota de ese proyecto no cambió, el agente no cierra hasta anotarlo o decir que no había nada. La nota se encuentra por el campo `repos:` de su encabezado. Por un repo que ninguna nota nombra avisa una vez por semana, y si no lleva nota se lo excluye en `state/config.json`: `"vault_al_dia": {"sin_nota": ["el-repo"]}`. Los chats que lee `/entrada` no cuentan, porque los anota ella.
+- **Al cerrar.** Si una sesión hizo un commit o un push, creó o mergeó un PR, o abrió tus chats o tu mail, y la nota de ese proyecto no cambió, la frena una vez y le dice al agente qué nota falta. Lo chico avisa como mucho cada dos horas; un merge, siempre.
+  - La nota se encuentra por el campo `repos:` de su encabezado.
+  - Por un repo que ninguna nota nombra, avisa una vez por semana. Si no lleva nota, excluilo en `state/config.json`: `"vault_al_dia": {"sin_nota": ["el-repo"]}`.
+  - Los chats que lee `/entrada` no cuentan, porque los anota ella.
 - **Al editar una convención.** Si dejó de ser corta, le dice al agente qué mover a una lección.
 
 Para sacar todo: borrá los cinco enlaces de `~/.claude/skills/`, las dos entradas de `settings.json` que nombran `vault-al-dia.py` y `check_conventions.py`, la sección de `CLAUDE.md`, y corré `claude mcp remove --scope user second-brain`.
@@ -113,7 +121,7 @@ Abrí `claude` en la carpeta del repo y corré `/onboarding`. Te pregunta por tu
 
 Después, `/plan-hoy` te arma el día y lo abre en el navegador.
 
-**Si no vivís en Buenos Aires**, pedile al agente que cambie la zona horaria antes de empezar a cargar datos. Está escrita en el código: `America/Argentina/Buenos_Aires` y `-03:00` en todo el repo, y `3 * 3600 * 1000` en los `.js`. Los dos últimos son fijos: donde cambia la hora, quedan una hora corridos parte del año. El cambio toca muchos archivos del repo, así que hacelo en un fork tuyo: queda guardado para tu otra máquina, y cuando traigas novedades de acá puede haber conflictos.
+**Si no vivís en Buenos Aires**, pedile al agente que cambie la zona horaria antes de empezar a cargar datos. Está escrita en el código: `America/Argentina/Buenos_Aires` y `-03:00` en todo el repo, y `3 * 3600 * 1000` en los `.js`. `-03:00` y `3 * 3600 * 1000` son un desfase fijo: donde hay horario de verano, quedan una hora corridos parte del año. El cambio toca muchos archivos del repo, así que hacelo en un fork tuyo: queda guardado para tu otra máquina, y cuando traigas novedades de acá puede haber conflictos.
 
 ## 5. Las fuentes
 
@@ -170,7 +178,14 @@ No hay que instalar nada. Desde Claude Code, `/capturar <texto>`. Desde Obsidian
 | El vault | un repo **privado** de GitHub | `gh repo create second-brain --private --source ~/second-brain --remote origin --push` |
 | Los datos del planner | tu Google Drive | [SYNC.md](SYNC.md), con `rclone` |
 
-Hasta que hagas esto, todo vive en una sola máquina. El vault tiene cosas tuyas y de otra gente, así que el repo tiene que decir «Private». `python3 scripts/setup.py` te avisa si quedó público.
+La copia del vault sube sólo lo que está commiteado. Antes de crearla, guardá lo que cambiaste desde que lo armaste:
+
+```bash
+git -C ~/second-brain add -A
+git -C ~/second-brain commit -m "Mi vault"
+```
+
+Hasta que hagas esto, todo vive en una sola máquina. El vault tiene cosas tuyas y de otra gente, así que el repo tiene que decir «Private». `python3 scripts/setup.py` te avisa si quedó público, y también si hay algo sin commitear o sin subir.
 
 Opcional, en Mac: la [limpieza de los domingos](PLANNER.md#control-y-limpieza-de-tareas) te deja una propuesta de qué tareas cerrar, con la evidencia. Consume cuota de tu plan.
 
@@ -196,14 +211,15 @@ El orden cambia, para no pisar lo que ya tenés:
 
 | Pasa esto | Es esto |
 |---|---|
+| `command not found` con algo recién instalado | abrí otra terminal |
 | La página de inicio del vault muestra código en vez de tablas | falta Dataview, o no está activado |
-| Las skills no aparecen | se cargan al abrir la sesión: cerrala y abrí otra |
+| Las skills no aparecen | `/reload-skills`, o cerrá la sesión y abrí otra |
 | `/entrada` dice que no hay vault | falta la parte 2, o tu vault no está en `~/second-brain` |
-| WhatsApp no trae nada nuevo y dice `Client outdated` | `brew upgrade wacli`: WhatsApp rechaza las versiones viejas |
+| `/entrada` dice que no pudo confirmar que WhatsApp quedó al día | casi siempre es una versión vieja, que WhatsApp rechaza: `brew upgrade wacli`. Si sigue, `wacli sync --once` muestra el error |
 | WhatsApp pide vincular otra vez | `wacli auth` |
 | Un grupo aparece sin nombre | `wacli groups refresh` |
 | Una sesión no cierra y pide anotar algo | es el [primer hook](#3-el-agente), y ahí dice cómo excluir un repo |
-| Moviste la carpeta del repo | corré `python3 scripts/setup.py vault` y después `python3 scripts/setup.py agente`: corrigen los enlaces y las rutas |
+| Moviste la carpeta del repo | corré `python3 scripts/setup.py vault` y después `python3 scripts/setup.py agente`: corrigen los enlaces y las rutas. Con Drive, además, `./scripts/drive-sync.sh resync`. La limpieza de los domingos se [instala de nuevo](PLANNER.md#control-y-limpieza-de-tareas) |
 
 ## Lo que uso alrededor
 

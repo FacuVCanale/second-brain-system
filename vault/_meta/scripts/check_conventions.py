@@ -26,7 +26,7 @@ ARREGLO = ("Una convención es la regla vigente en 1 a 3 líneas, con su porqué
 
 
 def problemas(nota):
-    texto = nota.read_text(encoding="utf-8")
+    texto = nota.read_text(encoding="utf-8", errors="replace")
     peso = len(texto.encode())
     lista = [f"pesa {peso} bytes y el tope es {MAX_BYTES}"] if peso > MAX_BYTES else []
     cuerpo = re.sub(r"\A---\n.*?\n---\n", lambda m: "\n" * m[0].count("\n"), texto, flags=re.S)

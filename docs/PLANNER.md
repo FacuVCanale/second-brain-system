@@ -104,6 +104,7 @@ Las tareas hechas se guardan con su línea en `state/tasks-archive.md`; los mile
 - `scripts/limpieza-semanal.sh` (sólo macOS) corre los domingos a las 06:00 (en la `limpieza_zona` de `state/config.json`) y deja `reviews/limpieza-semanal-YYYY-MM-DD.md`; se aplica en el chat con la skill `limpieza-semanal`: lo ya hecho se cierra directo y el resto lo aprobás. Usa `claude -p` en sólo lectura, así que consume cuota. `--dry-run` dice qué decidiría ahora. Log en `~/Library/Logs/planner-limpieza-semanal.log`. En macOS se instala así, desde la raíz del repo:
 
   ```bash
+  mkdir -p ~/Library/LaunchAgents
   P=~/Library/LaunchAgents/com.cc-life-planner.limpieza-semanal.plist
   sed "s#__REPO__#$PWD#; s#__HOME__#$HOME#g" scripts/launchd/com.cc-life-planner.limpieza-semanal.plist > "$P"
   launchctl bootstrap gui/$(id -u) "$P"

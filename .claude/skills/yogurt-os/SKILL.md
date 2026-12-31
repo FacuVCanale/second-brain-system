@@ -5,7 +5,7 @@ description: Procesar una reunión, charla, clase o idea grabada con Yogurt (la 
 
 # Yogurt OS
 
-Una reunión de Yogurt → **(1)** la nota del vault y **(2)** los cambios en el planner. En español rioplatense.
+Una reunión de Yogurt → **(1)** la nota del vault y **(2)** los cambios en el planner. En el idioma del usuario.
 
 Antes de empezar, leé `## Reuniones` de `state/context.md` (carpetas de la app, términos que transcribe mal, tipos propios). Lo que diga ahí manda sobre esta skill. El nombre del usuario es `nombre` en `state/config.json`.
 
