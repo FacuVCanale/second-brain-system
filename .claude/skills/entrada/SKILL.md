@@ -21,6 +21,8 @@ Antes de empezar, leé `state/context.md`: `## Entrada` (cómo entra cada cuenta
 
 Si no existe `state/config.json`, primero va `/onboarding`.
 
+Si no hay vault (`panorama.vault` en `state/config.json`; si no está, `~/second-brain`), lo que es para saber no tiene dónde quedar. Decilo antes de juntar: o el usuario lo crea ahora, o se anota sólo lo que es para hacer y no se corre el paso 4, así lo demás vuelve a salir cuando haya vault.
+
 Todo se corre desde la raíz de este repo, aunque la sesión esté en otra carpeta: es la que contiene `input/`, tres niveles arriba de esta skill (resolviendo el enlace, si la skill está enlazada).
 
 ```bash

@@ -19,7 +19,7 @@ Antes de empezar, leé `state/context.md`: `## Panorama` (fuentes propias, qué 
 
 ## 2. Juntar
 
-Si `python3 input/entrada.py estado` muestra que el último lote completo es de hace más de un día, corré antes la skill `entrada`: el panorama sale de tareas y notas al día. Si el usuario está apurado, seguí y decilo en la última línea.
+Si `python3 input/entrada.py estado` muestra que el último lote completo es de hace más de un día, corré antes la skill `entrada`: el panorama sale de tareas y notas al día. Si el usuario está apurado, seguí y decilo en la última línea. Sin vault no la corras: seguí con lo que hay y decilo ahí también.
 
 `juntar.py` está en la carpeta de esta skill:
 
