@@ -6,7 +6,7 @@
 //
 //   por_modulo   { "<prefijo del módulo>": "<categoría>" }
 //   por_task_id  [ ["<regex sobre el id>", "<categoría>"], … ]   gana la primera que matchea
-//   tipo         { "<categoría>": "dev|research|admin" }         para el factor por defecto
+//   tipo         { "<categoría>": "dev|research|admin" }         qué renglón de `## Calibración` de context.md le toca
 
 const fs = require('fs');
 const path = require('path');

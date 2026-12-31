@@ -8,7 +8,8 @@
 // Lo consume el planner-diario al estimar: aplicar el factor de la categoría de cada task en
 // vez de uno genérico. Categorías sin dato suficiente → usar `## Calibración` de state/context.md.
 //
-// Salida: JSON { days, by_category: [{category, factor, estimated_min, actual_min, n}] }.
+// Salida: JSON { days, by_category: [{category, factor, estimated_min, actual_min, n}], cat_type }.
+// cat_type: el tipo de trabajo de cada categoría (`categorias.tipo` de state/config.json).
 
 const fs = require('fs');
 const path = require('path');

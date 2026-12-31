@@ -66,6 +66,12 @@ function readJsonSafe(file, fallback) {
   }
 }
 
+// null si el archivo está y no se puede leer: no es lo mismo que un día sin log.
+function readLog(file, date) {
+  const log = fs.existsSync(file) ? readJsonSafe(file, null) : { date, entries: [] };
+  return log && Array.isArray(log.entries) ? log : null;
+}
+
 function listDates(dir) {
   if (!fs.existsSync(dir)) return [];
   return fs
@@ -233,9 +239,11 @@ const server = http.createServer((req, res) => {
     const file = path.join(LOG, `${date}.json`);
     const mdFile = path.join(LOG, `${date}.md`);
 
+    const roto = { error: `log/${date}.json está roto` };
+
     if (req.method === 'GET') {
-      const log = fs.existsSync(file) ? readJsonSafe(file, { date, entries: [] }) : { date, entries: [] };
-      return send(res, 200, log);
+      const log = readLog(file, date);
+      return log ? send(res, 200, log) : send(res, 500, roto);
     }
 
     if (req.method === 'POST') {
@@ -248,15 +256,19 @@ const server = http.createServer((req, res) => {
         } catch (e) {
           return send(res, 400, { error: 'invalid json' });
         }
-        if (!entry.task_id) return send(res, 400, { error: 'task_id required' });
-        const log = fs.existsSync(file) ? readJsonSafe(file, null) : { date, entries: [] };
-        if (!log || !Array.isArray(log.entries)) return send(res, 500, { error: `log/${date}.json está roto; no se guardó nada` });
-        upsertEntry(log, entry);
-        if (!fs.existsSync(LOG)) fs.mkdirSync(LOG, { recursive: true });
-        fs.writeFileSync(file, JSON.stringify(log, null, 2) + '\n');
-        const planFile = path.join(PLANS, `${date}.json`);
-        const plan = fs.existsSync(planFile) ? readJsonSafe(planFile, null) : null;
-        fs.writeFileSync(mdFile, regenLogMd(log, plan));
+        if (!entry || !entry.task_id) return send(res, 400, { error: 'task_id required' });
+        const log = readLog(file, date);
+        if (!log) return send(res, 500, roto);
+        try {
+          upsertEntry(log, entry);
+          const plan = readJsonSafe(path.join(PLANS, `${date}.json`), null);
+          fs.mkdirSync(LOG, { recursive: true });
+          // El JSON va último: es la fuente, así que un error antes de escribirlo es «no se guardó».
+          fs.writeFileSync(mdFile, regenLogMd(log, plan));
+          fs.writeFileSync(file, JSON.stringify(log, null, 2) + '\n');
+        } catch (e) {
+          return send(res, 500, { error: e.message });
+        }
         return send(res, 200, log);
       });
       return;

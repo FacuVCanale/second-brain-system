@@ -22,7 +22,7 @@ Toda edición es un delta: preservá tasks y secciones no mencionadas. Sólo ret
 
 ## Modo silent
 
-Si el usuario pasa `silent` o ya configuró no interrumpir el prepaso del planner, archivá sólo cierres ya autorizados (`[x]`, confirmación explícita vigente o `cierra cuando:` cumplido). No preguntes ni decidas sobre discrepancias log/tasks o partial/deferred: conservalas y reportalas pendientes. Sin esa elección, usá el flujo completo.
+Si el usuario pasa `silent` o ya configuró no interrumpir el prepaso del planner, archivá sólo cierres ya autorizados (`[x]`, confirmación explícita vigente, evidencia de entrega en su fuente, o un milestone sin tareas abiertas que cumplió su `cierra cuando:`). No preguntes ni decidas sobre discrepancias log/tasks o partial/deferred: conservalas y reportalas pendientes. Sin esa elección, usá el flujo completo.
 
 ## Flujo
 

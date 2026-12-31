@@ -62,6 +62,23 @@ test('un log del día roto no se pisa', async (t) => {
   const post = { method: 'POST', ruta: '/api/log/2026-11-04', body: JSON.stringify({ task_id: 'a', time_spent_min: 5 }) };
   assert.equal((await pedir(port, post)).status, 500);
   assert.equal(fs.readFileSync(file, 'utf8'), '{ roto');
+  assert.equal((await pedir(port, { ruta: post.ruta })).status, 500);
+});
+
+test('un pedido que falla no deja nada a medio guardar ni tira el servidor', async (t) => {
+  const { dir, port } = await levantar(t);
+  const post = (body) => pedir(port, { method: 'POST', ruta: '/api/log/2026-11-04', body: JSON.stringify(body) });
+  assert.equal((await post(null)).status, 400);
+  fs.mkdirSync(path.join(dir, 'log', '2026-11-04.md'), { recursive: true }); // el .md no se puede escribir
+  assert.equal((await post({ task_id: 'a', time_spent_min: 5 })).status, 500);
+  assert.equal(fs.existsSync(path.join(dir, 'log', '2026-11-04.json')), false);
+});
+
+test('el tiempo no queda negativo', () => {
+  const log = { entries: [] };
+  upsertEntry(log, { task_id: 'a', time_spent_min: 10 });
+  upsertEntry(log, { task_id: 'a', time_spent_min: -50 });
+  assert.equal(log.entries[0].time_spent_min, 0);
 });
 
 test('las notas se suman, y editar en el viewer no pisa lo que entró por otra vía', () => {
@@ -78,5 +95,8 @@ test('las notas se suman, y editar en el viewer no pisa lo que entró por otra v
   assert.equal(nota('uno', { notes: '', notes_base: 'uno' }), '');                      // vaciar
   assert.equal(nota('uno\ndel chat', { notes: 'UNO', notes_base: 'uno' }), 'UNO\ndel chat');
   assert.equal(nota('del chat', { notes: 'mía', notes_base: '' }), 'mía\ndel chat');
+  assert.equal(nota('uno, llamar', { notes: 'dos', notes_base: 'uno' }), 'uno, llamar\ndos');
+  assert.equal(nota('\nuno', { notes: 'dos', notes_base: '\nuno' }), 'dos');
+  assert.equal(nota('a\r\nb', { notes: '', notes_base: 'a\r\nb' }), '');
   assert.equal(nota('otra', { notes: 'mía', notes_base: 'uno' }), 'otra\nmía');         // cambió entera: quedan las dos
 });

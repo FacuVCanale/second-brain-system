@@ -26,7 +26,7 @@ Capturá:
 - Capacidad, días cortos, buffers y hábitos diarios.
 - Calendarios que se leen, con su nombre exacto y si es propio o de un equipo (`## Calendarios`), y dónde está el usuario y en qué zona (`## Lugar y zona horaria`).
 
-Guardá fechas en ISO y usá America/Argentina/Buenos_Aires. Los hábitos viven en `state/context.md`, no en tasks.
+Guardá fechas en ISO y usá America/Argentina/Buenos_Aires. Los hábitos viven en `state/context.md`, no en tasks. Preguntá también cuánto se estiran o se achican sus estimaciones por tipo de trabajo (`## Calibración`); si no lo sabe, dejá la sección sin factores.
 
 En `state/config.json` completá `categorias` con los prefijos de módulo del usuario y `limpieza_zona` con su zona horaria. Lo leen el viewer, la calibración y la limpieza semanal. Si el usuario loguea desde git, armá `state/repo-map.json` con el formato de `examples/repo-map.example.json`: sus mails de autor y sus repos.
 

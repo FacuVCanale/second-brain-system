@@ -61,7 +61,7 @@ Después del upsert, si cambió el estado durable del milestone, actualizá la n
 - Sobrescribí `## Estado actual` con el snapshot vigente, sin fechas.
 - Marcá en `## Cierre` sólo hitos demostrados por el log o confirmados por el usuario.
 - Append en `## Aprendizajes` sólo decisiones/hallazgos durables y de señal alta.
-- Seteá `status: cerrado` sólo con cierre confirmado de todos los milestones asociados y checklist completo. Un `done` de tarea no cierra automáticamente el milestone.
+- Seteá `status: cerrado` sólo con todos los milestones asociados cerrados (por cumplir su `cierra cuando:` o por el usuario) y checklist completo. Un `done` de tarea no cierra automáticamente el milestone.
 
 No edites `tasks.md` ni su vista derivada `## Tasks activas` desde esta skill. No edites `Brain/Conventions/` ni inventes hechos ausentes. Ofrecé archivador si se cerró una task, sin ejecutarlo fuera del write-set autorizado.
 

@@ -6,6 +6,8 @@
     log: null,
     dates: { plans: [], logs: [] },
     expanded: null, // task_id de la card expandida (para mostrar el form de logueo)
+    loading: 0,     // número de la última carga pedida; una anterior que llega tarde se descarta
+    saving: false,
   };
 
   function ahoraBA() { return new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 19); } // Buenos Aires
@@ -23,8 +25,9 @@
 
   async function api(path, opts) {
     const res = await fetch(path, opts);
-    if (!res.ok && res.status !== 404) throw new Error(`${path}: ${res.status}`);
-    return { ok: res.ok, data: await res.json().catch(() => null) };
+    const data = await res.json().catch(() => null);
+    if (!res.ok && res.status !== 404) throw new Error(data?.error || `${path}: ${res.status}`);
+    return { ok: res.ok, data };
   }
 
   async function loadDates() {
@@ -33,12 +36,35 @@
   }
 
   async function loadDay(date) {
-    state.currentDate = date;
-    state.expanded = null;
-    const [planR, logR] = await Promise.all([api(`/api/plan/${date}`), api(`/api/log/${date}`)]);
-    state.plan = planR.ok ? planR.data : null;
-    state.log = logR.data || { date, entries: [] };
-    render();
+    if (state.saving || !descartarCambios()) {
+      document.getElementById('date-picker').value = state.currentDate;
+      return;
+    }
+    const turno = ++state.loading;
+    // La fecha cambia recién con el día en pantalla: lo que se guarda va al día que se ve.
+    try {
+      const [planR, logR] = await Promise.all([api(`/api/plan/${date}`), api(`/api/log/${date}`)]);
+      if (turno !== state.loading) return;
+      Object.assign(state, { currentDate: date, expanded: null, plan: planR.ok ? planR.data : null, log: logR.data });
+      render();
+    } catch (e) {
+      if (turno !== state.loading) return;
+      Object.assign(state, { currentDate: date, expanded: null, plan: null, log: null });
+      document.getElementById('date-picker').value = date;
+      document.getElementById('brief').innerHTML = `<div class="error">No se pudo mostrar el ${escapeHtml(date)}: ${escapeHtml(e.message)}</div>`;
+    }
+  }
+
+  // form abierto: qué muestra de la entrada del log y si tiene cambios sin guardar
+  const openForm = () => document.querySelector('.tl-form');
+  function formSucio(form) {
+    const e = entryByTaskId()[form.dataset.taskId];
+    const { time_spent_min: time, status, notes } = form.elements;
+    return time.value !== time.defaultValue || notes.value !== notes.defaultValue || status.value !== (e?.status || 'done');
+  }
+  function descartarCambios() {
+    const form = openForm();
+    return !form || !formSucio(form) || window.confirm('Hay cambios sin guardar. ¿Los descarto?');
   }
 
   function actualByTaskId() {
@@ -51,7 +77,7 @@
 
   function entryByTaskId() {
     const map = {};
-    for (const e of (state.log?.entries || [])) map[e.task_id] = e;
+    for (const e of (state.log?.entries || [])) map[e.task_id] ??= e; // la misma que actualiza upsertEntry
     return map;
   }
 
@@ -102,7 +128,7 @@
     const p = state.plan;
     const must = p.must_dos || [];
     const carr = p.carriles || [];
-    const fijo = (p.blocks || []).slice().sort((a, b) => timeStrToMin(a.start) - timeStrToMin(b.start));
+    const fijo = (p.blocks || []).slice().sort((a, b) => timeStrToMin(a.start || '00:00') - timeStrToMin(b.start || '00:00'));
     const alertas = p.alertas || [];
     const proximos = p.proximos_anclas || [];
     const entries = entryByTaskId();
@@ -120,7 +146,7 @@
       for (const b of fijo) {
         const att = (b.attention && b.attention !== 'full') ? `<span class="ag-att">${escapeHtml(b.attention)}</span>` : '';
         html += `<div class="agenda-row">
-          <span class="ag-time">${escapeHtml(b.start)}-${escapeHtml(b.end)}</span>
+          <span class="ag-time">${escapeHtml([b.start, b.end].filter(Boolean).join('-'))}</span>
           <span class="ag-dot" style="background:${catColor(b.category)}"></span>
           <span class="ag-title">${escapeHtml(b.title)}${att}</span>
         </div>`;
@@ -230,13 +256,11 @@
           <label>tiempo real: <input type="number" name="time_spent_min" min="0" step="5" value="${e.time_spent_min ?? ''}" placeholder="min" /></label>
           <label>status:
             <select name="status">
-              <option value="done" ${e.status === 'done' ? 'selected' : ''}>done</option>
-              <option value="partial" ${e.status === 'partial' ? 'selected' : ''}>partial</option>
-              <option value="deferred" ${e.status === 'deferred' ? 'selected' : ''}>deferred</option>
-              <option value="skipped" ${e.status === 'skipped' ? 'selected' : ''}>skipped</option>
+              ${[...new Set(['done', 'partial', 'deferred', 'skipped', e.status || 'done'])]
+                .map((s) => `<option value="${escapeHtml(s)}" ${s === (e.status || 'done') ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
             </select>
           </label>
-          <textarea name="notes" placeholder="notas (opcional)">${escapeHtml(e.notes || '')}</textarea>
+          <textarea name="notes" placeholder="notas (opcional)">\n${escapeHtml(e.notes || '')}</textarea>
           <button data-action="save">guardar</button>
         </form>
       </div>
@@ -261,6 +285,7 @@
 
   // expandir/colapsar el form de logueo al clickear (o Enter/Space) una card con task_id
   function toggleCard(card) {
+    if (state.saving || !descartarCambios()) return;
     const taskId = card.dataset.taskId;
     state.expanded = state.expanded === taskId ? null : taskId;
     render();
@@ -296,37 +321,42 @@
   // form submit
   document.addEventListener('click', async (ev) => {
     const btn = ev.target.closest('button[data-action=save]');
-    if (!btn) return;
+    if (!btn || state.saving) return;
     const form = btn.closest('form');
     const taskId = form.dataset.taskId;
     // Se manda sólo lo que cambió respecto de lo que mostraba el formulario: el log pudo crecer
     // por otra vía (el chat) desde que se cargó la página.
+    const date = state.currentDate;
+    const cur = entryByTaskId()[taskId];
     const { time_spent_min: time, status, notes } = form.elements;
-    const statusShown = ([...status.options].find((o) => o.defaultSelected) || status.options[0]).value;
     // el input muestra el TOTAL; vacío es «no lo toqué»
-    const delta = time.value === '' ? 0 : Number(time.value) - (Number(time.defaultValue) || 0);
+    const delta = time.value === '' ? 0 : Math.max(0, Number(time.value)) - (Number(time.defaultValue) || 0);
 
+    state.saving = true;
     btn.disabled = true;
     btn.textContent = 'guardando…';
     try {
-      const res = await fetch(`/api/log/${state.currentDate}`, {
+      const res = await fetch(`/api/log/${date}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           task_id: taskId,
           time_spent_min: delta,
-          status: status.value !== statusShown ? status.value : undefined,
-          ...(notes.value !== notes.defaultValue && { notes: notes.value, notes_base: notes.defaultValue }),
+          status: status.value !== (cur ? cur.status : 'done') ? status.value : undefined,
+          ...(notes.value !== notes.defaultValue && { notes: notes.value, notes_base: String(cur?.notes || '') }),
           timestamp: `${ahoraBA()}-03:00`,
         }),
       });
       const log = await res.json();
       if (!res.ok) throw new Error(log.error || res.status);
-      state.log = log;
-      render();
+      if (date === state.currentDate) { // salvo que un día pedido antes haya terminado de cargar
+        state.log = log;
+        render();
+      }
     } catch (e) {
       alert('error guardando: ' + e.message);
     } finally {
+      state.saving = false;
       btn.disabled = false;
       btn.textContent = 'guardar';
     }

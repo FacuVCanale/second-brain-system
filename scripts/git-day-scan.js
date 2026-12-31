@@ -330,7 +330,7 @@ function resolveTaskId(repoName, cfg, date, defaultTemplate) {
 
 function main() {
   const { date, codeDir, github, tzOffset } = parseArgs(process.argv);
-  if (!/^[+-]\d{2}:\d{2}$/.test(tzOffset)) { console.error(`--tz-offset inválido: ${tzOffset} (esperado ±HH:MM)`); process.exit(1); }
+  if (!/^[+-](0\d|1[0-4]):[0-5]\d$/.test(tzOffset)) { console.error(`--tz-offset inválido: ${tzOffset} (esperado ±HH:MM)`); process.exit(1); }
   TZ_OFFSET = tzOffset;
   const map = loadRepoMap();
   const emails = (map.author_emails || []).length ? map.author_emails : gitUserEmail();

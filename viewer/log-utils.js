@@ -5,10 +5,14 @@
 // actualizá .claude/skills/logueador/SKILL.md para que sigan en sync.
 
 // El viewer edita la nota entera: manda `notes` ya editada y `notes_base`, la que mostraba el formulario.
-// Lo que se haya sumado al log después de cargar la página se conserva.
+// Lo que se sumó al log después de cargar la página se conserva; si alguien más la reescribió, quedan las dos.
 function mergeNotes(cur, notes, base) {
-  if (base === undefined || !cur.startsWith(base)) return [cur, notes].filter(Boolean).join('\n');
-  return [notes, cur.slice(base.length).replace(/^\n/, '')].filter(Boolean).join('\n');
+  const unir = (...partes) => partes.filter(Boolean).join('\n');
+  if (base === undefined) return unir(cur, notes);
+  if (cur === base) return notes;
+  if (base === '') return unir(notes, cur);
+  if (cur.startsWith(`${base}\n`)) return unir(notes, cur.slice(base.length + 1));
+  return unir(cur, notes);
 }
 
 // upsert key=task_id. time_spent_min se SUMA, status toma el último, notes concat, timestamp último.
@@ -18,16 +22,16 @@ function upsertEntry(log, entry) {
   if (idx === -1) {
     log.entries.push({
       task_id: entry.task_id,
-      time_spent_min: Number(entry.time_spent_min) || 0,
+      time_spent_min: Math.max(0, Number(entry.time_spent_min) || 0),
       status: entry.status || 'done',
       notes: entry.notes || '',
       timestamp: ts,
     });
   } else {
     const cur = log.entries[idx];
-    cur.time_spent_min = (Number(cur.time_spent_min) || 0) + (Number(entry.time_spent_min) || 0);
+    cur.time_spent_min = Math.max(0, (Number(cur.time_spent_min) || 0) + (Number(entry.time_spent_min) || 0));
     cur.status = entry.status || cur.status;
-    if (entry.notes !== undefined) cur.notes = mergeNotes(cur.notes || '', entry.notes || '', entry.notes_base);
+    if (entry.notes !== undefined) cur.notes = mergeNotes(String(cur.notes || ''), String(entry.notes || ''), entry.notes_base);
     cur.timestamp = ts;
   }
   return log;
@@ -62,7 +66,7 @@ function regenLogMd(log, plan) {
     const t = (e.timestamp || '').slice(11, 16);
     lines.push(`## ${e.task_id} — ${title}`);
     lines.push(`- ${t} · ${e.status} · ${e.time_spent_min}min`);
-    if (e.notes) lines.push(`- ${e.notes.replace(/\n/g, ' / ')}`);
+    if (e.notes) lines.push(`- ${String(e.notes).replace(/\n/g, ' / ')}`);
     lines.push('');
     total += Number(e.time_spent_min) || 0;
     counts[e.status] = (counts[e.status] || 0) + 1;

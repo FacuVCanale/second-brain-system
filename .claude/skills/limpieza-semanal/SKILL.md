@@ -1,6 +1,6 @@
 ---
 name: limpieza-semanal
-description: Verifica contra PRs, issues, commits, evidencias, reuniones y logs cada tarea de los milestones `tengo que` y `debería`, y deja una lista única para que el usuario apruebe qué cerrar, actualizar, fusionar o pasar a espera. La genera sola `scripts/limpieza-semanal.sh` los domingos; en el chat se usa para aprobarla y aplicarla. Usar cuando el usuario dice «aprobá la limpieza», «aplicá la limpieza», «qué cierro de la limpieza», «la limpieza del domingo», «limpiá las tareas», «qué tareas ya están hechas».
+description: Verifica contra PRs, issues, commits, evidencias, reuniones y logs cada tarea de los milestones `tengo que` y `debería`, y deja una lista única de qué cerrar, actualizar, fusionar o pasar a espera; lo ya hecho se cierra directo y el resto lo aprueba el usuario. La genera sola `scripts/limpieza-semanal.sh` los domingos; en el chat se usa para aprobarla y aplicarla. Usar cuando el usuario dice «aprobá la limpieza», «aplicá la limpieza», «qué cierro de la limpieza», «la limpieza del domingo», «limpiá las tareas», «qué tareas ya están hechas».
 ---
 
 # Limpieza semanal
