@@ -79,6 +79,15 @@ test('un pedido que falla no deja nada a medio guardar ni tira el servidor', asy
   assert.equal(leer(), antes);
   assert.deepEqual(fs.readdirSync(log).sort(), ['2026-11-04.json', '2026-11-04.md']);
 
+  const destino = path.join(dir, 'aparte.json');
+  fs.renameSync(path.join(log, '2026-11-04.json'), destino);
+  fs.chmodSync(destino, 0o600);
+  fs.symlinkSync(destino, path.join(log, '2026-11-04.json'));
+  assert.equal((await post({ task_id: 'a', time_spent_min: 1 })).status, 200);
+  assert.ok(fs.lstatSync(path.join(log, '2026-11-04.json')).isSymbolicLink());
+  assert.equal(fs.statSync(destino).mode & 0o777, 0o600);
+  assert.equal(JSON.parse(leer()).entries[0].time_spent_min, 6);
+
   const larga = '€'.repeat(60000);
   assert.equal((await post({ task_id: 'b', notes: larga })).status, 200);
   assert.equal(JSON.parse(leer()).entries[1].notes, larga);
@@ -113,6 +122,8 @@ test('las notas se suman, y editar en el viewer no pisa lo que entró por otra v
   assert.equal(nota('del chat', { notes: 'mía', notes_base: '' }), 'mía\ndel chat');
   assert.equal(nota('uno, llamar', { notes: 'dos', notes_base: 'uno' }), 'uno, llamar\ndos');
   assert.equal(nota('uno\nB1', { notes: 'uno\nA1', notes_base: 'uno\nA0' }), 'uno\nB1\nA1');
+  assert.equal(nota('X\nA', { notes: 'X\nA', notes_base: 'X' }), 'X\nA');
+  assert.equal(nota('otra', { notes: 'a\n\nb', notes_base: 'uno' }), 'otra\na\n\nb');
   assert.equal(nota('\nuno', { notes: 'dos', notes_base: '\nuno' }), 'dos');
   assert.equal(nota('a\r\nb', { notes: '', notes_base: 'a\r\nb' }), '');
   assert.equal(nota('otra', { notes: 'mía', notes_base: 'uno' }), 'otra\nmía');         // cambió entera: quedan las dos

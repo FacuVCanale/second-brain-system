@@ -37,7 +37,7 @@ Uno por cada id del alcance, sin saltear ninguna:
 - **pasar a espera**: lo que sigue lo hace otro. Va `esperando a <quién> (<qué>) desde <fecha>`, con la fecha de la fuente; sin fecha, `desde: sin dato`.
 - **sigue**: abierta y bien escrita.
 
-Cada veredicto que no sea «sigue» cita su evidencia: `dueño/repo#N` con fecha, commit, o archivo con su ruta. «Mergeado» no es «hecho»: leé qué pedía la tarea y qué entregó el PR, y si cubre una parte, es actualizar. Un plan o un evento de calendario no prueban que algo se hizo. Lo que el usuario declaró hecho está hecho. Ante la duda entre cerrar y seguir, va «sigue», con lo que falta comprobar.
+Cada veredicto que no sea «sigue» cita su evidencia: `dueño/repo#N` con fecha, commit, o archivo con su ruta. «Mergeado» no es «hecho»: leé qué pedía la tarea y qué entregó el PR, y si cubre una parte, es actualizar. Un plan, un evento de calendario o un `done` del log solo no prueban que algo se hizo. Lo que el usuario declaró hecho está hecho. Ante la duda entre cerrar y seguir, va «sigue», con lo que falta comprobar.
 
 ### Veredicto por milestone
 

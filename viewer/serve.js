@@ -74,10 +74,12 @@ function readLog(file, date) {
 
 // Escribe al lado y renombra: si falla a mitad de camino, el archivo que estaba queda entero.
 function writeAtomic(file, text) {
-  const tmp = `${file}.tmp`;
+  const real = fs.existsSync(file) ? fs.realpathSync(file) : file; // un symlink sigue siéndolo
+  const tmp = `${real}.tmp`;
   try {
     fs.writeFileSync(tmp, text);
-    fs.renameSync(tmp, file);
+    if (fs.existsSync(real)) fs.chmodSync(tmp, fs.statSync(real).mode);
+    fs.renameSync(tmp, real);
   } catch (e) {
     fs.rmSync(tmp, { force: true });
     throw e;

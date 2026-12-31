@@ -9,11 +9,11 @@
 function mergeNotes(cur, notes, base) {
   const unir = (...partes) => partes.filter(Boolean).join('\n');
   if (base === undefined) return unir(cur, notes);
-  if (cur === base) return notes;
+  if (cur === base || cur === notes) return notes;
   if (base === '') return unir(notes, cur);
   if (cur.startsWith(`${base}\n`)) return unir(notes, cur.slice(base.length + 1));
   const lineas = new Set(cur.split('\n'));
-  return unir(cur, notes.split('\n').filter((l) => !lineas.has(l)).join('\n'));
+  return unir(cur, notes.split('\n').filter((l) => !l.trim() || !lineas.has(l)).join('\n'));
 }
 
 // upsert key=task_id. time_spent_min se SUMA, status toma el último, notes concat, timestamp último.

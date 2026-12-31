@@ -95,7 +95,7 @@
   function render() {
     document.getElementById('date-picker').value = state.currentDate;
     renderBrief();
-    if (state.logError) document.getElementById('brief').insertAdjacentHTML('afterbegin', `<div class="error">No se pudo leer lo registrado: ${escapeHtml(state.logError)}</div>`);
+    if (state.logError) document.getElementById('brief').insertAdjacentHTML('afterbegin', `<div class="error">No se pudo leer lo registrado: ${escapeHtml(state.logError)}. Para registrar, recargá la página.</div>`);
   }
 
   // helper: color de categoría desde plan.categories
@@ -299,7 +299,7 @@
 
   // expandir/colapsar el form de logueo al clickear (o Enter/Space) una card con task_id
   function toggleCard(card) {
-    if (state.saving || !descartarCambios()) return;
+    if (state.logError || state.saving || !descartarCambios()) return; // sin saber qué hay registrado, no se suma
     const taskId = card.dataset.taskId;
     state.expanded = state.expanded === taskId ? null : taskId;
     render();
@@ -379,13 +379,14 @@
         state.log = log;
         render();
       } else {
-        alert('No se guardó: ' + e.message);
+        alert(log ? `No se guardó: ${e.message}` : `No se sabe si se guardó (${e.message}). Fijate antes de reintentar.`);
       }
     } finally {
       state.saving = false;
       ocupado(false);
       btn.disabled = false;
       btn.textContent = 'guardar';
+      if (btn.isConnected) btn.focus();
     }
   });
 
@@ -408,6 +409,7 @@
     clearTimeout(fechaTimer);
     fechaTimer = setTimeout(() => target.value && loadDay(target.value), hayCambios() ? 800 : 0);
   });
+  document.getElementById('date-picker').addEventListener('blur', ({ target }) => { target.value ||= state.currentDate; });
   document.getElementById('btn-day').addEventListener('click', () => switchView('day'));
   document.getElementById('btn-projects').addEventListener('click', () => switchView('projects'));
   document.getElementById('btn-stats').addEventListener('click', () => switchView('stats'));
