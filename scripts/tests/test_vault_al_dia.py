@@ -130,12 +130,12 @@ class Frena(Base):
         self.git(self.repo, "remote", "set-url", "origin", "https://github.com/x/Nuevo.git")
         self.bash("gh pr merge 1")
         self.assertIn("ninguna nota lo nombra", self.cerrar())
-        self.bash("gh pr merge 2", hace=0)
+        self.bash("gh pr merge 2", hace=30)
         self.assertIsNone(self.cerrar())
         os.utime(self.estado / "sin-nota/nuevo", (self.ahora - 8 * 86400,) * 2)
-        self.bash("gh pr merge 3", hace=0)
+        self.bash("gh pr merge 3", hace=20)
         self.assertTrue(self.cerrar())
-        self.bash("gh pr merge 4", hace=0)
+        self.bash("gh pr merge 4", hace=10)
         with mock.patch.object(guarda, "DIAS_SIN_NOTA", 0):
             self.assertTrue(self.cerrar())
 
@@ -312,6 +312,50 @@ class DejaCerrar(Base):
         self.bash("git push")
         self.assertIsNone(self.cerrar())
 
+    def test_una_sesion_bifurcada_no_avisa_lo_mismo(self):
+        self.bash("gh pr merge 3")
+        self.assertTrue(self.cerrar())
+        self.transcript = self.transcript.with_name("otra.jsonl")  # misma historia, otro id
+        self.assertIsNone(self.cerrar())
+        self.bash("gh pr merge 4", hace=0)
+        self.assertTrue(self.cerrar())
+
+    def test_un_renglon_raro_no_apaga_la_sesion(self):
+        for raro in (None, 7, "cd /tmp/\0 && git push", ["git push"]):
+            self.bash(raro)
+        self.lineas.append({"type": "assistant", "message": "x"})
+        self.bash("gh pr merge 3")
+        with mock.patch.object(sys, "stderr", io.StringIO()):
+            self.assertIn("aurora (pr merge)", self.cerrar())
+
+    def test_un_estado_que_no_se_entiende_se_empieza_de_cero(self):
+        self.estado.mkdir()
+        for k, texto in enumerate(("[]", "7", "{", '{"pend": []}', '{"pend": {"aurora": {"t": 1}}}', '{"pend": {"aurora": 3}}', '{"leido": 0}')):
+            self.bash("gh pr merge 3", hace=50 - k)
+            (self.estado / "abc.json").write_text(texto)
+            self.assertTrue(self.cerrar(), texto)
+
+    def test_vault_adentro_de_otro_repo(self):
+        shutil.rmtree(self.vault / ".git")
+        raiz = self.vault.parent
+        self.git(raiz, "init", "-q", "-b", "main")
+        self.git(raiz, "add", "second-brain")
+        self.git(raiz, "commit", "-qm", "x", hace=86400)
+        self.bash("gh pr merge 3")
+        self.nota("viejo", "- otra", commit=False)  # sólo lo que regenera el planner
+        self.assertTrue(self.cerrar())
+        self.bash("gh pr merge 4", hace=0)
+        self.nota("nuevo", "- otra", commit=False)
+        self.assertIsNone(self.cerrar())
+
+    def test_muchos_commits_de_las_tareas_no_tardan(self):
+        for k in range(60):
+            self.nota("viejo", f"- {k}")
+        self.bash("gh pr merge 3")
+        antes = time.time()
+        self.assertTrue(self.cerrar())
+        self.assertLess(time.time() - antes, 1)
+
     def test_un_error_no_rompe_el_cierre(self):
         with mock.patch.object(sys, "stdin", io.StringIO("no es json")), mock.patch.object(sys, "stderr", io.StringIO()):
             self.assertEqual(guarda.main(["hook"]), 0)
@@ -324,7 +368,12 @@ class Trabajo(Base):
             f"cd {r} && git add -A && git commit -m 'x'": [("aurora", "commit", False)],
             f"git -C {r} push origin main:main": [("aurora", "push", False)],
             "gh pr merge 3 --repo acme/faro --squash": [("faro", "pr merge", True)],
-            'for r in a b; do gh pr merge 1 -R "acme/$r"; done': [],
+            'for r in a b; do gh pr merge 1 -R "acme/$r"; done': [("a", "pr merge", True), ("b", "pr merge", True)],
+            f"for d in {r} /tmp/x; do for k in 1 2; do (cd $d && git push); done; done; git push": [("aurora", "push", False)] * 3,
+            "for d in */ $(ls); do git -C $d push; git commit; done": [("aurora", "commit", False)],
+            f"subir() {{\n  cd $1 && git push\n}}\ncd /\nsubir {r}; git commit -m x": [("aurora", "push", False), ("aurora", "commit", False)],
+            f"{{ a() {{\nb() {{\ncd /\n}}\nb x\ngit -C $1 push\n}}\na {r}\n}}": [("aurora", "push", False)],
+            f"function ir {{ cd {r}; }}; cd / && git push; ir; git push; f() {{ git push; }}": [("aurora", "push", False)],
             "git push --dry-run": [],
             "cat > b.md <<'EOF'\ngit push origin main\nEOF": [],
             "git commit -F - <<'E' && git push\ngit push\nE\ngh pr create": [("aurora", "commit", False), ("aurora", "push", False), ("aurora", "pr create", False)],
@@ -346,24 +395,46 @@ class Trabajo(Base):
             f'export W="{r}"\ncd "${{W}}" && gh pr merge 3': [("aurora", "pr merge", True)],
             'cd "$(git rev-parse --show-toplevel)" && git push': [("aurora", "push", False)],
             "(cd /tmp && make) && git push 2>&1 | tail -1": [("aurora", "push", False)],
+            f"W={r}; (W=/; cd / && cd -); cd /; (cd {r}); git -C $W push": [("aurora", "push", False)],
             "cd /tmp && cd - && git push": [("aurora", "push", False)],
             "cd $NO_SE && git push": [],
+            f'cd {r}; R=$(git rev-parse --show-toplevel 2>/dev/null); cd /; git -C "$R" push; git -C "$(git -C "{r}" rev-parse --show-toplevel)" push':
+                [("aurora", "push", False)] * 2,
+            f"pushd / && popd && git push; W={r}/; cd /; git -C ${{W%/}} push; git -C ${{NADA:-{r}}} push": [("aurora", "push", False)] * 3,
+            f'cd /; cd {r} && git -C "$PWD" push; W=/x/code/faro/; cd ${{W%/}}2 && git commit -m x': [("aurora", "push", False), ("faro2", "commit", False)],
             # opciones
             'git -c user.name="Ana Pérez" --no-pager -c a=b commit -m "Arregla el --help"': [("aurora", "commit", False)],
             f"cd / && git -c a=b -C {r} push": [("aurora", "push", False)],
             "git push -n; git commit --help": [],
+            'git commit --allow-empty-message -m ""': [("aurora", "commit", False)],
+            "git push>/dev/null 2>&1 </dev/null; >x git push&>y; git push <<<no": [("aurora", "push", False)] * 3,
+            "time -p git push; env -u X A=1 git push; timeout -s KILL 30s git push; nice -n 5 git push": [("aurora", "push", False)] * 4,
+            'eval "git push"; X="git push"; eval $X': [("aurora", "push", False)] * 2,
+            "bash <<'EOF'\ngit push\nEOF\nsudo bash -s <<EOF && git commit\ngit push\nEOF\ncat bash <<EOF\nx\nEOF":
+                [("aurora", "push", False), ("aurora", "push", False), ("aurora", "commit", False)],
+            "echo $'it\\'s'; git push; cat <<A\n  A\ngit commit\nA\ncat <<-B\n\tB\ngit push": [("aurora", "push", False)] * 2,
+            "cat <<'E'\r\ngit commit\r\nE\r\ngit push\r\n": [("aurora", "push", False)],
+            # lo que dice el título o el cuerpo de un PR no le cambia el repo
+            'gh pr create --title "Tests" --body "Corré vitest --reporter verbose"': [("aurora", "pr create", False)],
+            "gh pr merge 12 --squash --body 'Va con https://github.com/acme/api/pull/9 -R acme/x'": [("aurora", "pr merge", True)],
+            "gh pr merge 12 --body https://github.com/acme/api/pull/9; gh pr create -t --repo -b https://github.com/a/b/pull/1": [("aurora", "pr merge", True), ("aurora", "pr create", False)],
             'URL="$(gh pr create \\\n  --title "a (b)" --repo acme/faro)"; echo `git push`': [("faro", "pr create", False), ("aurora", "push", False)],
             "gh pr merge https://github.com/acme/faro/pull/3 --squash": [("faro", "pr merge", True)],
             "gh pr merge 3 -R=acme/faro.git": [("faro", "pr merge", True)],
+            'gh pr merge 3 -R "acme/$NO_SE"': [],
             "case $x in a) git push;; esac": [("aurora", "push", False)],
             "wacli messages list --chat x": [(guarda.EXTERNO, "leídos", False)],
         }.items():
             with self.subTest(comando):
                 self.assertEqual(guarda.trabajo(comando, r), esperado)
 
+    def test_las_redirecciones_no_son_palabras(self):
+        self.assertEqual(guarda.comandos("git push 2>&1 >/dev/null 1>x 2 >y"), [["git", "push", "2"]])
+
     def test_un_comando_enorme_no_tarda(self):
         antes = time.time()
-        for comando in ("cat <<a\n" * 20000, "".join(f'K{i}="$HOME/v{i}"\n' for i in range(3000)), "$(" * 3000, "a" * 200000, '"' * 9999):
+        for comando in ("cat <<a\n" * 60000, "".join(f"f{i}() {{ f{i + 1}; f{i + 1}; }}\n" for i in range(40)) + "f0\n", "".join(f'K{i}="$HOME/v{i}"\n' for i in range(3000)), "$(" * 3000, "a" * 200000, '"' * 9999, '"' + "a\n$b " * 60000 + '"\n',
+                        "A=x\n" + 'A="$A$A"\n' * 60 + "cd $A\n", "for a in 1 2 3 4 5 6 7 8 9; do " * 12 + "ls;" + "done;" * 12, "f() { f; f; }; f; "):
             guarda.trabajo(comando + "git push", str(self.repo))
         self.assertLess(time.time() - antes, 10)
 
@@ -373,6 +444,10 @@ class Trabajo(Base):
                    "type: project\nrepos: [https://github.com/acme/faro.git]"):
             p.write_text(f"---\n{fm}\n---\n")
             self.assertEqual(guarda.notas_por_repo().get("faro"), ["Projects/faro.md"], fm)
+
+    def test_un_remoto_con_barra_al_final(self):
+        self.git(self.repo, "remote", "set-url", "origin", "https://github.com/acme/Aurora.git/")
+        self.assertEqual(guarda.repo_de(str(self.repo)), "aurora")
 
     def test_worktree_borrado(self):
         self.assertEqual(guarda.repo_de("/Users/x/code/Aurora-wt/login"), "aurora")

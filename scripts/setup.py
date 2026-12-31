@@ -37,7 +37,7 @@ CARPETAS = ("People", "Companies", "Projects", "Meetings", "Notes", "Inbox", "Ar
 MARCA = "<!-- second-brain-system -->"
 MCP = ("npx", "-y", "@bitbonsai/mcpvault@latest")
 
-PRIMER_COMMIT = tuple(("git", "-C", str(VAULT), *a) for a in (("init",), ("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "-A"), ("commit", "-m", "Vault inicial")))
+PRIMER_COMMIT = tuple(("git", "-C", str(VAULT), *a) for a in (("init",), ("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "-A", "."), ("commit", "-m", "Vault inicial")))
 
 SI, NO, OPCIONAL, INFO = "✓", "✗", "–", "?"
 
@@ -114,7 +114,7 @@ def vault():
     if not correr("git", "-C", str(VAULT), "log", "-1", "--format=%h", "--", ".")[1]:
         yield NO, "historial de git del vault", " && ".join(shlex.join(c) for c in PRIMER_COMMIT)
     else:
-        remoto = correr("git", "-C", str(VAULT), "remote", "get-url", "origin")[1]
+        remoto = re.sub(r"//[^/@]*@", "//", correr("git", "-C", str(VAULT), "remote", "get-url", "origin")[1])  # puede traer un token
         ve = correr("gh", "repo", "view", remoto, "--json", "visibility", "--jq", ".visibility")[1] if "github.com" in remoto else "-"
         if ve == "PUBLIC":
             yield NO, "el vault está PÚBLICO en GitHub: lo puede leer cualquiera", "pasalo a privado en Settings del repo → Danger Zone"
@@ -124,11 +124,14 @@ def vault():
             yield (SI if remoto else OPCIONAL, "copia del vault en GitHub",
                    shlex.join(("gh", "repo", "create", "second-brain", "--private", "--source", str(VAULT), "--remote", "origin", "--push")))
         g = ("git", "-C", str(VAULT))
-        cambios = len(correr(*g, "status", "--porcelain")[1].splitlines())
+        cambios = len(correr(*g, "status", "--porcelain", ".")[1].splitlines())  # el punto: puede ser una carpeta de otro repo
         if cambios:
-            yield NO, f"guardar en git lo nuevo del vault ({cambios})", f"{shlex.join((*g, 'add', '-A'))} && {shlex.join((*g, 'commit', '-m', 'Mi vault'))}"
+            yield NO, f"guardar en git lo nuevo del vault ({cambios})", f"{shlex.join((*g, 'add', '-A', '.'))} && {shlex.join((*g, 'commit', '-m', 'Mi vault'))}"
         if remoto and correr(*g, "log", "--format=%h", "HEAD", "--not", "--remotes")[1]:
-            yield NO, "subir a la copia los últimos commits del vault", shlex.join((*g, "push", "-u", "origin", "HEAD"))
+            if ve in ("PUBLIC", ""):  # subirlo no tiene vuelta atrás
+                yield INFO, "hay commits del vault sin subir", "no los subas hasta saber que la copia es privada"
+            else:
+                yield NO, "subir a la copia los últimos commits del vault", shlex.join((*g, "push", "-u", "origin", "HEAD"))
     if roto(VAULT / "life-planner"):
         yield NO, "el planner adentro del vault", "python3 scripts/setup.py vault"
     obsidian = Path("/Applications/Obsidian.app").exists() or shutil.which("obsidian")

@@ -182,9 +182,43 @@ class Vault(Base):
         self.correr("vault")
         self.git("remote", "add", "origin", "https://github.com/ana/second-brain.git")
         antes = self.s.correr
-        for ve, marca in (("PUBLIC", self.s.NO), ("PRIVATE", self.s.SI), ("", self.s.INFO)):
+        for ve, marca, sube in (("PUBLIC", self.s.NO, False), ("PRIVATE", self.s.SI, True), ("", self.s.INFO, False)):
             self.s.correr = lambda *c, **k: (True, ve) if c[:3] == ("gh", "repo", "view") else antes(*c, **k)
-            self.assertEqual([m for m, n, _ in self.s.vault() if "GitHub" in n], [marca])
+            dice = list(self.s.vault())
+            self.assertEqual([m for m, n, _ in dice if "GitHub" in n], [marca])
+            self.assertEqual(any("push" in como for _, _, como in dice), sube, ve)  # a una pública no propone subir nada
+            self.assertTrue([n for _, n, _ in dice if "commits del vault" in n])
+
+    def test_un_token_en_la_url_no_se_muestra(self):
+        self.correr("vault")
+        self.git("remote", "add", "origin", "https://ana:ghp_FALSO@github.com/ana/second-brain.git")
+        antes = self.s.correr
+        self.s.correr = lambda *c, **k: (False, "") if c[0] == "gh" else antes(*c, **k)
+        sale = self.correr()
+        self.assertIn("miralo en https://github.com/ana/second-brain.git", sale)
+        self.assertNotIn("FALSO", sale)
+
+    def test_en_una_carpeta_de_otro_repo_no_guarda_lo_de_afuera(self):
+        notas = self.casa / "notas"
+        (notas / "vault").mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(notas)], check=True)
+        (notas / "vault/a.md").write_text("x")
+        self.vault.symlink_to(notas / "vault")
+        self.git("add", ".")
+        self.git("commit", "-qm", "x")
+        self.correr("vault")
+        (notas / "secreto.txt").write_text("x")
+        como = next(c for _, n, c in self.s.vault() if "lo nuevo" in n)
+        subprocess.run(como, shell=True, capture_output=True)
+        self.assertFalse([n for _, n, _ in self.s.vault() if "lo nuevo" in n])
+        self.assertIn("secreto.txt", self.git("status", "--porcelain"))
+
+    def test_las_claves_no_entran_al_historial(self):
+        self.correr("vault")
+        for f in (".env", ".env.local", ".obsidian/plugins/ia/data.json", ".claude/settings.local.json"):
+            (self.vault / f).parent.mkdir(parents=True, exist_ok=True)
+            (self.vault / f).write_text("clave")
+        self.assertEqual(self.git("status", "--porcelain"), "")
 
     def test_avisa_lo_que_no_esta_guardado_y_lo_que_no_se_subio(self):
         remoto = self.casa / "copia.git"

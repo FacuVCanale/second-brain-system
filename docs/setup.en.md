@@ -183,7 +183,7 @@ Nothing to install. In Claude Code, opened in this repo, `/capturar <text>`. Fro
 The vault's copy only uploads what's committed. Before creating it, save what you changed since you built it:
 
 ```bash
-git -C ~/second-brain add -A
+git -C ~/second-brain add -A .
 git -C ~/second-brain commit -m "My vault"
 ```
 
@@ -205,7 +205,7 @@ That's it. My day is `/plan-hoy` in the morning, `/entrada` when things have pil
 First, [the backups](#6-the-backups) have to exist on the first machine: everything comes from there. The order changes, so you don't overwrite what you already have:
 
 1. [The basics](#1-the-basics), same as above.
-2. The vault is cloned, not built: `gh repo clone second-brain ~/second-brain`. Then `python3 scripts/setup.py vault` adds only the link to the planner.
+2. The vault is cloned, not built: `gh repo clone second-brain ~/second-brain`. Then `python3 scripts/setup.py vault` adds only the link to the planner. The plugins' settings have to be set again: they aren't in the repo, because some plugins keep keys there.
 3. The planner's data comes down from Drive, following the ["second device"](SYNC.md#setup-segundo-dispositivo--ej-la-mac) part of SYNC.md, **before** you create anything in `state/`: a file you just made is newer, and would win over yours.
 4. `python3 scripts/setup.py agente`, and the sources. WhatsApp is linked on each machine.
 
