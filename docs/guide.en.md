@@ -568,6 +568,7 @@ flowchart TB
     NM -->|vault-extractor.js READS| PD["planner-diario"]
     NM -->|READS ## Cierre| RS["revisor-semanal /<br/>revisor-objetivos"]
     NM -->|READ as evidence| LIM["limpieza-semanal"]
+    NM <-->|READS ## Estado actual,<br/>records loose decisions| PAN["panorama"]
     LIM -->|closes what is done,<br/>proposes the rest| TM
     TM --- MAP
     MAP --- LOG
@@ -581,7 +582,10 @@ flowchart TB
 | **planner-diario** | `## Cierre`, `cierre_pendiente` | — (read-only) |
 | **revisor-semanal / -objetivos** | `## Cierre`, `## Estado actual` | — (at most proposes a lesson) |
 | **limpieza-semanal** (weekly cleanup) | `## Estado actual`, `## Cierre`, `Meetings/` | — (leaves a proposal with evidence; when applied, whatever met its `cierra cuando:` closes without asking and the rest waits for the user's yes) |
+| **panorama** (overview) | `## Estado actual` and the notes that changed this week | a decision found in another source and not yet recorded, in its project's note |
 
+> **Panorama** answers "how is everything going?": what is still unresolved, what happens today and what comes next. It gathers the tasks, the vault, the calendar, the meetings, open PRs and, if configured, the WhatsApp chats on a closed list. It reports; it doesn't schedule or send anything.
+>
 > **One-way:** no planner skill touches `Brain/Conventions/`. Links `Projects/ → Brain/` go one direction.
 >
 > **What's done closes itself:** if there's evidence at the source (the commit, the note, the sent email), the task is archived without asking and reported in one line. Claude only asks when it can't tell whether something finished or changed.

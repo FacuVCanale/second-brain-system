@@ -564,6 +564,7 @@ flowchart TB
     NM -->|vault-extractor.js LEE| PD["planner-diario"]
     NM -->|LEE ## Cierre| RS["revisor-semanal /<br/>revisor-objetivos"]
     NM -->|LEE como evidencia| LIM["limpieza-semanal"]
+    NM <-->|LEE ## Estado actual,<br/>anota decisiones sueltas| PAN["panorama"]
     LIM -->|cierra lo cumplido,<br/>propone el resto| TM
     TM --- MAP
     MAP --- LOG
@@ -577,7 +578,10 @@ flowchart TB
 | **planner-diario** | `## Cierre`, `cierre_pendiente` | — (lectura pura) |
 | **revisor-semanal / -objetivos** | `## Cierre`, `## Estado actual` | — (a lo sumo propone una lección) |
 | **limpieza-semanal** | `## Estado actual`, `## Cierre`, `Meetings/` | — (deja una propuesta con evidencia; al aplicarla, lo que cumplió su `cierra cuando:` se cierra sin preguntar y el resto espera el sí del usuario) |
+| **panorama** | `## Estado actual` y las notas que cambiaron en la semana | una decisión que apareció en otra fuente y no estaba anotada, en la nota de su proyecto |
 
+> **Panorama** contesta «¿cómo viene todo?»: qué quedó sin resolver, qué pasa hoy y qué viene. Junta las tareas, el vault, el calendario, las reuniones, las PRs abiertas y, si se configuran, los chats de WhatsApp de una lista cerrada. Cuenta; no agenda ni manda nada.
+>
 > **One-way:** ninguna skill del planner toca `Brain/Conventions/`. Los links `Projects/ → Brain/` son de ida.
 >
 > **Lo hecho se cierra solo:** si hay evidencia en su fuente (el commit, la nota, el mail enviado), la tarea se archiva sin preguntar y se cuenta en una línea. Se pregunta sólo cuando no se sabe si terminó o cambió.
