@@ -74,7 +74,7 @@ Las tareas hechas se guardan con su línea en `state/tasks-archive.md`; los mile
 ## Control y limpieza de tareas
 
 - `python3 scripts/control-tareas.py` marca lo que quedó viejo en `state/tasks.md`: issues cerrados, PRs que nombran una tarea, `depende:` rotos, vencidas, esperas largas y milestones sin `cierra cuando:`. No usa LLM ni escribe nada. `/plan-hoy` lo corre al empezar.
-- `scripts/limpieza-semanal.sh` (sólo macOS) corre los domingos a las 06:00 (en la `limpieza_zona` de `state/config.json`) y deja `reviews/limpieza-semanal-YYYY-MM-DD.md` para aprobar (skill `limpieza-semanal`). Usa `claude -p` en sólo lectura, así que consume cuota. `--dry-run` dice qué decidiría ahora. Log en `~/Library/Logs/planner-limpieza-semanal.log`. En macOS se instala así, desde la raíz del repo:
+- `scripts/limpieza-semanal.sh` (sólo macOS) corre los domingos a las 06:00 (en la `limpieza_zona` de `state/config.json`) y deja `reviews/limpieza-semanal-YYYY-MM-DD.md`; se aplica en el chat con la skill `limpieza-semanal`: lo ya hecho se cierra directo y el resto lo aprobás. Usa `claude -p` en sólo lectura, así que consume cuota. `--dry-run` dice qué decidiría ahora. Log en `~/Library/Logs/planner-limpieza-semanal.log`. En macOS se instala así, desde la raíz del repo:
 
   ```bash
   P=~/Library/LaunchAgents/com.cc-life-planner.limpieza-semanal.plist

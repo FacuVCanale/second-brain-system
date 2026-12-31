@@ -69,9 +69,22 @@ test('un pedido que falla no deja nada a medio guardar ni tira el servidor', asy
   const { dir, port } = await levantar(t);
   const post = (body) => pedir(port, { method: 'POST', ruta: '/api/log/2026-11-04', body: JSON.stringify(body) });
   assert.equal((await post(null)).status, 400);
-  fs.mkdirSync(path.join(dir, 'log', '2026-11-04.md'), { recursive: true }); // el .md no se puede escribir
+  const log = path.join(dir, 'log');
+  const leer = () => fs.readFileSync(path.join(log, '2026-11-04.json'), 'utf8');
+  assert.equal((await post({ task_id: 'a', time_spent_min: 5 })).status, 200);
+  const antes = leer();
+  fs.chmodSync(log, 0o555);
   assert.equal((await post({ task_id: 'a', time_spent_min: 5 })).status, 500);
-  assert.equal(fs.existsSync(path.join(dir, 'log', '2026-11-04.json')), false);
+  fs.chmodSync(log, 0o755);
+  assert.equal(leer(), antes);
+  assert.deepEqual(fs.readdirSync(log).sort(), ['2026-11-04.json', '2026-11-04.md']);
+
+  const larga = '€'.repeat(60000);
+  assert.equal((await post({ task_id: 'b', notes: larga })).status, 200);
+  assert.equal(JSON.parse(leer()).entries[1].notes, larga);
+
+  fs.writeFileSync(path.join(log, `${new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10)}.json`), 'null');
+  assert.equal((await pedir(port, { ruta: '/api/stats' })).status, 200);
 });
 
 test('el tiempo no queda negativo', () => {
@@ -79,6 +92,9 @@ test('el tiempo no queda negativo', () => {
   upsertEntry(log, { task_id: 'a', time_spent_min: 10 });
   upsertEntry(log, { task_id: 'a', time_spent_min: -50 });
   assert.equal(log.entries[0].time_spent_min, 0);
+  log.entries[0].time_spent_min = '45min'; // editar sólo la nota no toca un tiempo que no se entiende
+  upsertEntry(log, { task_id: 'a', time_spent_min: 0, notes: 'x' });
+  assert.equal(log.entries[0].time_spent_min, '45min');
 });
 
 test('las notas se suman, y editar en el viewer no pisa lo que entró por otra vía', () => {
@@ -96,6 +112,7 @@ test('las notas se suman, y editar en el viewer no pisa lo que entró por otra v
   assert.equal(nota('uno\ndel chat', { notes: 'UNO', notes_base: 'uno' }), 'UNO\ndel chat');
   assert.equal(nota('del chat', { notes: 'mía', notes_base: '' }), 'mía\ndel chat');
   assert.equal(nota('uno, llamar', { notes: 'dos', notes_base: 'uno' }), 'uno, llamar\ndos');
+  assert.equal(nota('uno\nB1', { notes: 'uno\nA1', notes_base: 'uno\nA0' }), 'uno\nB1\nA1');
   assert.equal(nota('\nuno', { notes: 'dos', notes_base: '\nuno' }), 'dos');
   assert.equal(nota('a\r\nb', { notes: '', notes_base: 'a\r\nb' }), '');
   assert.equal(nota('otra', { notes: 'mía', notes_base: 'uno' }), 'otra\nmía');         // cambió entera: quedan las dos

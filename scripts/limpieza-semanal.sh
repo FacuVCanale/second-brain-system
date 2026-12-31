@@ -1,6 +1,6 @@
 #!/bin/bash
-# Limpieza semanal de tareas: los domingos a las 06:00 deja en reviews/ una propuesta para que
-# el usuario apruebe (qué cerrar, actualizar, fusionar). No edita state/.
+# Limpieza semanal de tareas: los domingos a las 06:00 deja en reviews/ una propuesta de qué
+# cerrar, actualizar o fusionar, que se aplica en el chat. No edita state/.
 #
 # La llama launchd cada hora (plantilla en scripts/launchd/); la compuerta decide.
 # Corre si la última corrida buena es anterior al último domingo 06:00: así se recupera si la Mac dormía.
@@ -258,4 +258,4 @@ sincronizar push || fallar "drive-sync push (la propuesta quedó en $SALIDA)"
 echo "$AHORA" > "$MARCA"
 rm -f "$FALLOS"
 log "lista: $SALIDA"
-notificar "Limpieza semanal lista" "Para aprobar: $SALIDA"
+notificar "Limpieza semanal lista" "Para aplicar: $SALIDA"

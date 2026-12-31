@@ -12,7 +12,8 @@ function mergeNotes(cur, notes, base) {
   if (cur === base) return notes;
   if (base === '') return unir(notes, cur);
   if (cur.startsWith(`${base}\n`)) return unir(notes, cur.slice(base.length + 1));
-  return unir(cur, notes);
+  const lineas = new Set(cur.split('\n'));
+  return unir(cur, notes.split('\n').filter((l) => !lineas.has(l)).join('\n'));
 }
 
 // upsert key=task_id. time_spent_min se SUMA, status toma el último, notes concat, timestamp último.
@@ -29,7 +30,8 @@ function upsertEntry(log, entry) {
     });
   } else {
     const cur = log.entries[idx];
-    cur.time_spent_min = Math.max(0, (Number(cur.time_spent_min) || 0) + (Number(entry.time_spent_min) || 0));
+    const min = Number(entry.time_spent_min) || 0;
+    if (min || cur.time_spent_min == null) cur.time_spent_min = Math.max(0, (Number(cur.time_spent_min) || 0) + min);
     cur.status = entry.status || cur.status;
     if (entry.notes !== undefined) cur.notes = mergeNotes(String(cur.notes || ''), String(entry.notes || ''), entry.notes_base);
     cur.timestamp = ts;

@@ -26,7 +26,7 @@ Leé [docs/PROYECTOS.md](../../../docs/PROYECTOS.md): define milestones, priorid
 - Cada alerta va al tablero en una línea de `alertas[]`, con lo que hay que hacer: `deadline` para las vencidas, `bloqueador` para las esperas y las dependencias, `cabo-suelto` para el resto. Si ya hay una alerta de ese milestone o esa tarea (espera, vencimiento), se suma ahí, sin repetirla.
 - Un issue cerrado o un PR mergeado es una pista, no un cierre: verificalo como cualquier pendiente (abajo) antes de archivar.
 - Lo que el script dice que no pudo mirar (sin red, sin `gh`) va en una línea. Si sale ≠ 0, seguí con el plan y poné el error como alerta.
-- Si el último `reviews/limpieza-semanal-*.md` no tiene la línea `estado: aplicada`, va una alerta `cabo-suelto`: «limpieza del <fecha> pendiente de aprobar». Se aprueba con la skill `limpieza-semanal`. Si no hay ningún archivo, nada.
+- Si el último `reviews/limpieza-semanal-*.md` no tiene la línea `estado: aplicada`, va una alerta `cabo-suelto`: «limpieza del <fecha> pendiente de aplicar». Se aplica con la skill `limpieza-semanal`. Si no hay ningún archivo, nada.
 
 ## Antes de cada plan, y de cada respuesta que dependa del momento
 
@@ -49,7 +49,7 @@ La actualización más nueva y explícita del usuario prevalece sobre fuentes an
 
 ## Pendientes y reuniones, verificados en su fuente
 
-- **Un pendiente se mira antes de listarlo.** Antes de poner una tarea en el tablero o decir que falta, se busca si ya está hecha: el log, el `## Estado actual` o `## Cierre` de la nota del vault, el repo (commits, el archivo entregado), el mail o el chat. Si está hecha, se archiva (`archivador`) y se cuenta en una línea, sin preguntarle al usuario si la cierra. Sólo si es una tarea compleja y no se sabe si terminó, cambió o se convirtió en otra, se le pregunta en pocas líneas. Si el usuario dice que algo ya está, se verifica en esa fuente y se cierra en el momento; con lo que no se puede verificar se le cree a él.
+- **Un pendiente se mira antes de listarlo.** Antes de poner una tarea en el tablero o decir que falta, se busca si ya está hecha: el `## Estado actual` o `## Cierre` de la nota del vault, el repo (commits, el archivo entregado), el mail o el chat. Un `done` del log solo es una pista: se confirma en otra de esas fuentes o se pregunta. Si está hecha, se archiva (`archivador`) y se cuenta en una línea, sin preguntarle al usuario si la cierra. Sólo si es una tarea compleja y no se sabe si terminó, cambió o se convirtió en otra, se le pregunta en pocas líneas. Si el usuario dice que algo ya está, se verifica en esa fuente y se cierra en el momento; con lo que no se puede verificar se le cree a él.
 - **Una reunión entra si es del usuario.** En un calendario marcado como de equipo en `## Calendarios` de `state/context.md`, un evento entra como reunión del usuario sólo si figura como invitado o la nota del proyecto lo dice. Si no, va como «<calendario>, ocupado (no figura tu invitación)» o no va. El nombre de la reunión es el título del evento; no se adivina con qué reunión se corresponde.
 - **Un dato logístico sale de una fuente o no va.** Dónde es, con qué hay que ir, cómo se presenta, qué llevar: cada uno con su fuente (el anuncio, el mail, el evento). Lo que agrega el agente por su cuenta se dice como sugerencia y por qué, nunca como requisito.
 

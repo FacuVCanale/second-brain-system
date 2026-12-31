@@ -76,7 +76,7 @@ Orden del cuerpo: `## Estado actual`, `## Cierre` si aplica, `## Aprendizajes`, 
 
 El frontmatter sigue `~/second-brain/_meta/taxonomy.md`: `type: project`, `status: active|dormido|cerrado|archived`, `context`, `module`, `repos`, `people`, `companies`, `decisions`, `summary`, `tags`.
 
-Links Planner→Brain son one-way. Ninguna skill edita `Brain/Conventions/` sin confirmación explícita. Un milestone sin tareas abiertas que cumplió su `cierra cuando:` se archiva sin preguntar y se cuenta en una línea; si no lo cumplió, se pregunta si se cierra o tiene una próxima acción nueva. Una nota puede recibir varios milestones: `status: cerrado` requiere todos cerrados (por cumplir su `cierra cuando:` o por el usuario) y checklist completo; de otro modo queda `active` si tiene trabajo vivo, o `dormido`. Nunca borres la nota.
+Links Planner→Brain son one-way. Ninguna skill edita `Brain/Conventions/` sin confirmación explícita. Un milestone sin tareas abiertas que cumplió su `cierra cuando:` se archiva sin preguntar y se cuenta en una línea; si lo cumplió y le quedan tareas abiertas, se le propone el cierre al usuario; si no lo cumplió, se pregunta si se cierra o tiene una próxima acción nueva. Una nota puede recibir varios milestones: `status: cerrado` requiere todos cerrados (por cumplir su `cierra cuando:` o por el usuario) y checklist completo; de otro modo queda `active` si tiene trabajo vivo, o `dormido`. Nunca borres la nota.
 
 ## Plan diario
 

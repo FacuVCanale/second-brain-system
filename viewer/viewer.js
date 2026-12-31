@@ -1,13 +1,15 @@
 // cc-life-planner viewer — vista del día
 (() => {
   const state = {
-    currentDate: todayISO(),
+    currentDate: todayISO(), // el día que se ve
+    target: todayISO(),      // el último pedido, que puede estar cargando
     plan: null,
     log: null,
     dates: { plans: [], logs: [] },
     expanded: null, // task_id de la card expandida (para mostrar el form de logueo)
     loading: 0,     // número de la última carga pedida; una anterior que llega tarde se descarta
-    saving: false,
+    busy: false,    // cargando o guardando: el tablero no se toca
+    logError: null,
   };
 
   function ahoraBA() { return new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 19); } // Buenos Aires
@@ -36,16 +38,18 @@
   }
 
   async function loadDay(date) {
-    if (state.saving || !descartarCambios()) {
+    if (state.saving || (!state.busy && !descartarCambios())) {
       document.getElementById('date-picker').value = state.currentDate;
       return;
     }
     const turno = ++state.loading;
+    state.target = date;
+    ocupado(true);
     // La fecha cambia recién con el día en pantalla: lo que se guarda va al día que se ve.
     try {
-      const [planR, logR] = await Promise.all([api(`/api/plan/${date}`), api(`/api/log/${date}`)]);
+      const [planR, logR] = await Promise.all([api(`/api/plan/${date}`), api(`/api/log/${date}`).catch((e) => ({ data: null, error: e.message }))]);
       if (turno !== state.loading) return;
-      Object.assign(state, { currentDate: date, expanded: null, plan: planR.ok ? planR.data : null, log: logR.data });
+      Object.assign(state, { currentDate: date, expanded: null, plan: planR.ok ? planR.data : null, log: logR.data, logError: logR.error });
       render();
     } catch (e) {
       if (turno !== state.loading) return;
@@ -53,19 +57,26 @@
       document.getElementById('date-picker').value = date;
       document.getElementById('brief').innerHTML = `<div class="error">No se pudo mostrar el ${escapeHtml(date)}: ${escapeHtml(e.message)}</div>`;
     }
+    ocupado(false);
   }
 
-  // form abierto: qué muestra de la entrada del log y si tiene cambios sin guardar
-  const openForm = () => document.querySelector('.tl-form');
+  function ocupado(si) {
+    state.busy = si;
+    document.getElementById('brief').inert = si;
+  }
+
+  // ¿el form tiene algo escrito que no se guardó?
   function formSucio(form) {
     const e = entryByTaskId()[form.dataset.taskId];
     const { time_spent_min: time, status, notes } = form.elements;
-    return time.value !== time.defaultValue || notes.value !== notes.defaultValue || status.value !== (e?.status || 'done');
+    return time.value !== time.defaultValue || time.validity.badInput
+      || notes.value !== notes.defaultValue || status.value !== String(e?.status || 'done');
   }
+  const hayCambios = () => [...document.querySelectorAll('.tl-form')].some(formSucio);
   function descartarCambios() {
-    const form = openForm();
-    return !form || !formSucio(form) || window.confirm('Hay cambios sin guardar. ¿Los descarto?');
+    return !hayCambios() || window.confirm('Hay cambios sin guardar. ¿Los descarto?');
   }
+  window.addEventListener('beforeunload', (ev) => { if (state.saving || hayCambios()) ev.preventDefault(); });
 
   function actualByTaskId() {
     const map = {};
@@ -84,6 +95,7 @@
   function render() {
     document.getElementById('date-picker').value = state.currentDate;
     renderBrief();
+    if (state.logError) document.getElementById('brief').insertAdjacentHTML('afterbegin', `<div class="error">No se pudo leer lo registrado: ${escapeHtml(state.logError)}</div>`);
   }
 
   // helper: color de categoría desde plan.categories
@@ -250,14 +262,16 @@
   // form de logueo embebido en cards con task_id (reusa POST /api/log vía el submit handler global)
   function renderLogForm(taskId, entry) {
     const e = entry || {};
+    const min = e.time_spent_min == null ? NaN : Number(e.time_spent_min);
+    const estado = String(e.status || 'done');
     return `
       <div class="tl-detail">
         <form class="tl-form" data-task-id="${escapeHtml(taskId)}" onsubmit="return false">
-          <label>tiempo real: <input type="number" name="time_spent_min" min="0" step="5" value="${e.time_spent_min ?? ''}" placeholder="min" /></label>
+          <label>tiempo real: <input type="number" name="time_spent_min" min="0" step="5" value="${Number.isFinite(min) ? min : ''}" placeholder="min" /></label>
           <label>status:
             <select name="status">
-              ${[...new Set(['done', 'partial', 'deferred', 'skipped', e.status || 'done'])]
-                .map((s) => `<option value="${escapeHtml(s)}" ${s === (e.status || 'done') ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+              ${[...new Set(['done', 'partial', 'deferred', 'skipped', estado])]
+                .map((s) => `<option value="${escapeHtml(s)}" ${s === estado ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('')}
             </select>
           </label>
           <textarea name="notes" placeholder="notas (opcional)">\n${escapeHtml(e.notes || '')}</textarea>
@@ -290,8 +304,11 @@
     state.expanded = state.expanded === taskId ? null : taskId;
     render();
   }
+  // un click que empezó en el form (seleccionar texto y soltar afuera) tampoco togglea
+  let empezoEnForm = false;
+  document.addEventListener('pointerdown', (ev) => { empezoEnForm = !!ev.target.closest('.tl-form'); });
   document.addEventListener('click', (ev) => {
-    if (ev.target.closest('.tl-form')) return;             // clicks dentro del form no togglean
+    if (ev.target.closest('.tl-form') || empezoEnForm) return; // clicks dentro del form no togglean
     const card = ev.target.closest('.loggable[data-task-id]');
     if (card) toggleCard(card);
   });
@@ -307,14 +324,14 @@
   // navegación
   function navigatePrev() {
     const all = [...new Set([...state.dates.plans, ...state.dates.logs])].sort();
-    const before = all.filter((d) => d < state.currentDate);
-    const target = before.length ? before[before.length - 1] : shiftDate(state.currentDate, -1);
+    const before = all.filter((d) => d < state.target);
+    const target = before.length ? before[before.length - 1] : shiftDate(state.target, -1);
     loadDay(target);
   }
   function navigateNext() {
     const all = [...new Set([...state.dates.plans, ...state.dates.logs])].sort();
-    const after = all.filter((d) => d > state.currentDate);
-    const target = after.length ? after[0] : shiftDate(state.currentDate, 1);
+    const after = all.filter((d) => d > state.target);
+    const target = after.length ? after[0] : shiftDate(state.target, 1);
     loadDay(target);
   }
 
@@ -329,10 +346,13 @@
     const date = state.currentDate;
     const cur = entryByTaskId()[taskId];
     const { time_spent_min: time, status, notes } = form.elements;
+    if (time.validity.badInput) return time.reportValidity();
     // el input muestra el TOTAL; vacío es «no lo toqué»
     const delta = time.value === '' ? 0 : Math.max(0, Number(time.value)) - (Number(time.defaultValue) || 0);
 
+    const timestamp = `${ahoraBA()}-03:00`;
     state.saving = true;
+    ocupado(true);
     btn.disabled = true;
     btn.textContent = 'guardando…';
     try {
@@ -344,19 +364,26 @@
           time_spent_min: delta,
           status: status.value !== (cur ? cur.status : 'done') ? status.value : undefined,
           ...(notes.value !== notes.defaultValue && { notes: notes.value, notes_base: String(cur?.notes || '') }),
-          timestamp: `${ahoraBA()}-03:00`,
+          timestamp,
         }),
       });
       const log = await res.json();
       if (!res.ok) throw new Error(log.error || res.status);
-      if (date === state.currentDate) { // salvo que un día pedido antes haya terminado de cargar
+      state.log = log;
+      render();
+    } catch (e) {
+      // Si se cortó la respuesta pero quedó guardado, reintentar sumaría dos veces.
+      const log = await api(`/api/log/${date}`).then((x) => x.data, () => null);
+      const guardado = log?.entries.find((x) => x.task_id === taskId);
+      if (guardado?.timestamp === timestamp && timestamp !== cur?.timestamp) {
         state.log = log;
         render();
+      } else {
+        alert('No se guardó: ' + e.message);
       }
-    } catch (e) {
-      alert('error guardando: ' + e.message);
     } finally {
       state.saving = false;
+      ocupado(false);
       btn.disabled = false;
       btn.textContent = 'guardar';
     }
@@ -375,7 +402,12 @@
   document.getElementById('btn-prev').addEventListener('click', navigatePrev);
   document.getElementById('btn-next').addEventListener('click', navigateNext);
   document.getElementById('btn-today').addEventListener('click', () => loadDay(todayISO()));
-  document.getElementById('date-picker').addEventListener('change', (e) => loadDay(e.target.value));
+  // Al tipear una fecha hay un change por dígito: con cambios sin guardar, se espera a que termine.
+  let fechaTimer;
+  document.getElementById('date-picker').addEventListener('change', ({ target }) => {
+    clearTimeout(fechaTimer);
+    fechaTimer = setTimeout(() => target.value && loadDay(target.value), hayCambios() ? 800 : 0);
+  });
   document.getElementById('btn-day').addEventListener('click', () => switchView('day'));
   document.getElementById('btn-projects').addEventListener('click', () => switchView('projects'));
   document.getElementById('btn-stats').addEventListener('click', () => switchView('stats'));

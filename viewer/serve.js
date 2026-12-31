@@ -72,6 +72,18 @@ function readLog(file, date) {
   return log && Array.isArray(log.entries) ? log : null;
 }
 
+// Escribe al lado y renombra: si falla a mitad de camino, el archivo que estaba queda entero.
+function writeAtomic(file, text) {
+  const tmp = `${file}.tmp`;
+  try {
+    fs.writeFileSync(tmp, text);
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
+}
+
 function listDates(dir) {
   if (!fs.existsSync(dir)) return [];
   return fs
@@ -110,7 +122,7 @@ function computeStats(days) {
     const planFile = path.join(PLANS, `${date}.json`);
     const logFile = path.join(LOG, `${date}.json`);
     if (fs.existsSync(planFile)) plans.push(readJsonSafe(planFile, null));
-    if (fs.existsSync(logFile)) logs[date] = readJsonSafe(logFile, { date, entries: [] });
+    if (fs.existsSync(logFile)) logs[date] = readLog(logFile, date) || { date, entries: [] };
   }
 
   // índice task_id -> {category, module} desde todos los planes de la ventana
@@ -229,7 +241,8 @@ const server = http.createServer((req, res) => {
   if (m && req.method === 'GET') {
     const file = path.join(PLANS, `${m[1]}.json`);
     if (!fs.existsSync(file)) return send(res, 404, { error: 'no plan for date', date: m[1] });
-    return send(res, 200, readJsonSafe(file, {}));
+    const plan = readJsonSafe(file, null);
+    return plan ? send(res, 200, plan) : send(res, 500, { error: `plans/${m[1]}.json está roto` });
   }
 
   // /api/log/:date  (GET / POST)
@@ -248,6 +261,7 @@ const server = http.createServer((req, res) => {
 
     if (req.method === 'POST') {
       let body = '';
+      req.setEncoding('utf8');
       req.on('data', (c) => (body += c));
       req.on('end', () => {
         let entry;
@@ -259,16 +273,17 @@ const server = http.createServer((req, res) => {
         if (!entry || !entry.task_id) return send(res, 400, { error: 'task_id required' });
         const log = readLog(file, date);
         if (!log) return send(res, 500, roto);
+        let md;
         try {
           upsertEntry(log, entry);
-          const plan = readJsonSafe(path.join(PLANS, `${date}.json`), null);
+          md = regenLogMd(log, readJsonSafe(path.join(PLANS, `${date}.json`), null));
           fs.mkdirSync(LOG, { recursive: true });
-          // El JSON va último: es la fuente, así que un error antes de escribirlo es «no se guardó».
-          fs.writeFileSync(mdFile, regenLogMd(log, plan));
-          fs.writeFileSync(file, JSON.stringify(log, null, 2) + '\n');
+          writeAtomic(file, JSON.stringify(log, null, 2) + '\n');
         } catch (e) {
           return send(res, 500, { error: e.message });
         }
+        // El .md se rehace entero en cada guardado: si falla, lo registrado ya está en el JSON.
+        try { writeAtomic(mdFile, md); } catch (e) { console.error(`${mdFile}: ${e.message}`); }
         return send(res, 200, log);
       });
       return;
