@@ -111,6 +111,6 @@ Because the best second brain is the one you'll still have in ten years. Markdow
 
 ---
 
-Built and maintained by [**Facu** (@FacuVCanale](https://github.com/FacuVCanale)). Released under [MIT](LICENSE) — fork it, steal it, make it yours.
+Built and maintained by [**Facu** (@FacuVCanale)](https://github.com/FacuVCanale). Released under [MIT](LICENSE) — fork it, steal it, make it yours.
 
 *If this helped you build a system that actually sticks, a ⭐ on the repo means a lot.*

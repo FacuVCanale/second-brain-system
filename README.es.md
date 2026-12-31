@@ -111,6 +111,6 @@ Porque el mejor second brain es el que vas a seguir teniendo en diez años. Mark
 
 ---
 
-Hecho y mantenido por [**Facu** (@FacuVCanale](https://github.com/FacuVCanale)). Publicado bajo [MIT](LICENSE) — forkealo, robátelo, hacelo tuyo.
+Hecho y mantenido por [**Facu** (@FacuVCanale)](https://github.com/FacuVCanale). Publicado bajo [MIT](LICENSE) — forkealo, robátelo, hacelo tuyo.
 
 *Si esto te ayudó a armar un sistema que de verdad te queda, una ⭐ en el repo significa mucho.*
