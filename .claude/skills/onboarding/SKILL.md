@@ -16,7 +16,7 @@ La guía es [docs/setup.es.md](../../../docs/setup.es.md): leela entera antes de
 3. **Preguntá una vez qué quiere armar:** sólo el planner; el planner con el vault y el agente (lo recomendado); o todo, con las fuentes que use. Lo que ya está no se vuelve a ofrecer. Si no hay nada para instalar, pasá a «Inicio».
 4. **De a una parte, en el orden de la guía.** La parte 4, «Tus datos», es todo lo de abajo, desde «Inicio» hasta «Bootstrap», menos «Fuentes de la entrada», que va con la parte 5. Después siguen las copias y la primera vuelta. Antes de cada parte, una línea con qué es y qué cambia. Al terminarla, `python3 scripts/setup.py` otra vez: si algo de esa parte quedó en ✗, se arregla antes de seguir, salvo que el usuario la saltee.
 5. **Lo que toca su máquina se muestra antes y se hace con su sí:** instalar un programa, `setup.py agente` (cambia `~/.claude` para todas sus sesiones: primero `--dry-run`), y `setup.py vault` si en `~/second-brain` ya hay algo.
-6. **Lo que sólo puede hacer el usuario** se le pide de a una cosa, y se espera: entrar a su cuenta de GitHub, escanear el QR de WhatsApp, crear su clave de Google para la copia en Drive y autorizarla, dar permisos de micrófono, instalar los plugins desde Obsidian. Los comandos interactivos los corre en su terminal. No le pidas contraseñas ni códigos.
+6. **Lo que sólo puede hacer el usuario** se le pide de a una cosa, y se espera: entrar a su cuenta de GitHub, escanear el QR de WhatsApp, conectar sus cuentas de Google en claude.ai, crear su clave de Google para la copia en Drive y autorizarla, dar permisos de micrófono, instalar los plugins desde Obsidian. Los comandos interactivos los corre en su terminal. No le pidas contraseñas ni códigos.
 7. **Antes de WhatsApp**, decile el riesgo que cuenta la guía. Antes de crear el repo del vault en GitHub, que va privado y que primero se commitea lo nuevo; después, `python3 scripts/setup.py` dice si quedó público o si falta subir algo.
 8. **La zona horaria, antes de cargar datos.** Si no vive en Buenos Aires, ofrecé el cambio que explica la guía, en un fork suyo.
 9. **Si adapta el schema**, cambiá `~/second-brain/_meta/taxonomy.md` con lo que cuente de su vida, sin inventar listas largas. Los títulos de las secciones de un proyecto no se cambian: los leen los scripts.
@@ -52,7 +52,7 @@ Todas son opcionales; ofrecelas juntas y configurá sólo las que quiera:
 
 - **WhatsApp** (con `wacli` ya vinculado): `wacli chats list --json --limit 1000` da nombre y JID (sin `--limit` muestra 50); armá `state/chats.txt` con el formato de `examples/chats.example.txt`, sólo con los chats que el usuario elige.
 - **Reuniones grabadas con Yogurt**: se detectan solas.
-- **Mail**: con qué cuenta y por dónde se entra, en `## Entrada` de `state/context.md`.
+- **Mail**: qué cuentas y por dónde se entra a cada una, en `## Entrada` de `state/context.md`.
 - **Vault y agentes**: `panorama` en `state/config.json`.
 
 En `state/context.md`, `## Entrada` dice qué no se guarda, `## Panorama` qué no se abre ni se cuenta, `## Reuniones` las carpetas de la app y los nombres que la transcripción escribe mal, y `## Herramientas propias`, las skills propias que hay que usar.

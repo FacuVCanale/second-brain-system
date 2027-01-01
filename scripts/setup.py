@@ -6,9 +6,9 @@
     python3 scripts/setup.py agente      conecta Claude Code con el vault, para todas las carpetas
     ... --dry-run                        dice qué haría, sin escribir nada
 
-`agente` toca cuatro cosas de la configuración de Claude Code, y cada una se saltea con `--sin <cual>`: `skills` (cinco enlaces a este repo),
-`hooks` (dos entradas en settings.json, con copia antes), `mcp` (el servidor que lee y escribe el vault) y `claude-md` (una
-sección al final de CLAUDE.md, con copia antes). Guía completa: docs/setup.es.md. Sólo stdlib.
+`agente` toca cinco cosas de la configuración de Claude Code, y cada una se saltea con `--sin <cual>`: `skills` (cinco enlaces a este repo),
+`hooks` (dos entradas en settings.json, con copia antes), `mail` (ahí mismo, las reglas que no dejan mandar ni borrar por el
+conector de Gmail), `mcp` (el servidor que lee y escribe el vault) y `claude-md` (una sección al final de CLAUDE.md, con copia antes). Guía completa: docs/setup.es.md. Sólo stdlib.
 """
 import argparse
 import json
@@ -37,6 +37,8 @@ CARPETAS = ("People", "Companies", "Projects", "Meetings", "Notes", "Inbox", "Ar
             "Library/Datasets", "Library/Concepts", "Brain/Decisions", "Brain/Stack", "_meta/Attachments")
 CLAVES = (".env", ".env.*", "**/.obsidian/plugins/*/data.json", "**/.claude/settings.local.json")  # lo que suele guardar alguna, en cualquier carpeta
 MARCA = "<!-- second-brain-system -->"
+# El asterisco de «Gmail*» es por las otras cuentas: cada una llega como un conector más, «Gmail» y unas letras. Un filtro sigue escondiendo mails después de la sesión.
+MAIL = tuple(f"mcp__claude_ai_Gmail*__*{x}*" for x in ("send", "reply", "forward", "create_filter", "trash", "spam"))
 MCP = ("npx", "-y", "@bitbonsai/mcpvault@latest")
 
 PRIMER_COMMIT = tuple(("git", "-C", str(VAULT), *a) for a in (("init",), ("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "-A", "."), ("commit", "-m", "Vault inicial")))
@@ -342,6 +344,12 @@ def la_pone(s):
     return roto(enlace) and os.readlink(enlace).endswith(f".claude/skills/{s}") or not (enlace.exists() or enlace.is_symlink())
 
 
+def reglas_que_faltan(ajustes):
+    permisos = ajustes.get("permissions")
+    puestas = permisos.get("deny") if isinstance(permisos, dict) else None
+    return [x for x in MAIL if x not in (puestas if isinstance(puestas, list) else ())]
+
+
 def agente():
     falta = "python3 scripts/setup.py agente"
     sin = [s for s in SKILLS if not (CLAUDE / "skills" / s / "SKILL.md").exists()]
@@ -359,6 +367,7 @@ def agente():
         yield NO, "los hooks están apagados", f"sacá `disableAllHooks` de {CLAUDE / 'settings.json'}"
     for (evento, _, script, _), nombre in zip(hooks(), ("aviso al cerrar sin anotar", "control de las convenciones")):
         yield SI if hook_puesto(ajustes, evento, script) else NO, f"hook: {nombre}", falta
+    yield SI if not reglas_que_faltan(ajustes) else NO, "el conector de Gmail no puede mandar ni borrar", falta
     yield SI if mcp_puesto() else NO, "el vault como herramienta (MCP)", falta
     md = CLAUDE / "CLAUDE.md"
     texto = md.read_text(encoding="utf-8", errors="replace") if md.exists() else ""
@@ -551,18 +560,33 @@ def poner_skills(seco):
             enlace.symlink_to(origen, target_is_directory=True)
 
 
-def poner_hooks(seco):
+def poner_ajustes(seco, sin):
+    """Los hooks y las reglas del mail van en el mismo archivo: una sola escritura y una sola copia."""
+    partes = [f for nombre, f in (("hooks", sumar_hooks), ("mail", sumar_mail)) if nombre not in sin]
+    if not partes:
+        return 0
     archivo = de_verdad(CLAUDE / "settings.json")
     texto = leer(archivo)
     try:
         ajustes = json.loads("no" if texto is None else texto.strip() or "{}")
-        actuales = ajustes.get("hooks") or {}
-        if not all(isinstance(actuales.get(e) or [], list) for e, *_ in hooks()):
+        hoy, permisos = ajustes.get("hooks") or {}, ajustes.get("permissions") or {}
+        if not all(isinstance(x or [], list) for x in (*(hoy.get(e) for e, *_ in hooks()), permisos.get("deny"))):
             raise ValueError
     except (ValueError, AttributeError):
-        print(f"  hooks: no entiendo {archivo}; no lo toco")
+        print(f"  {' y '.join(x for x in ('hooks', 'mail') if x not in sin)}: no entiendo {archivo}; no lo toco")
         return 1
     antes = json.dumps(ajustes)
+    for sumar in partes:
+        sumar(ajustes)
+    if not seco and json.dumps(ajustes) != antes:
+        nuevo = json.dumps(ajustes, ensure_ascii=False, indent=2)
+        if nuevo != nuevo.encode("utf-8", "replace").decode():  # un emoji cortado a la mitad: sólo se puede escribir como \ud83d
+            nuevo = json.dumps(ajustes, indent=2)
+        escribir(archivo, nuevo + "\n")
+    return 0
+
+
+def sumar_hooks(ajustes):
     faltan = [h for h in hooks() if not hook_puesto(ajustes, h[0], h[2])]
     for evento, matcher, script, arg in faltan:
         if not script.exists():
@@ -579,12 +603,14 @@ def poner_hooks(seco):
         grupo = {**({"matcher": matcher} if matcher else {}), "hooks": [orden]}
         ajustes["hooks"] = ajustes.get("hooks") or {}
         ajustes["hooks"][evento] = [*(ajustes["hooks"].get(evento) or []), grupo]
-    if not seco and json.dumps(ajustes) != antes:
-        nuevo = json.dumps(ajustes, ensure_ascii=False, indent=2)
-        if nuevo != nuevo.encode("utf-8", "replace").decode():  # un emoji cortado a la mitad: sólo se puede escribir como \ud83d
-            nuevo = json.dumps(ajustes, indent=2)
-        escribir(archivo, nuevo + "\n")
-    return 0
+
+
+def sumar_mail(ajustes):
+    faltan = reglas_que_faltan(ajustes)
+    if faltan:
+        print(f"  + mail: {len(faltan)} reglas para que el conector de Gmail no mande ni borre")
+        permisos = ajustes["permissions"] = ajustes.get("permissions") or {}
+        permisos["deny"] = [*(permisos.get("deny") or []), *faltan]
 
 
 def poner_mcp(seco):
@@ -631,7 +657,7 @@ def conectar_agente(seco, sin):
         return 1
     print(f"{CLAUDE}:")
     mal = 0
-    for nombre, poner in (("skills", poner_skills), ("hooks", poner_hooks), ("mcp", poner_mcp), ("claude-md", poner_claude_md)):
+    for nombre, poner in (("skills", poner_skills), ("settings.json", lambda seco: poner_ajustes(seco, sin)), ("mcp", poner_mcp), ("claude-md", poner_claude_md)):
         if nombre not in sin:
             try:
                 mal |= poner(seco) or 0
@@ -646,7 +672,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("que", nargs="?", choices=("estado", "vault", "agente"), default="estado")
     ap.add_argument("--dry-run", action="store_true", help="dice qué haría, sin escribir")
-    ap.add_argument("--sin", action="append", default=[], choices=("skills", "hooks", "mcp", "claude-md"),
+    ap.add_argument("--sin", action="append", default=[], choices=("skills", "hooks", "mail", "mcp", "claude-md"),
                     help="sólo con `agente`: qué saltear; se puede repetir")
     a = ap.parse_args()
     if a.que == "vault":

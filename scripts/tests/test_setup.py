@@ -1,6 +1,7 @@
 """python3 -m unittest discover -s scripts/tests"""
 
 import contextlib
+import fnmatch
 import importlib.util
 import io
 import json
@@ -659,7 +660,7 @@ class Agente(Base):
         self.assertEqual(self.codigo, 1)
         self.assertFalse(self.claude.exists())
 
-    def test_conecta_las_cuatro_cosas(self):
+    def test_conecta_las_cinco_cosas(self):
         self.correr("agente")
         self.assertEqual((self.claude / "skills/entrada").resolve(), REPO / ".claude/skills/entrada")
         self.assertEqual(self.mcp[0][-1], str(self.vault))
@@ -723,7 +724,7 @@ class Agente(Base):
         for hooks, sirve in ((None, True), ([], True), ({"Stop": None}, True), ({"Stop": [None, {"hooks": [{"command": None}, {"command": "[ -f 'x ] || exit 0; exec python3 x"}]}]}, True),
                              ({"Stop": 5}, False), ({"Stop": {"a": 1}}, False), ("x", False)):
             with self.subTest(hooks):
-                texto = json.dumps({"hooks": hooks})
+                texto = json.dumps({"hooks": hooks, "permissions": {"deny": ["Read(./.env)"]}})
                 self.ajustes.write_text(texto)
                 self.correr()  # mirar tampoco se cae
                 self.correr("agente")
@@ -862,8 +863,47 @@ class Agente(Base):
         self.correr("agente")
         self.assertEqual(len(json.loads(self.ajustes.read_text())["hooks"]["Stop"]), 1)
 
+    def test_el_conector_de_gmail_no_manda_ni_borra(self):
+        # las 30 que publica gmailmcp.googleapis.com (1/1/2027); la segunda cuenta llega con unas letras atrás
+        quedan = ("create_draft update_draft list_drafts get_draft get_thread get_message search_threads label_thread unlabel_thread "
+                  "apply_sensitive_thread_label list_labels label_message update_message_labels unlabel_message "
+                  "apply_sensitive_message_label create_label update_label list_filters").split()
+        salen = ("send_message reply forward trash_thread untrash_thread mark_thread_spam unmark_thread_spam trash_message "
+                 "untrash_message mark_message_spam unmark_message_spam create_filter").split()
+        self.correr("agente")
+        reglas = json.loads(self.ajustes.read_text())["permissions"]["deny"]
+        for cuenta in ("claude_ai_Gmail", "claude_ai_Gmail_1a2b3c4d"):
+            sale = {x for x in quedan + salen if any(fnmatch.fnmatchcase(f"mcp__{cuenta}__{x}", r) for r in reglas)}
+            self.assertEqual(sale, set(salen))
+        self.assertFalse([x for x in ("mcp__claude_ai_Google_Calendar__create_event", "mcp__otro__send_message", "SendMessage")
+                          if any(fnmatch.fnmatchcase(x, r) for r in reglas)])
+
+    def test_las_reglas_del_mail_se_suman_a_las_que_habia(self):
+        self.claude.mkdir()
+        for permisos, antes in (({"allow": ["Read"], "deny": ["Read(./.env)", self.s.MAIL[0]]}, ["Read(./.env)", self.s.MAIL[0]]),
+                                ({"deny": None}, []), (None, []), ([], [])):
+            with self.subTest(permisos):
+                self.ajustes.write_text(json.dumps({"permissions": permisos}))
+                self.assertIn(self.s.NO, [m for m, n, _ in self.s.agente() if "Gmail" in n])
+                self.correr("agente", "--sin", "hooks")
+                nuevo = json.loads(self.ajustes.read_text())
+                self.assertEqual(nuevo["permissions"]["deny"], antes + [r for r in self.s.MAIL if r not in antes])
+                self.assertEqual(nuevo["permissions"].get("allow"), (permisos or {}).get("allow"))
+                self.assertNotIn("hooks", nuevo)
+        for permisos in ("x", {"deny": "Read"}, {"deny": {"a": 1}}):
+            with self.subTest(permisos):
+                texto = json.dumps({"permissions": permisos})
+                self.ajustes.write_text(texto)
+                self.correr()  # mirar tampoco se cae
+                self.correr("agente")
+                self.assertEqual((self.codigo, self.ajustes.read_text()), (1, texto))
+
+    def test_sin_mail(self):
+        self.correr("agente", "--sin", "mail")
+        self.assertEqual(list(json.loads(self.ajustes.read_text())), ["hooks"])
+
     def test_sin(self):
-        self.correr("agente", "--sin", "hooks", "--sin", "mcp", "--sin", "claude-md")
+        self.correr("agente", "--sin", "hooks", "--sin", "mail", "--sin", "mcp", "--sin", "claude-md")
         self.assertTrue((self.claude / "skills/entrada").exists())
         self.assertFalse(self.ajustes.exists() or self.mcp or (self.claude / "CLAUDE.md").exists())
 

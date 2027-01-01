@@ -100,12 +100,13 @@ python3 scripts/setup.py agente --dry-run
 python3 scripts/setup.py agente
 ```
 
-El primero muestra qué va a cambiar y el segundo lo hace. Toca cuatro cosas de la configuración de Claude Code, y vale para todas tus sesiones, no sólo las de este repo:
+El primero muestra qué va a cambiar y el segundo lo hace. Toca cinco cosas de la configuración de Claude Code, y vale para todas tus sesiones, no sólo las de este repo:
 
 | Qué | Para qué | Cómo se saltea |
 |---|---|---|
 | **Skills** | usar `entrada`, `panorama`, `second-brain`, `yogurt-os` y `escuchar-audios` desde cualquier carpeta. Son enlaces a este repo: con un `git pull` quedan al día | `--sin skills` |
 | **Hooks** | dos avisos automáticos, abajo. Antes de tocar tu `settings.json`, deja una copia al lado | `--sin hooks` |
+| **Mail** | que el agente no pueda mandar ni borrar mails por el conector de Gmail, en ninguna cuenta ([detalle](#calendario-y-mail)). Son seis reglas, también en `settings.json` | `--sin mail` |
 | **MCP** | [`mcpvault`](https://github.com/bitbonsai/mcpvault), que le da al agente búsqueda y edición de notas | `--sin mcp` |
 | **CLAUDE.md** | una sección al final, que le dice que el vault existe y cuándo abrirlo. También deja una copia | `--sin claude-md` |
 
@@ -117,7 +118,7 @@ Los dos hooks:
   - Los chats que lee `/entrada` no cuentan, porque los anota ella.
 - **Al editar una convención.** Si dejó de ser corta, le dice al agente qué mover a una lección.
 
-Para sacar todo: borrá los cinco enlaces de `~/.claude/skills/`, las dos entradas de `settings.json` que nombran `vault-al-dia.py` y `check_conventions.py`, la sección de `CLAUDE.md`, y corré `claude mcp remove --scope user second-brain`.
+Para sacar todo: borrá los cinco enlaces de `~/.claude/skills/`, las dos entradas de `settings.json` que nombran `vault-al-dia.py` y `check_conventions.py`, las seis reglas de `permissions.deny` que empiezan con `mcp__claude_ai_Gmail*`, la sección de `CLAUDE.md`, y corré `claude mcp remove --scope user second-brain`.
 
 ## 4. Tus datos
 
@@ -170,7 +171,11 @@ Para llevar al vault un chat entero, con audios y fotos, está [`wa2vault`](http
 
 ### Calendario y mail
 
-Se conectan en [claude.ai/customize/connectors](https://claude.ai/customize/connectors): Google Calendar, y Gmail o Microsoft 365. Si entraste a Claude Code con tu plan de Claude, y no con una clave de la API, aparecen solos; `/mcp` muestra cuáles están. En `state/context.md` se anota qué calendarios mirar y con qué cuenta.
+Se conectan en [claude.ai/customize/connectors](https://claude.ai/customize/connectors): Google Calendar, y Gmail o Microsoft 365. Si entraste a Claude Code con tu plan de Claude, y no con una clave de la API, aparecen solos; `/mcp` muestra cuáles están. En `state/context.md` se anota qué calendarios mirar y qué cuentas de mail leer.
+
+**Más de una cuenta de Google.** En cada conector, «Add another account», una vez por cuenta. Está [en beta](https://claude.com/changelog/connect-multiple-google-accounts) para los planes Free, Pro y Max. Después abrí una sesión nueva y fijate en `/mcp` que estén todas.
+
+**Lo que el agente puede hacer con tu mail.** El conector de Gmail también manda, tira a la papelera, marca spam y crea filtros, que siguen escondiendo mails después de la sesión. En Claude Code, `setup.py agente` le saca todo eso: le quedan leer, etiquetar, archivar y dejar borradores, que mandás vos. En claude.ai y en las apps esas reglas no corren.
 
 Si tu mail no tiene conector, está la extensión [Claude in Chrome](https://code.claude.com/docs/en/chrome): el agente lo lee en tu navegador, con tu sesión ya abierta. Para que la use, abrí Claude Code con `claude --chrome`. Anotalo en `## Entrada` de `state/context.md`, con «sólo leer».
 
