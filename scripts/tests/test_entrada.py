@@ -415,24 +415,26 @@ class Entrada(unittest.TestCase):
         self.ms[J], self.reus = [msg("a", -3, "uno")], [reu("aaaa1111-1", -1)]
         self.assertEqual(self.dia(0, "--mail", "Yo@x"), {"": -7})
         self.ms[J].append(msg("b", 20, "dos"))
-        self.assertEqual(self.dia(1), {"yo@x": 0, "": -6})
+        self.assertEqual(self.dia(1), {"yo@x": 0, "": -7})
         texto = self.lote.with_suffix(".md").read_text()
         self.assertIn("## Reuniones\n\nnada nuevo", texto)
         self.assertEqual([x[-3:] for x in texto.splitlines() if "Ana: " in x and "(ya visto)" not in x], ["dos"])
 
     def test_una_cuenta_de_mail_que_no_se_leyo_entera_sale_desde_donde_estaba(self):
         self.dia(0, "--mail", "yo@x", "--falto", "uni@x")  # nunca se había leído: no pierde su primera semana
-        self.assertEqual(self.dia(1, "--mail", "yo@x", "--falto", "uni@x"), {"yo@x": 0, "uni@x": -7, "": -6})
-        self.assertEqual(self.dia(20, "--mail", "yo@x"), {"yo@x": 1, "uni@x": -7, "": 13})  # sin nombrarla, tampoco avanza
-        self.assertEqual(self.dia(21, "--mail", "uni@x"), {"yo@x": 20, "uni@x": -7, "": 14})
-        self.assertEqual(self.dia(22), {"yo@x": 20, "uni@x": 21, "": 15})
+        self.assertEqual(self.dia(1, "--mail", "yo@x", "--falto", "uni@x"), {"yo@x": 0, "uni@x": -7, "": -7})
+        self.assertEqual(self.dia(20, "--mail", "yo@x"), {"yo@x": 1, "uni@x": -7, "": -6})  # sin nombrarla, tampoco avanza
+        self.assertEqual(self.dia(21, "--mail", "uni@x"), {"yo@x": 20, "uni@x": -7, "": 13})
+        self.assertEqual(self.dia(22), {"yo@x": 20, "uni@x": 21, "": 14})
         self.assertIn("Mail, uni@x: hasta", self.correr("estado"))
 
     def test_una_cuenta_nueva_no_pierde_su_primera_semana_si_la_corrida_se_corta(self):
         self.dia(0, "--mail", "yo@x")
-        self.assertEqual(self.dia(1), {"yo@x": 0, "": -6})  # se cortó: no se marcó ninguna
-        self.assertEqual(self.dia(10, "--mail", "yo@x", "--mail", "uni@x"), {"yo@x": 0, "": -6})
-        self.assertEqual(self.dia(11), {"yo@x": 10, "uni@x": 10, "": 4})
+        viejo = self.lote
+        self.assertEqual(self.dia(1), {"yo@x": 0, "": -7})  # se cortó: no se marcó ninguna
+        self.correr("hecho", viejo, "--mail", "yo@x")  # cerrar uno de antes de sumarla no le corre la fecha
+        self.assertEqual(self.dia(10, "--mail", "yo@x", "--mail", "uni@x"), {"yo@x": 0, "": -7})
+        self.assertEqual(self.dia(11), {"yo@x": 10, "uni@x": 10, "": 3})
 
     def test_si_falto_una_cuenta_no_esta_todo_al_dia(self):
         self.dia(0, "--mail", "yo@x", "--falto", "uni@x")
@@ -445,7 +447,7 @@ class Entrada(unittest.TestCase):
         self.dia(1, "--mail", "yo@x", "--mail", "uni@x")
         uno = self.lote
         self.correr("hecho", uno, "--mail", "uni@x", "--falto", "uni@x")
-        self.assertEqual(self.dia(2, "--mail", "yo@x", "--mail", "uni@x"), {"yo@x": 1, "uni@x": 0, "": -5})
+        self.assertEqual(self.dia(2, "--mail", "yo@x", "--mail", "uni@x"), {"yo@x": 1, "uni@x": 0, "": -6})
         self.pasan(3)
         self.juntar()
         self.correr("hecho", uno, "--falto", "uni@x")  # el lote del 3 pide uni desde el 2: no alcanza para cerrarla
@@ -466,7 +468,7 @@ class Entrada(unittest.TestCase):
         m = json.loads((self.d / "entrada.json").read_text())
         (self.d / "entrada.json").write_text(json.dumps({**m, "mail": entrada.iso(T + timedelta(days=8))}))
         self.assertEqual(self.dia(9, "--mail", "yo@x", "--mail", "uni@x"), {"": 8})
-        self.assertEqual(self.dia(10), {"yo@x": 9, "uni@x": 9, "": 3})
+        self.assertEqual(self.dia(10), {"yo@x": 9, "uni@x": 9, "": 8})
 
 
 class Wacli(unittest.TestCase):

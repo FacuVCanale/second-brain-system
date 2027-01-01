@@ -31,6 +31,7 @@ MARCAS = fuentes.RAIZ / "state/entrada.json"
 TAREAS = fuentes.RAIZ / "state/tasks.md"
 SOLAPE = timedelta(days=7)  # un mensaje puede llegar tarde, con hora anterior a la última leída
 CONTEXTO = 4
+VENTANA = timedelta(days=7)  # cuánto se mira para atrás la primera vez
 FUENTES = {"reuniones": "Reuniones", "whatsapp": "WhatsApp", "inbox": "Inbox del vault",
            "bandeja": "Bandeja del planner", "calendario": "Calendario", "mail": "Mail"}
 
@@ -222,7 +223,7 @@ def juntar(a) -> int:
     if a.salida.exists() or lateral.exists():
         sys.exit(f"{a.salida} ya existe. Usá otro nombre: ese lote puede estar a medio procesar.")
     ahora = datetime.now().astimezone()
-    inicio, marcas, vault = iso(ahora - timedelta(days=a.dias or 7)), leer_marcas(), fuentes.config()["vault"]
+    inicio, marcas, vault = iso(ahora - (timedelta(days=a.dias) if a.dias else VENTANA)), leer_marcas(), fuentes.config()["vault"]
     if a.dias and marcas:
         print("Ojo: --dias vale sólo para un chat nuevo; lo demás sigue desde donde quedó.")
     # Desde cuándo se mira algo que nunca se procesó se fija una sola vez, o lo del medio envejece y se pierde.
@@ -290,7 +291,8 @@ def marcar_mail(marcas: dict, lote: dict, leidas: list[str], falto: list[str]) -
     for c in falto:  # también deshace un --mail puesto por error
         desde = lote["mail"].get(c, lote["mail"][""])
         m[c] = min(m.get(c, desde), desde)
-    m.pop("", None)  # ya están todas nombradas: la próxima que aparezca arranca con su propia ventana
+    # Las que había al juntar ya están nombradas: la próxima que aparezca arranca con su propia ventana.
+    m[""] = max(m.get("", ""), iso(datetime.fromisoformat(lote["juntado"]) - VENTANA))
 
 
 def aplicar(marcas: dict, lote: dict, menos: set[str], leidas: list[str] = (), falto: list[str] = ()) -> dict:
