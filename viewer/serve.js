@@ -224,7 +224,8 @@ const server = http.createServer((req, res) => {
 
   // /api/dates
   if (req.method === 'GET' && pathname === '/api/dates') {
-    return send(res, 200, { plans: listDates(PLANS), logs: listDates(LOG) });
+    // `format` goes up when the pages need something an older server doesn't send: open-viewer.sh restarts that one.
+    return send(res, 200, { format: 2, plans: listDates(PLANS), logs: listDates(LOG) });
   }
 
   // /api/stats

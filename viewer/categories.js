@@ -14,13 +14,16 @@ const { canon, canonKeys } = require('./vocabulary');
 
 const CONFIG = path.resolve(__dirname, '..', 'state', 'config.json');
 
+// The catch-all is one, whatever language named it.
+const catchAll = (cat) => (canon('config', cat) === 'other' ? 'other' : cat);
+
 function loadCategories(file = CONFIG) {
   let c = {};
   if (fs.existsSync(file)) c = canonKeys('config', canonKeys('config', JSON.parse(fs.readFileSync(file, 'utf8'))).categories || {});
   return {
     by_module: c.by_module || {},
     by_task_id: (c.by_task_id || []).map(([re, cat]) => [new RegExp(re), cat]),
-    type: c.type || {},
+    type: Object.fromEntries(Object.entries(c.type || {}).map(([cat, type]) => [catchAll(cat), type])),
   };
 }
 
@@ -40,7 +43,7 @@ function catFromTaskId(cats, id) {
 function categoryOf(cats, meta, id) {
   const m = meta[id];
   const cat = (m && m.category) || catFromModule(cats, m && m.module) || catFromTaskId(cats, id);
-  return canon('config', cat) === 'other' ? 'other' : cat; // the catch-all is one, whatever language named it
+  return catchAll(cat);
 }
 
 module.exports = { loadCategories, categoryOf };

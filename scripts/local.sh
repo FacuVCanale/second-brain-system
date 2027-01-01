@@ -13,22 +13,35 @@ set -euo pipefail
 
 URL="${LOCAL_URL:-http://localhost:8080}"
 URL="${URL%/}"
+for arg in "$@"; do
+  case "$arg" in
+    --settings|--settings=*) echo "scripts/local.sh needs --settings for itself. Put yours in .claude/settings.local.json." >&2; exit 64 ;;
+  esac
+done
 if ! models="$(curl -fsS -m 5 "$URL/v1/models" 2>/dev/null)"; then
   echo "No model server answers at $URL. Start it, or set LOCAL_URL. How: docs/setup.en.md#which-model-runs-it" >&2
   exit 1
 fi
 # The context has to be told: for a model it doesn't know, Claude Code assumes a million tokens and never compacts.
-if ! found="$(LOCAL_MODEL="${LOCAL_MODEL:-}" LOCAL_CONTEXT="${LOCAL_CONTEXT:-}" python3 -c '
+found="$(URL="$URL" LOCAL_MODEL="${LOCAL_MODEL:-}" LOCAL_CONTEXT="${LOCAL_CONTEXT:-}" python3 -c '
 import json, os, sys
-models = json.load(sys.stdin).get("data") or []
-name = os.environ["LOCAL_MODEL"] or next((m["id"] for m in models), "")
-meta = next((m.get("meta") or {} for m in models if m["id"] == name), {})
-print(name)
-print(os.environ["LOCAL_CONTEXT"] or meta.get("n_ctx") or 64000)
-' <<<"$models" 2>/dev/null)" || [ -z "$(head -1 <<<"$found")" ]; then
-  echo "The server at $URL has no model loaded. Load one, or name it in LOCAL_MODEL." >&2
-  exit 1
-fi
+url, name, context = (os.environ[k] for k in ("URL", "LOCAL_MODEL", "LOCAL_CONTEXT"))
+try:
+    models = [m for m in json.load(sys.stdin).get("data") or [] if m.get("id")]
+except (ValueError, AttributeError):
+    sys.exit(f"What answers at {url} is not a model server. Set LOCAL_URL.")
+if not models:
+    sys.exit(f"The server at {url} has no model loaded.")
+# Ollama lists qwen3.5:latest and also takes qwen3.5.
+m = next((m for m in models if not name or name in (m["id"], m["id"].split(":")[0])), None)
+if not m:
+    have = ", ".join(x["id"] for x in models)
+    sys.exit(f"The server at {url} does not have {name}. It has: {have}.")
+if context and not context.isdigit():
+    sys.exit(f"LOCAL_CONTEXT is a number of tokens, like 64000, not {context}.")
+print(name or m["id"])
+print(context or (m.get("meta") or {}).get("n_ctx") or 64000)
+' <<<"$models")" || exit 1
 MODEL="$(sed -n 1p <<<"$found")"
 CONTEXT="$(sed -n 2p <<<"$found")"
 if [ "$CONTEXT" -lt 32000 ]; then
@@ -49,10 +62,15 @@ export CLAUDE_CODE_MAX_OUTPUT_TOKENS="${CLAUDE_CODE_MAX_OUTPUT_TOKENS:-8000}"
 # No telemetry, error reports or updates, and no header that changes on each call and spoils the server's cache.
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_ATTRIBUTION_HEADER=0
 # The same again as settings: an `env` in the user's settings.json would win over the exports, and could point elsewhere.
-SETTINGS="$(python3 -c '
+# The cloud providers go off in both places: with one of them on, Claude Code ignores the address above.
+CLOUDS="BEDROCK VERTEX FOUNDRY MANTLE ANTHROPIC_AWS ANTHROPIC_GOOGLE_CLOUD GATEWAY"
+for cloud in $CLOUDS; do unset "CLAUDE_CODE_USE_$cloud"; done
+SETTINGS="$(CLOUDS="$CLOUDS" python3 -c '
 import json, os
-print(json.dumps({"skipWebFetchPreflight": True, "env": {k: v for k, v in os.environ.items() if k in """
+env = {k: v for k, v in os.environ.items() if k in """
 ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_MODEL ANTHROPIC_DEFAULT_OPUS_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL
-ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_DEFAULT_FABLE_MODEL CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_MAX_CONTEXT_TOKENS CLAUDE_CODE_MAX_OUTPUT_TOKENS
-CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC CLAUDE_CODE_ATTRIBUTION_HEADER LOCAL_SESSION""".split()}}))')"
+ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_DEFAULT_FABLE_MODEL CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_MAX_CONTEXT_TOKENS
+CLAUDE_CODE_MAX_OUTPUT_TOKENS CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC CLAUDE_CODE_ATTRIBUTION_HEADER LOCAL_SESSION""".split()}
+env.update({"CLAUDE_CODE_USE_" + c: "" for c in os.environ["CLOUDS"].split()}, ANTHROPIC_API_KEY="")
+print(json.dumps({"skipWebFetchPreflight": True, "env": env}))')"
 exec claude --settings "$SETTINGS" "$@"

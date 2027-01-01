@@ -1,0 +1,92 @@
+"""scripts/local.sh: python3 -m unittest scripts/tests/test_local.py
+
+A server and a `claude` that are both fake: what matters is what the real one would receive.
+"""
+import json
+import os
+import subprocess
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "local.sh"
+GEMMA = {"id": "gemma-4-26b", "meta": {"n_ctx": 65536}}
+
+
+class Local(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name)
+        fake = self.d / "claude"
+        fake.write_text("#!/usr/bin/env python3\nimport json, os, sys\nprint(json.dumps([sys.argv[1:], dict(os.environ)]))\n")
+        fake.chmod(0o755)
+        self.answer = json.dumps({"data": [GEMMA]})
+        test = self
+
+        class Server(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200 if self.path == "/v1/models" else 404)
+                self.end_headers()
+                self.wfile.write(test.answer.encode())
+
+            def log_message(self, *_):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Server)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.url = f"http://127.0.0.1:{server.server_port}"
+
+    def run_local(self, *args, **env):
+        r = subprocess.run(["/bin/bash", SCRIPT, *args], capture_output=True, text=True, timeout=30,
+                           env={"PATH": f"{self.d}:{os.environ['PATH']}", "HOME": str(self.d), "LOCAL_URL": self.url, **env})
+        if r.returncode:
+            return r.returncode, r.stderr.strip()
+        argv, env = json.loads(r.stdout)
+        self.assertEqual(argv[0], "--settings")
+        return argv[2:], env, json.loads(argv[1])["env"]
+
+    def test_everything_goes_to_the_local_server(self):
+        args, env, settings = self.run_local("-p", "it's \"this\" $HOME", ANTHROPIC_API_KEY="k", CLAUDE_CODE_USE_BEDROCK="1", CLAUDE_CODE_USE_VERTEX="1")
+        self.assertEqual(args, ["-p", "it's \"this\" $HOME"])
+        for where in (env, settings):
+            self.assertEqual(where["ANTHROPIC_BASE_URL"], self.url)
+            self.assertEqual({v for k, v in where.items() if "MODEL" in k}, {"gemma-4-26b"})
+            self.assertEqual((where["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], where["LOCAL_SESSION"]), ("65536", "1"))
+            self.assertFalse({k: v for k, v in where.items() if "_USE_" in k or k == "ANTHROPIC_API_KEY" if v})
+        # with one of these on in the user's settings.json, Claude Code ignores the address
+        for cloud in ("BEDROCK", "VERTEX", "FOUNDRY", "MANTLE", "ANTHROPIC_AWS", "ANTHROPIC_GOOGLE_CLOUD", "GATEWAY"):
+            self.assertEqual(settings[f"CLAUDE_CODE_USE_{cloud}"], "")
+
+    def test_settings_of_their_own_would_undo_it(self):
+        for args in (["--settings", "x.json"], ["--settings=x.json"]):
+            self.assertEqual(self.run_local(*args)[0], 64)
+
+    def test_which_model_and_how_much_context(self):
+        self.answer = json.dumps({"data": [{"id": "qwen3.5:latest"}, {"id": "other"}]})
+        for env, model, context in (({}, "qwen3.5:latest", "64000"), ({"LOCAL_MODEL": "qwen3.5"}, "qwen3.5", "64000"),
+                                    ({"LOCAL_MODEL": "other", "LOCAL_CONTEXT": "90000"}, "other", "90000")):
+            settings = self.run_local(**env)[2]
+            self.assertEqual((settings["ANTHROPIC_MODEL"], settings["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]), (model, context))
+
+    def test_it_says_what_is_wrong(self):
+        for answer, env, words in (
+                (self.answer, {"LOCAL_URL": "http://127.0.0.1:1"}, "No model server answers"),
+                ("<html>", {}, "is not a model server"), ("[]", {}, "is not a model server"), ('{"data": []}', {}, "no model loaded"),
+                (self.answer, {"LOCAL_MODEL": "qwen"}, "does not have qwen. It has: gemma-4-26b"),
+                (self.answer, {"LOCAL_CONTEXT": "64k"}, "a number of tokens"),
+                (json.dumps({"data": [{"id": "x", "meta": {"n_ctx": 4096}}]}), {}, "4096 tokens of context")):
+            with self.subTest(words):
+                self.answer = answer
+                code, error = self.run_local(**env)
+                self.assertEqual(code, 1)
+                self.assertIn(words, error)
+                self.assertNotIn("Traceback", error)
+
+
+if __name__ == "__main__":
+    unittest.main()

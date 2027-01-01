@@ -360,6 +360,13 @@ def dead_link(name):
     return broken(link) and os.readlink(link).endswith(f".claude/skills/{name}")
 
 
+def leftovers():
+    """Links to skills that this repo no longer has, in any of the agents' folders and under any name."""
+    here = (REPO / ".claude/skills").resolve()
+    return [p for d in (CLAUDE, *(HOME / x for x in (".codex", ".gemini", ".agents")))
+            for p in sorted((d / "skills").glob("*")) if broken(p) and Path(os.path.realpath(p)).parent == here and p.name not in SKILLS]
+
+
 def can_link(s):
     """Whether `setup.py agent` can link that skill: there's nothing under that name, or it's a link of this repo from before it moved."""
     return dead_link(s) or not present(CLAUDE / "skills" / s)
@@ -388,6 +395,10 @@ def agent():
     if dead:
         yield (INFO, f"links to skills that have another name now: {now_called(dead)}",
                f"they no longer lead anywhere; delete them: {shlex.join(('rm', *(str(CLAUDE / 'skills' / old) for old, _ in dead)))}")
+    rest = [p for p in leftovers() if p not in [CLAUDE / "skills" / old for old, _ in dead]]
+    if rest:
+        yield (INFO, f"{len(rest)} more links to skills that have another name now: {', '.join(sorted({p.name for p in rest}))}",
+               f"the names of today are in {REPO / '.claude/skills'}; link those, and delete these: {shlex.join(('rm', *map(str, rest)))}")
     settings = read_json(CLAUDE / "settings.json")
     if settings.get("disableAllHooks") is True:
         yield NO, "the hooks are turned off", f"take `disableAllHooks` out of {CLAUDE / 'settings.json'}"

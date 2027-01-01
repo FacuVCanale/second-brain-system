@@ -772,6 +772,18 @@ class Agent(Base):
         self.assertEqual({m for m, *_ in self.s.agent()}, {self.s.YES})
         self.assertEqual(sorted(p.name for p in skills.iterdir()), sorted(self.s.SKILLS))
 
+    def test_links_with_a_prefix_to_skills_that_were_renamed(self):
+        self.run_setup("agent")
+        for folder in (self.claude, self.home / ".codex"):
+            (folder / "skills").mkdir(parents=True, exist_ok=True)
+            (folder / "skills/life-planner-capturador").symlink_to(REPO / ".claude/skills/capturador")
+            (folder / "skills/life-planner-capturer").symlink_to(REPO / ".claude/skills/capturer")
+        said = [(n, c) for m, n, c in self.s.agent() if m == self.s.INFO]
+        self.assertEqual([n for n, _ in said], ["2 more links to skills that have another name now: life-planner-capturador"])
+        subprocess.run(said[0][1].split("delete these: ")[1], shell=True, check=True)
+        self.assertEqual({m for m, *_ in self.s.agent()}, {self.s.YES})
+        self.assertTrue((self.home / ".codex/skills/life-planner-capturer").exists())
+
     def test_a_skill_of_theirs_with_an_old_name_is_not_a_leftover(self):
         self.run_setup("agent")
         (self.claude / "skills/panorama").mkdir()

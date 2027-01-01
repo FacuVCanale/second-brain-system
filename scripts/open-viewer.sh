@@ -7,6 +7,15 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 # is a viewer already answering on that port?
 is_the_viewer() { curl -s "http://localhost:$PORT/api/dates" | grep -q '"plans"'; }
+is_current() { curl -s "http://localhost:$PORT/api/dates" | grep -qE '"format": *2\b'; }
+# One left running since before an update gives the new pages the old data: it has to start again.
+if is_the_viewer && ! is_current; then
+  old="$(lsof -nP -ti "tcp:$PORT" -sTCP:LISTEN 2>/dev/null | head -1 || true)"
+  case "$([ -n "$old" ] && ps -o command= -p "$old")" in
+    *viewer/serve.js*) kill "$old"; for i in $(seq 1 15); do is_the_viewer || break; sleep 0.2; done ;;
+    *) echo "The viewer on port $PORT is from an older version. Close it and run this again." >&2; exit 1 ;;
+  esac
+fi
 if ! is_the_viewer; then
   if curl -s -o /dev/null "http://localhost:$PORT/"; then
     echo "Something else is using port $PORT. Try: bash scripts/open-viewer.sh 5174" >&2

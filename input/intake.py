@@ -36,6 +36,8 @@ CONTEXT = 4
 WINDOW = timedelta(days=7)  # how far back it looks the first time
 SOURCES = {"meetings": "Meetings", "whatsapp": "WhatsApp", "inbox": "Vault inbox",
            "unsorted": "Unsorted", "calendar": "Calendar", "mail": "Mail"}
+# On a local model (scripts/local.sh) there are no connectors: what nobody could read must not end up marked as read.
+LOCAL = bool(os.environ.get("LOCAL_SESSION"))
 
 
 def iso(d: datetime) -> str:
@@ -255,8 +257,9 @@ def gather(a) -> int:
         "Vault inbox": ((vault / "Inbox").is_dir(), lambda: (inbox(vault), {}, [])),
         "Unsorted": (any(TASKS.parent.glob(TASKS.name + "*")), lambda: (unsorted(), {}, [])),
     }
-    # On a local model (scripts/local.sh) there are no connectors: nobody could read them, so they can't end up marked as read.
-    wanted = a.only or [x for x in SOURCES if x not in ("calendar", "mail") or not os.environ.get("LOCAL_SESSION")]
+    wanted = [x for x in a.only or SOURCES if not (LOCAL and x in ("calendar", "mail"))]
+    if not wanted:
+        sys.exit("The calendar and the mail need Claude as the model.")
     asked = {SOURCES[x] for x in wanted}
     available = {n: x for n, x in available.items() if n in asked}
     parts, batch = [], {"gathered": iso(now), "sources": wanted, "failed": [], "pending": []}
@@ -280,7 +283,7 @@ def gather(a) -> int:
             for c, d in ((c, datetime.fromisoformat(h).astimezone()) for c, h in sorted(batch["mail"].items(), reverse=True))))
     absent = [n for n, (there, _) in available.items() if not there]
     head = f"# Intake\n\nGathered {now:%a %Y-%m-%d %H:%M %Z}." + (f" Not set up: {', '.join(absent)}." if absent else "") + (
-        "" if a.only or len(wanted) == len(SOURCES) else " Calendar and Mail are skipped: they need Claude as the model.")
+        " Calendar and Mail are skipped: they need Claude as the model." if LOCAL else "")
     a.out.write_text("\n\n".join([head, *parts]) + "\n")
     sidecar.write_text(json.dumps(batch, ensure_ascii=False) + "\n")
     print(f"{a.out}\n{sidecar}" + (f"\nCOULD NOT: {', '.join(batch['failed'])}" if batch["failed"] else ""))
@@ -335,7 +338,11 @@ def apply(marks: dict, batch: dict, left_out: set[str], read: list[str] = (), mi
 
 def done(a) -> int:
     batch = json.loads(a.batch.read_text())
+    if "gathered" not in batch:
+        sys.exit("This batch was gathered by an older version: gather again. Nothing was marked.")
     left_out = resolve(a.left_out, batch)
+    if LOCAL and a.mail:
+        sys.exit("On a local model nobody read the mail. Nothing was marked.")
     if "" in [*a.mail, *a.missed]:
         sys.exit("Say which account. Nothing was marked.")
     if (a.mail or a.missed) and "mail" not in batch:

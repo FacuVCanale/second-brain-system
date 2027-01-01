@@ -396,8 +396,11 @@ class Intake(Case):
                 self.run_intake("gather", "--out", self.d / wrong)
 
     def test_on_a_local_model_mail_and_calendar_are_skipped_and_cannot_be_marked(self):
-        with mock.patch.dict(os.environ, LOCAL_SESSION="1"):
+        with mock.patch.object(intake, "LOCAL", True):
             text = self.gather()
+            for args in (("gather", "--out", self.d / "only.md", "--only", "mail"), ("done", self.batch, "--mail", "me@x")):
+                with self.assertRaises(SystemExit):
+                    self.run_intake(*args)
         self.assertNotRegex(text, "## (Mail|Calendar)")
         self.assertIn("Calendar and Mail are skipped", text)
         with self.assertRaises(SystemExit):
