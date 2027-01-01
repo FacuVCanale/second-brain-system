@@ -228,6 +228,40 @@ class Vault(Base):
         self.assertTrue(propone)
         self.assertFalse([c for c in propone if "init" in c])
 
+    def test_una_carpeta_vacia_de_otro_repo_tampoco(self):
+        notas = self.casa / "notas"
+        (notas / "vault").mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(notas)], check=True)
+        self.vault.symlink_to(notas / "vault")
+        self.assertIn("otro repo", self.correr("vault"))
+        self.assertFalse((self.vault / ".git").exists())
+
+    def test_si_el_repo_de_afuera_lo_ignora_lleva_el_suyo(self):
+        for lleno in (False, True):
+            with self.subTest(lleno=lleno):
+                notas = self.casa / f"notas{lleno}"
+                (notas / "vault").mkdir(parents=True)
+                subprocess.run(["git", "init", "-q", str(notas)], check=True)
+                (notas / ".gitignore").write_text("vault/\n")
+                self.vault.unlink(missing_ok=True)
+                self.vault.symlink_to(notas / "vault")
+                if lleno:
+                    (self.vault / "a.md").write_text("x")
+                self.correr("vault")
+                como = [c for m, _, c in self.s.vault() if m == self.s.NO and "init" in c]
+                self.assertEqual(len(como), lleno)  # al vacío ya se lo creó
+                for c in como:
+                    subprocess.run(c, shell=True, capture_output=True)
+                self.assertEqual(self.git("rev-parse", "--show-toplevel"), str(notas / "vault"))
+
+    def test_la_casa_en_git_que_ya_guarda_el_vault(self):
+        self.vault.mkdir()
+        (self.vault / "a.md").write_text("x")
+        for c in (["init", "-q"], ["add", "second-brain"], ["commit", "-qm", "x"]):
+            subprocess.run(["git", "-C", str(self.casa), *c], check=True)
+        self.assertNotIn("No tiene git", self.correr("vault"))
+        self.assertTrue([c for _, _, c in self.s.vault() if "la copia es la de ese repo" in c])
+
     def test_la_casa_entera_en_git_no_es_el_git_del_vault(self):
         subprocess.run(["git", "init", "-q", str(self.casa)], check=True)
         self.vault.mkdir()

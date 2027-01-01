@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import datetime as dt
 import functools
-import itertools
 import json
 import os
 import re
@@ -99,6 +98,8 @@ RECORTADO = re.compile(r"… \[\+\d+ chars\]$")  # así corta Claude Code un com
 ENTRADA = re.compile(rb'"entrypoint": ?"(sdk)?')  # cómo se abrió: `claude -p` y el SDK no se frenan
 TEMPORALES = {str(Path(d).resolve()) for d in ("/tmp", tempfile.gettempdir())}  # un repo de prueba no es un proyecto
 WORKTREES: dict[str, str] = {}  # los que creó la sesión: al cerrar, muchos ya se borraron
+CORRIENDO: list[dict] = []  # `background_tasks` del evento: lo que sigue de fondo
+ESPERA: dict[str, dict] = {}  # merges que todavía no ocurrieron, de cualquier sesión, por el id de la llamada que los lanzó
 
 
 def segundos(iso: str) -> float:
@@ -305,7 +306,8 @@ def repo_del_pr(args: list[str]) -> str | None:
     for a in resto:
         m = re.match(r"(?:--repo=|-R=?)(.+)", a) or re.match(r"https?://[^/]+/([^/]+/[^/]+)/pull/\d", a)
         if m or a in ("-R", "--repo"):
-            return re.sub(r"\.git$", "", (m[1] if m else next(resto, "")).rstrip("/")).split("/")[-1].lower()
+            repo = re.sub(r"\.git$", "", (m[1] if m else next(resto, "")).rstrip("/"))
+            return None if re.match(r"\$(\w+|\{\w+\}|\(.*\))$", repo, re.S) else repo.split("/")[-1].lower()  # R=$(gh repo view …): el de acá
         if a in CON_VALOR:
             next(resto, None)
     return None
@@ -458,8 +460,7 @@ def escribe_vault(nombre: str, entrada: dict) -> bool:
 
 
 def nuevo() -> dict:
-    return {"leido": 0, "subagentes": {}, "agente": None, "sdk": False, "pend": {}, "vault": 0.0, "commits": [], "aviso": 0.0, "worktrees": {},
-            "fondo": [], "espera": [], "cierre": 0.0}
+    return {"sesion": "", "leido": 0, "subagentes": {}, "agente": None, "sdk": False, "pend": {}, "vault": 0.0, "commits": [], "aviso": 0.0, "worktrees": {}}
 
 
 def texto_de(contenido) -> str:
@@ -475,7 +476,7 @@ def rechazos(linea: bytes) -> set[str]:
             and NO_CORRIO.match(texto_de(b.get("content")))} if isinstance(contenido, list) else set()
 
 
-def sumar(e: dict, d: dict, no_corrio: frozenset | set = frozenset(), subagente: bool = False) -> None:
+def sumar(e: dict, d: dict, no_corrio: frozenset | set = frozenset(), subagente: str = "") -> None:
     """Un renglón del transcript: actualiza lo pendiente de la sesión. Uno que no se entiende se saltea, y sigue el resto."""
     try:
         _sumar(e, d, no_corrio, subagente)
@@ -483,7 +484,7 @@ def sumar(e: dict, d: dict, no_corrio: frozenset | set = frozenset(), subagente:
         print(f"vault-al-dia: un renglón sin leer: {ex!r}", file=sys.stderr)
 
 
-def _sumar(e: dict, d: dict, no_corrio: frozenset | set, subagente: bool) -> None:
+def _sumar(e: dict, d: dict, no_corrio: frozenset | set, subagente: str) -> None:
     if d.get("isSidechain") and not subagente:
         return
     if d.get("entrypoint") and not subagente:
@@ -501,7 +502,7 @@ def _sumar(e: dict, d: dict, no_corrio: frozenset | set, subagente: bool) -> Non
         nombre, entrada = b.get("name", ""), b.get("input") or {}
         if escribe_vault(nombre, entrada):
             e["vault"] = max(e["vault"], t)
-        hechos = trabajo(str(entrada.get("command") or ""), str(d.get("cwd") or "")) if nombre == "Bash" else []
+        hechos = trabajo(str(entrada.get("command") or ""), str(d.get("cwd") or "")) if nombre in ("Bash", "Monitor") else []
         if nombre.startswith("mcp__claude-in-chrome__") and CORREO.search(json.dumps(entrada)) or CORREO_MCP.match(nombre):
             hechos.append((EXTERNO, "leídos", False))
         pr = PR_MCP.match(nombre)
@@ -509,23 +510,76 @@ def _sumar(e: dict, d: dict, no_corrio: frozenset | set, subagente: bool) -> Non
             hechos.append((str(entrada["repo"]).lower(), f"pr {pr[1]}", pr[1] == "merge"))
         e["worktrees"] = {**e["worktrees"], **WORKTREES}
         hechos = [h for h in hechos if h[2] or not subagente or h[0] == "second-brain"]
-        if hechos and nombre == "Bash" and sigue(e, str(entrada["command"])):
-            e["espera"].append([entrada["command"], hechos])
-        else:
-            anotar(e, t, hechos)
+        tareas = de_que_depende(str(entrada.get("command") or ""), subagente) if any(h[2] for h in hechos) else []
+        if tareas:  # el merge cuenta cuando ocurre; lo demás ya
+            esperar(str(b.get("id")), {"hechos": [h for h in hechos if h[2]], "tareas": tareas, "sesion": e["sesion"], "agente": not comando_de(tareas)})
+            hechos = [h for h in hechos if not h[2]]
+        anotar(e, t, hechos)
 
 
-def sigue(e: dict, comando: str) -> bool:
-    """¿Este comando está corriendo de fondo? Lo que hace cuenta cuando termina."""
-    return any(comando.strip() == c or RECORTADO.search(c) and comando.strip().startswith(RECORTADO.sub("", c)) for c in e["fondo"])
+# --- Lo que sigue de fondo ------------------------------------------------------------------------
+
+def comando_de(tareas: list[str]) -> bool:
+    return any(t.get("id") in tareas and t.get("command") for t in CORRIENDO)
 
 
-def soltar(e: dict) -> None:
-    """Lo que terminó desde el último cierre. No se sabe cuándo: lo que diga la nota desde ese cierre lo cuenta; lo de antes, no."""
-    listos = [x for x in e["espera"] if not sigue(e, x[0])]
-    e["espera"] = [x for x in e["espera"] if x not in listos]
-    for _, hechos in listos:
-        anotar(e, e["cierre"] + MARGEN, hechos)
+def de_que_depende(comando: str, subagente: str) -> list[str]:
+    """Las tareas de fondo que corren esta llamada. Si en realidad ya terminó, el resultado viene unos renglones después."""
+    def es(c):
+        return comando.strip() == c or RECORTADO.search(c) and comando.strip().startswith(RECORTADO.sub("", c))
+    suyas = [t["id"] for t in CORRIENDO if t.get("command") and es(str(t["command"]).strip())]
+    if suyas or not subagente:
+        return suyas
+    return [t["id"] for t in CORRIENDO if t["id"] == subagente] or [t["id"] for t in CORRIENDO if t.get("type") in ("workflow", "teammate")]
+
+
+def esperar(llamada: str, x: dict) -> None:
+    """Va a un archivo aparte: con `/clear`, lo de fondo sigue y termina en otra sesión."""
+    ESPERA[llamada] = x
+    archivo = ESTADO / "espera" / re.sub(r"[^\w.-]", "_", llamada)
+    archivo.parent.mkdir(parents=True, exist_ok=True)
+    archivo.write_text(json.dumps(x))
+
+
+def cargar_espera() -> None:
+    ESPERA.clear()
+    for p in (ESTADO / "espera").glob("*"):
+        try:
+            x = json.loads(p.read_text())
+            if {"hechos", "tareas", "sesion", "agente"} <= set(x):
+                ESPERA[p.name] = {**x, "visto": p.stat().st_mtime}
+        except (OSError, ValueError, TypeError):
+            continue
+
+
+def soltar(e: dict, llamada: str, t: float, ocurrio: bool = True) -> None:
+    """Terminó. Lo que dice la nota desde ahí cuenta al merge; lo de antes, no."""
+    x = ESPERA.pop(llamada)
+    try:
+        (ESTADO / "espera" / llamada).unlink()
+    except OSError:  # ya lo avisó otra sesión
+        return
+    if ocurrio:
+        anotar(e, t + MARGEN, x["hechos"])
+
+
+def ver_si_termino(e: dict, linea: bytes) -> None:
+    """Un comando de fondo termina con un `<task-notification>` que nombra la llamada; el de un subagente, con su resultado."""
+    for llamada in [k for k in ESPERA if k.encode() in linea]:
+        k = re.escape(llamada).encode()
+        resultado = ESPERA[llamada]["agente"] and re.search(rb'"tool_use_id": ?"' + k + rb'"', linea)
+        if resultado or re.search(rb"<tool-use-id>" + k + rb"</tool-use-id>.*?<status>", linea):
+            soltar(e, llamada, segundos(str(cargar(linea).get("timestamp") or "")) or time.time(), llamada not in rechazos(linea))
+
+
+def soltar_lo_que_ya_no_corre(e: dict) -> None:
+    """Sin aviso de que terminó (se cerró Claude Code, por ejemplo): desde la última vez que se lo vio corriendo."""
+    siguen = {t["id"] for t in CORRIENDO}
+    for llamada, x in list(ESPERA.items()):
+        if siguen & set(x["tareas"]):
+            esperar(llamada, {**x, "sesion": e["sesion"]})
+        elif x["sesion"] == e["sesion"]:
+            soltar(e, llamada, x.get("visto") or time.time())
 
 
 def anotar(e: dict, t: float, hechos: list) -> None:
@@ -656,12 +710,14 @@ def leer_nuevo(transcript: Path, e: dict) -> None:
             if not linea.endswith(b"\n"):
                 break  # a medio escribir: se lee la próxima vez
             e["leido"] += len(linea)
+            if ESPERA:
+                ver_si_termino(e, linea)
             como = ENTRADA.search(linea)
             if e["agente"] is None or b'"tool_use"' in linea or como and bool(como[1]) != e["sdk"]:
                 sumar(e, cargar(linea), no_corrio)
 
 
-def leer_subagentes(transcript: Path, e: dict, corriendo: bool = False) -> None:
+def leer_subagentes(transcript: Path, e: dict) -> None:
     """Cada subagente escribe en un archivo aparte. De ahí cuentan los merges y lo que anotó en el vault."""
     archivos = []
     for p in (transcript.with_suffix("") / "subagents").rglob("agent-*.jsonl"):
@@ -683,14 +739,13 @@ def leer_subagentes(transcript: Path, e: dict, corriendo: bool = False) -> None:
         datos = datos[:datos.rfind(b"\n") + 1]  # el último renglón puede estar a medio escribir
         queda -= len(datos)
         lineas = datos.splitlines(True)
-        if corriendo:  # uno que sigue: lo que lanzó y no terminó se lee en otro cierre
-            terminados = set(re.findall(rb'"tool_use_id": ?"([^"]+)"', datos))
-            lineas = list(itertools.takewhile(lambda x: set(re.findall(rb'"type": ?"tool_use", ?"id": ?"([^"]+)"', x)) <= terminados, lineas))
         no_corrio = {i for linea in lineas for i in rechazos(linea)}
         for linea in lineas:
+            if ESPERA:
+                ver_si_termino(e, linea)
             if b'"tool_use"' in linea and any(x in linea for x in claves):
-                sumar(e, cargar(linea), no_corrio, subagente=True)
-        e["subagentes"][p.name] = desde + sum(map(len, lineas))
+                sumar(e, cargar(linea), no_corrio, p.stem[len("agent-"):])
+        e["subagentes"][p.name] = desde + len(datos)
 
 
 def cargar(linea: bytes) -> dict:
@@ -718,13 +773,13 @@ def hook() -> int:
     archivo = ESTADO / f"{transcript.stem}.json"
     e = previo(archivo)
     WORKTREES.update(e["worktrees"])
-    corriendo = [t for t in evento.get("background_tasks") or []
-                 if t.get("status") not in ("completed", "failed", "killed", "stopped", "cancelled", "canceled")]
-    e["fondo"] = [str(t["command"]).strip() for t in corriendo if t.get("command")]
-    soltar(e)
+    e["sesion"] = transcript.stem
+    CORRIENDO[:] = [{**t, "id": str(t.get("id"))} for t in evento.get("background_tasks") or []
+                    if t.get("status") not in ("completed", "failed", "killed", "stopped", "cancelled", "canceled")]
+    cargar_espera()
     leer_nuevo(transcript, e)
-    leer_subagentes(transcript, e, bool(corriendo))
-    e["cierre"] = time.time()
+    leer_subagentes(transcript, e)
+    soltar_lo_que_ya_no_corre(e)
 
     def marca(repo, tipo="sin-nota"):  # un archivo vacío por cada cosa ya avisada: su fecha es la del aviso
         return ESTADO / tipo / re.sub(r"[^\w.-]", "_", repo)
@@ -735,7 +790,7 @@ def hook() -> int:
     lista = []
     viejo = min((p["desde"] for p in e["pend"].values()), default=time.time()) < time.time() - CON_ALGO_CORRIENDO
     merge = any(p["fuerte"] for p in e["pend"].values())
-    if not (e["agente"] or e["sdk"]) and e["pend"] and not evento.get("stop_hook_active") and (viejo or merge or not corriendo):
+    if not (e["agente"] or e["sdk"]) and e["pend"] and not evento.get("stop_hook_active") and (viejo or merge or not CORRIENDO):
         lista = faltan(e, time.time(), notas_por_repo(), avisado=lambda r: marca(r).stat().st_mtime if marca(r).exists() else 0.0)
         lista = [x for x in lista if not esta_vez(x).exists()]
     if lista:
@@ -745,7 +800,7 @@ def hook() -> int:
         for f in [esta_vez(x)] + ([marca(x["repo"])] if not x["notas"] and x["repo"] != EXTERNO else []):
             f.parent.mkdir(exist_ok=True)
             f.touch()
-    for f in (*ESTADO.glob("*.json"), *ESTADO.glob("avisado/*")):  # Claude Code borra las sesiones a los 30 días
+    for f in (*ESTADO.glob("*.json"), *ESTADO.glob("avisado/*"), *ESTADO.glob("espera/*")):  # Claude Code borra las sesiones a los 30 días
         try:
             if time.time() - f.stat().st_mtime > 40 * 86400:
                 f.unlink()
@@ -791,6 +846,7 @@ def simular(rutas: list[str]) -> int:
 def main(argv: list[str]) -> int:
     if argv[:1] == ["simular"]:
         return simular(argv[1:])
+    os.umask(0o077)  # como los transcripts: sólo los lee su dueño
     try:
         return hook()
     except Exception as ex:  # un hook nunca rompe el cierre de una sesión

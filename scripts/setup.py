@@ -155,10 +155,15 @@ def mismo(a, b):
 
 
 def git_del_vault():
-    """(git lo puede leer, la raíz del repo que lo guarda). Una casa entera en git no cuenta: el vault va aparte."""
-    raiz = correr("git", "-C", str(VAULT), "rev-parse", "--show-toplevel")[1]
+    """(git lo puede leer, la raíz del repo que lo guarda, si ya guardó algo). Un repo de afuera que lo ignora no lo guarda."""
+    g = ("git", "-C", str(VAULT))
+    raiz = correr(*g, "rev-parse", "--show-toplevel")[1]
     anda = correr("git", "--version")[0] and bool(raiz or not hay(VAULT / ".git"))
-    return anda, "" if mismo(raiz, CASA) else raiz
+    guardo = bool(raiz and correr(*g, "log", "-1", "--format=%h", "--", ".")[1])
+    if raiz and not guardo and not mismo(raiz, VAULT):
+        if mismo(raiz, CASA) or correr("git", "-C", raiz, "check-ignore", "-q", str(VAULT.resolve()))[0]:
+            raiz = ""
+    return anda, raiz, guardo
 
 
 NO_LEE = "git no puede leer el vault", f"para ver por qué: {shlex.join(('git', '-C', str(VAULT), 'status'))}"
@@ -169,10 +174,10 @@ def vault():
         yield NO, f"el vault, en {VAULT}", "python3 scripts/setup.py vault"
         return
     yield SI, f"el vault, en {VAULT}", ""
-    anda, raiz = git_del_vault()
+    anda, raiz, guardo = git_del_vault()
     if not anda:
         yield (NO, *NO_LEE)
-    elif not correr("git", "-C", str(VAULT), "log", "-1", "--format=%h", "--", ".")[1] and (not raiz or mismo(raiz, VAULT)):
+    elif not guardo and (not raiz or mismo(raiz, VAULT)):
         yield NO, "historial de git del vault", " && ".join(shlex.join(c) for c in PRIMER_COMMIT)
     else:
         g = ("git", "-C", str(VAULT))
@@ -180,7 +185,6 @@ def vault():
         en_github = not remoto.startswith(("/", "file:")) and re.search(r"github[^/:]*[/:]+([^/]+/[^/]+?)(?:\.git)?/*$", remoto, re.I)  # también con un alias de ssh
         ve = correr("gh", "repo", "view", en_github[1], "--json", "visibility", "--jq", ".visibility")[1] if en_github else \
             "LOCAL" if remoto.startswith(("/", "file:")) else ""
-        raiz = correr(*g, "rev-parse", "--show-toplevel")[1]
         if ve == "PUBLIC":
             yield NO, "el vault está PÚBLICO en GitHub: lo puede leer cualquiera", "pasalo a privado en Settings del repo → Danger Zone"
         elif ve:
@@ -411,7 +415,9 @@ def armar_vault(seco):
     if ignorar:
         with open(ignorados, "ab") as f:
             f.write((b"\n" if previo and not previo.endswith(b"\n") else b"") + "".join(f"{c}\n" for c in ignorar).encode())
-    if vacio:
+    if vacio and git_del_vault()[1]:
+        print(f"Es una carpeta de otro repo, {git_del_vault()[1]}: su historial es el de ese repo. Guardá ahí lo nuevo.")
+    elif vacio:
         if identidad() and all(correr(*c)[0] for c in PRIMER_COMMIT):
             print("Primer commit hecho.")
         else:

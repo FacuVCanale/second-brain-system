@@ -259,6 +259,136 @@ class DejaCerrar(Base):
         self.nota("mergeado", "- a")
         self.assertIsNone(self.cerrar())
 
+    def termina(self, llamada="t1", estado="completed", hace=0):
+        """El renglón con que Claude Code avisa que algo de fondo terminó."""
+        self.lineas.append({"type": "user", "timestamp": iso(self.ahora - hace), "entrypoint": "cli", "message": {"content":
+            f"<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>{llamada}</tool-use-id>\n<status>{estado}</status>\n</task-notification>"}})
+
+    def otra_sesion(self):
+        """`/clear`: un transcript nuevo; lo de fondo sigue."""
+        self.transcript = self.transcript.with_name("def.jsonl")
+        self.lineas = [self.usuario("otra cosa")]
+
+    def test_un_merge_de_fondo_que_termina_despues_de_un_clear(self):
+        de_antes, lineas = self.transcript, self.lineas
+        self.bash("gh pr checks 3 --watch && gh pr merge 3")
+        sigue = [{"id": "b1", "type": "shell", "status": "running", "command": "gh pr checks 3 --watch && gh pr merge 3"}]
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+        self.otra_sesion()
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+        self.termina()
+        self.assertIn("aurora (pr merge)", self.cerrar())
+        self.assertIsNone(self.cerrar())
+        self.transcript, self.lineas = de_antes, lineas
+        self.assertIsNone(self.cerrar())
+
+    def test_uno_que_termina_antes_de_que_la_otra_sesion_cierre_y_sin_aviso(self):
+        self.bash("gh pr merge 3")
+        sigue = [{"id": "b1", "type": "shell", "status": "running", "command": "gh pr merge 3"}]
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+        self.otra_sesion()
+        self.assertIsNone(self.cerrar())  # ni corre acá ni avisó acá: no es de ésta
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+        self.assertIsNotNone(self.cerrar())
+
+    def test_un_subagente_que_termina_despues_de_un_clear(self):
+        self.de_un_subagente("gh pr merge 3")
+        sigue = [{"id": "a1", "type": "subagent", "status": "running"}]
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+        self.otra_sesion()
+        self.de_un_subagente(corta=json.dumps({"type": "user", "isSidechain": True, "timestamp": iso(self.ahora), "message": {
+            "content": [{"type": "tool_result", "tool_use_id": "t0", "content": "ok"}]}}) + "\n")
+        self.assertIsNotNone(self.cerrar())
+
+    def test_la_nota_escrita_entre_que_termino_y_el_cierre(self):
+        self.bash("gh pr merge 3", hace=3600)
+        self.assertIsNone(self.cerrar(background_tasks=[{"id": "b1", "type": "shell", "status": "running", "command": "gh pr merge 3"}]))
+        self.termina(hace=600)
+        self.nota("mergeado", "- a", hace=300)
+        self.assertIsNone(self.cerrar())
+
+    def test_un_push_de_fondo_no_espera(self):
+        self.bash("git push")
+        self.nota("pusheado", "- a", hace=30)
+        self.assertIsNone(self.cerrar(background_tasks=[{"id": "b1", "type": "shell", "status": "running", "command": "git push"}]))
+        self.assertFalse(list(self.estado.glob("espera/*")))
+        self.termina()
+        self.assertIsNone(self.cerrar())
+
+    def test_lo_chico_del_mismo_comando_no_se_pierde(self):
+        comando = "git push && gh pr merge 3 -R acme/faro"
+        self.bash(comando)
+        self.assertIsNone(self.cerrar(background_tasks=[{"id": "b1", "type": "shell", "status": "running", "command": comando}]))
+        dice = self.cerrar()
+        self.assertIn("aurora (push)", dice)
+        self.assertIn("faro (pr merge)", dice)
+
+    def test_un_aviso_que_no_es_el_final(self):
+        self.bash("gh pr merge 3")
+        sigue = [{"id": "b1", "type": "shell", "status": "running", "command": "gh pr merge 3"}]
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+        self.termina()
+        self.lineas[-1]["message"]["content"] = self.lineas[-1]["message"]["content"].replace("<status>completed</status>", "<event>1 de 3</event>")
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+
+    def test_otra_sesion_que_lo_aviso_recien(self):
+        self.bash("gh pr merge 3")
+        self.assertIsNone(self.cerrar(background_tasks=[{"id": "b1", "type": "shell", "status": "running", "command": "gh pr merge 3"}]))
+        with mock.patch.object(Path, "unlink", side_effect=FileNotFoundError):
+            self.assertIsNone(self.cerrar())
+
+    def test_un_subagente_que_mergeo_y_sigue_con_otra_cosa(self):
+        self.de_un_subagente("gh pr merge 3", corta=json.dumps({"type": "user", "isSidechain": True, "message": {
+            "content": [{"type": "tool_result", "tool_use_id": "t0", "content": "ok"}]}}) + "\n")
+        self.assertIsNotNone(self.cerrar(background_tasks=[{"id": "a1", "type": "subagent", "status": "running"}]))
+
+    def test_monitor_tambien_mergea(self):
+        self.tool("Monitor", command="gh pr checks 3 --watch && gh pr merge 3")
+        sigue = [{"id": "m1", "type": "monitor", "status": "running", "command": "gh pr checks 3 --watch && gh pr merge 3"}]
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+        self.assertIsNotNone(self.cerrar())
+
+    def test_lo_que_un_subagente_no_llego_a_correr(self):
+        servidor = {"id": "b9", "type": "shell", "status": "running", "command": "npm run dev"}
+        sigue = [{"id": "a1", "type": "subagent", "status": "running"}, servidor]
+        rechazo = json.dumps({"type": "user", "isSidechain": True, "message": {"content": [{"type": "tool_result", "tool_use_id": "t0", "is_error": True,
+                              "content": "The user doesn't want to proceed with this tool use."}]}}) + "\n"
+        self.de_un_subagente("gh pr merge 3")
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+        self.de_un_subagente(corta=rechazo)
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+        self.assertIsNone(self.cerrar())
+        self.de_un_subagente("gh pr merge 3", corta=rechazo, nombre="agent-a2.jsonl")  # rechazado antes del cierre, con otra llamada en curso
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+        self.de_un_subagente("gh pr merge 4", nombre="agent-a3.jsonl")  # quedó sin resultado y ya no corre: el servidor no lo tapa
+        self.assertIsNotNone(self.cerrar(background_tasks=[servidor]))
+
+    def test_uno_de_un_workflow_que_sigue(self):
+        self.de_un_subagente("gh pr merge 3", nombre="workflows/wf_1/agent-b.jsonl")
+        self.assertIsNone(self.cerrar(background_tasks=[{"id": "w1", "type": "workflow", "status": "running"}]))
+        self.assertIsNotNone(self.cerrar())
+
+    def test_no_guarda_lo_que_dice_el_comando(self):
+        comando = "TOKEN=secreto gh pr merge 3"
+        self.bash(comando)
+        self.assertIsNone(self.cerrar(background_tasks=[{"id": "b1", "type": "shell", "status": "running", "command": comando}]))
+        guardado = [p.read_text() for p in self.estado.rglob("*") if p.is_file()]
+        self.assertTrue([x for x in guardado if "pr merge" in x])
+        self.assertFalse([x for x in guardado if "secreto" in x])
+
+    def test_el_vault_commiteado_de_fondo(self):
+        self.tool("mcp__gmail__get_thread", hace=100, id="1")
+        comando = f"cd {self.vault} && git add People/Ana.md && git commit -m x"
+        self.bash(comando, hace=90)
+        sigue = [{"id": "b1", "type": "shell", "status": "running", "command": comando}]
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+        (self.vault / "People").mkdir()
+        (self.vault / "People/Ana.md").write_text("x")
+        self.git(self.vault, "add", "-A")
+        self.git(self.vault, "commit", "-qm", "x", hace=60)
+        self.termina("t2")
+        self.assertIsNone(self.cerrar())
+
     def test_un_subagente_que_todavia_esta_mergeando(self):
         self.de_un_subagente("gh pr merge 3")
         sigue = [{"id": "a1", "type": "subagent", "status": "running"}]
@@ -632,6 +762,7 @@ class Trabajo(Base):
             "op run --env-file x -- gh pr merge 3 -R acme/faro": [("faro", "pr merge", True)],
             "gh pr merge 3 --disable-auto": [],
             "gh api -X PUT repos/:owner/:repo/pulls/3/merge": [("aurora", "pr merge", True)],
+            "R=$(gh repo view --json nameWithOwner -q .nameWithOwner); gh pr merge 3 -R $R; gh pr merge 3 --repo=${R}": [("aurora", "pr merge", True)] * 2,
             "R=$(gh repo view --json nameWithOwner -q .nameWithOwner); gh api -X PUT repos/$R/pulls/3/merge": [("aurora", "pr merge", True)],
             "N=3; gh api --method=PUT /repos/{owner}/{repo}/pulls/$N/merge": [("aurora", "pr merge", True)],
             "gh api repos/acme/faro/pulls/12/merge; gh api -X PUT repos/acme/faro/pulls/12/reviews; gh api -X PUT repos/acme/$R/pulls/1/merge": [],
@@ -717,6 +848,7 @@ class Instalado(Base):
     def test_frena_y_la_configuracion_lo_calla(self):
         self.bash("git push")
         self.assertEqual(self.correr()["decision"], "block")
+        self.assertEqual({p.stat().st_mode & 0o077 for p in self.estado.rglob("*")}, {0})  # sólo lo lee su dueño
         for propio in ({"sin_nota": ["Aurora"]}, {"sin_nota": "acme/aurora"}, {"agentes": "^che"}):
             with self.subTest(propio):
                 self.assertIsNone(self.correr({"vault_al_dia": propio}))
