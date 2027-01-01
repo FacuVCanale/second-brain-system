@@ -39,8 +39,8 @@ CLAVES = (".env", ".env.*", "**/.obsidian/plugins/*/data.json", "**/.claude/sett
 MARCA = "<!-- second-brain-system -->"
 # El asterisco de «Gmail*» es por las otras cuentas: cada una llega como un conector más, «Gmail» y unas letras. Un filtro sigue escondiendo mails después de la sesión.
 # «sensitive» es apply_sensitive_*_label, que sólo pone papelera o spam. label_* no descarta esas dos, y etiqueta también lo que
-# llegue después al hilo; para etiquetar queda update_message_labels. update_draft pisa lo que el usuario haya escrito.
-MAIL = tuple(f"mcp__claude_ai_Gmail*__{x}" for x in ("*send*", "*reply*", "*forward*", "*create_filter*", "*trash*", "*spam*", "*sensitive*", "label_*", "update_draft"))
+# llegue después al hilo; para etiquetar queda update_message_labels. update_label y update_draft cambian lo que el usuario ya tenía.
+MAIL = tuple(f"mcp__claude_ai_Gmail*__{x}" for x in ("*send*", "*reply*", "*forward*", "*create_filter*", "*trash*", "*spam*", "*sensitive*", "label_*", "update_label", "update_draft"))
 MCP = ("npx", "-y", "@bitbonsai/mcpvault@latest")
 
 PRIMER_COMMIT = tuple(("git", "-C", str(VAULT), *a) for a in (("init",), ("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "-A", "."), ("commit", "-m", "Vault inicial")))
@@ -104,6 +104,12 @@ def claude():
     """Cómo se lo llama: su instalador lo deja en ~/.local/bin, donde la terminal de una Mac nueva no busca."""
     suelto = CASA / ".local/bin/claude"
     return "claude" if shutil.which("claude") else str(suelto) if suelto.exists() else None
+
+
+def claude_viejo():
+    """Antes de la 2.1.166 las reglas con asterisco se ignoran sin avisar. Si no se sabe la versión, no es un «viejo»."""
+    version = re.match(r"(\d+)\.(\d+)\.(\d+)", correr(claude() or "claude", "--version")[1])
+    return bool(version) and tuple(map(int, version.groups())) < (2, 1, 166)
 
 
 def al_path():
@@ -369,7 +375,9 @@ def agente():
         yield NO, "los hooks están apagados", f"sacá `disableAllHooks` de {CLAUDE / 'settings.json'}"
     for (evento, _, script, _), nombre in zip(hooks(), ("aviso al cerrar sin anotar", "control de las convenciones")):
         yield SI if hook_puesto(ajustes, evento, script) else NO, f"hook: {nombre}", falta
-    yield SI if not reglas_que_faltan(ajustes) else NO, "en la terminal, el conector de Gmail no puede mandar ni borrar", falta
+    sin_reglas = reglas_que_faltan(ajustes)
+    yield (NO if sin_reglas or claude_viejo() else SI, "en la terminal, el conector de Gmail no puede mandar ni borrar",
+           falta if sin_reglas else "esta versión de Claude Code no entiende esas reglas: claude update")
     yield SI if mcp_puesto() else NO, "el vault como herramienta (MCP)", falta
     md = CLAUDE / "CLAUDE.md"
     texto = md.read_text(encoding="utf-8", errors="replace") if md.exists() else ""

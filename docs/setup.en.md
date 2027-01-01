@@ -179,7 +179,7 @@ Connect them at [claude.ai/customize/connectors](https://claude.ai/customize/con
 
 **What the agent can do with your email.** The Gmail connector also sends, moves email to the trash, marks it as spam, overwrites drafts and creates filters, which keep hiding email after the session ends. `setup.py agente` takes all that away: it can still read, label, archive and leave new drafts, which you send.
 
-Those rules apply in Claude Code in the terminal, VS Code and JetBrains. They don't apply on claude.ai, in cloud sessions, or in the desktop app's Code tab, where the connector arrives [under another name](https://github.com/anthropics/claude-code/issues/92787). They don't cover the Microsoft 365 connector either, which [can also send and delete](https://claude.com/docs/connectors/microsoft/365).
+Those rules apply in Claude Code 2.1.166 or newer, in the terminal, VS Code and JetBrains. They don't apply on claude.ai, in cloud sessions, or in the desktop app's Code tab, where the connector arrives [under another name](https://github.com/anthropics/claude-code/issues/92787). They don't cover the Microsoft 365 connector either, which [can also send and delete](https://claude.com/docs/connectors/microsoft/365).
 
 If your email has no connector, there's the [Claude in Chrome](https://code.claude.com/docs/en/chrome) extension: the agent reads it in your browser, in the session you already have open. To let it, start Claude Code with `claude --chrome`. Note it under `## Entrada` in `state/context.md`, as "read only".
 

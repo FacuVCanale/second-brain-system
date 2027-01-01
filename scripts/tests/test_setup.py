@@ -37,7 +37,7 @@ class Base(unittest.TestCase):
         self.s = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.s)
         self.vault, self.claude = self.casa / "second-brain", self.casa / ".claude"
-        self.mcp = []
+        self.mcp, self.version = [], "2.1.358 (Claude Code)"
         de_verdad = self.s.correr
 
         def correr(*cmd, **k):  # `claude mcp add` no se corre: se anota
@@ -45,6 +45,8 @@ class Base(unittest.TestCase):
                 self.mcp.append(cmd)
                 (self.casa / ".claude.json").write_text(json.dumps({"mcpServers": {"second-brain": {"args": []}}}))
                 return True, ""
+            if cmd[0].endswith("claude") and cmd[1:] == ("--version",):
+                return True, self.version
             return de_verdad(*cmd, **k)
         self.s.correr = correr
 
@@ -869,10 +871,10 @@ class Agente(Base):
     def test_el_conector_de_gmail_no_manda_ni_borra(self):
         # las 30 que publica gmailmcp.googleapis.com (1/1/2027); la segunda cuenta llega con unas letras atrás
         quedan = ("create_draft list_drafts get_draft get_thread get_message search_threads unlabel_thread "
-                  "list_labels update_message_labels unlabel_message create_label update_label list_filters").split()
+                  "list_labels update_message_labels unlabel_message create_label list_filters").split()
         salen = ("send_message reply forward trash_thread untrash_thread mark_thread_spam unmark_thread_spam trash_message "
                  "untrash_message mark_message_spam unmark_message_spam create_filter "
-                 "apply_sensitive_thread_label apply_sensitive_message_label label_thread label_message update_draft").split()
+                 "apply_sensitive_thread_label apply_sensitive_message_label label_thread label_message update_label update_draft").split()
         self.correr("agente")
         reglas = json.loads(self.ajustes.read_text())["permissions"]["deny"]
         for cuenta in ("claude_ai_Gmail", "claude_ai_Gmail_1a2b3c4d"):
@@ -903,6 +905,13 @@ class Agente(Base):
                 self.ajustes.write_text(texto)
                 self.correr("agente", "--sin", "mail")  # y los hooks van igual
                 self.assertEqual((self.codigo, sorted(json.loads(self.ajustes.read_text())["hooks"])), (0, ["PostToolUse", "Stop"]))
+
+    def test_un_claude_code_que_ignora_las_reglas(self):
+        self.correr("agente")
+        for self.version, marca in (("2.1.165 (Claude Code)", self.s.NO), ("2.0.999", self.s.NO), ("2.1.166 (Claude Code)", self.s.SI),
+                                    ("2.2.0", self.s.SI), ("10.0.0", self.s.SI), ("", self.s.SI)):
+            with self.subTest(self.version):
+                self.assertEqual([(m, "claude update" in como) for m, n, como in self.s.agente() if "Gmail" in n], [(marca, True)])
 
     def test_sin_mail(self):
         self.correr("agente", "--sin", "mail")

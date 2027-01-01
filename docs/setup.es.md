@@ -177,7 +177,7 @@ Se conectan en [claude.ai/customize/connectors](https://claude.ai/customize/conn
 
 **Lo que el agente puede hacer con tu mail.** El conector de Gmail también manda, tira a la papelera, marca spam, pisa borradores y crea filtros, que siguen escondiendo mails después de la sesión. `setup.py agente` le saca todo eso: le quedan leer, etiquetar, archivar y dejar borradores nuevos, que mandás vos.
 
-Esas reglas corren en Claude Code en la terminal, VS Code y JetBrains. No corren en claude.ai, en las sesiones en la nube ni en la pestaña Code de la app de escritorio, donde el conector llega [con otro nombre](https://github.com/anthropics/claude-code/issues/92787). Tampoco cubren el conector de Microsoft 365, que [también puede mandar y borrar](https://claude.com/docs/connectors/microsoft/365).
+Esas reglas corren en Claude Code 2.1.166 o más nuevo, en la terminal, VS Code y JetBrains. No corren en claude.ai, en las sesiones en la nube ni en la pestaña Code de la app de escritorio, donde el conector llega [con otro nombre](https://github.com/anthropics/claude-code/issues/92787). Tampoco cubren el conector de Microsoft 365, que [también puede mandar y borrar](https://claude.com/docs/connectors/microsoft/365).
 
 Si tu mail no tiene conector, está la extensión [Claude in Chrome](https://code.claude.com/docs/en/chrome): el agente lo lee en tu navegador, con tu sesión ya abierta. Para que la use, abrí Claude Code con `claude --chrome`. Anotalo en `## Entrada` de `state/context.md`, con «sólo leer».
 
