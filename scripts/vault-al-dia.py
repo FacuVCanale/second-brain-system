@@ -90,7 +90,7 @@ CON_SEPARADOR = {"op", "doppler", "infisical", "mise"}  # op run -- comando
 CON_VALOR = {"-a", "-A", "-b", "-B", "-F", "-H", "-l", "-m", "-p", "-r", "-t", "-T", "--assignee", "--author-email", "--base", "--body",
              "--body-file", "--head", "--label", "--match-head-commit", "--milestone", "--project", "--recover", "--reviewer", "--subject",
              "--template", "--title"}  # de `gh pr create` y `gh pr merge`
-ENSEGUIDA = {"echo", "printf", "true", "git", "gh", "cd", "done", "fi", "}"}  # lo que no tarda, antes o después de un merge
+ENSEGUIDA = {"echo", "printf", "true", "git", "gh", "cd", "done", "fi", "}"}  # lo que termina solo, después de un merge
 TOPE = 5000  # comandos recorridos: de ahí en más un `for` da una vuelta y una función no se abre
 NO_CORRIO = re.compile(r"\s*(?:<tool_use_error>)?(?:The user doesn't want to (?:proceed|take this action)|Claude requested permissions to use|"
                        r"Permission (?:to use|for this) |PreToolUse:\w+ hook error|Cancelled: parallel tool call)")
@@ -521,13 +521,13 @@ def _sumar(e: dict, d: dict, no_corrio: frozenset | set, subagente: str) -> None
         merges, llamada, comando = [h for h in hechos if h[2]], str(b.get("id")), str(entrada.get("command") or "")
         if merges:  # cuentan cuando ocurren; lo demás ya
             tareas = de_que_depende(comando, subagente)
-            x = {"hechos": merges, "t": 0 if tarda_en_llegar(comando) else t}
+            x = {"hechos": merges, "t": t}
             if tareas:
                 esperar(llamada, {**x, "hasta": hasta_cuando(comando, t), "tareas": tareas, "sesion": e["sesion"], "agente": not comando_de(tareas)})
                 hechos = [h for h in hechos if not h[2]]
             else:
                 YA[llamada] = {**x, "agente": bool(subagente) and not entrada.get("run_in_background")}
-        anotar(e, t, hechos, llamada)
+        anotar(e, t, hechos)
 
 
 # --- Lo que sigue de fondo ------------------------------------------------------------------------
@@ -547,16 +547,7 @@ def de_que_depende(comando: str, subagente: str) -> list[str]:
 
 
 def es_el_merge(w) -> bool:
-    return isinstance(w, list) and any(re.search(r"(^|/)merge$", a) for a in w)
-
-
-def lento(w) -> bool:
-    return isinstance(w, list) and (w[0] not in ENSEGUIDA or bool({"watch", "--watch"} & set(w)))
-
-
-def tarda_en_llegar(comando: str) -> bool:
-    """`gh pr checks 3 --watch && gh pr merge 3`: mergea al final, no cuando se lanza."""
-    return next((lento(w) and not es_el_merge(w) for w in comandos(comando) if lento(w) or es_el_merge(w)), True)
+    return isinstance(w, list) and any(os.path.basename(a) == "gh" for a in w) and any(re.search(r"(^|/)merge$", a) for a in w)
 
 
 def hasta_cuando(comando: str, t: float) -> float:
@@ -564,7 +555,7 @@ def hasta_cuando(comando: str, t: float) -> float:
     for w in reversed(comandos(comando)):
         if es_el_merge(w):
             return t + 40 * 86400
-        if lento(w):
+        if isinstance(w, list) and w[0] not in ENSEGUIDA:
             break
     return t + CON_ALGO_CORRIENDO
 
@@ -583,26 +574,31 @@ def cargar_espera() -> None:
     for p in (ESTADO / "espera").glob("*"):
         try:
             x = json.loads(p.read_text())
-            if {"hechos", "t", "hasta", "tareas", "sesion", "agente"} <= set(x):
+            if {"hechos", "hasta", "tareas", "sesion", "agente"} <= set(x):
                 ESPERA[p.name] = {**x, "visto": p.stat().st_mtime}
         except (OSError, ValueError, TypeError):
             continue
 
 
+def hora(x: dict, fin: float) -> float:
+    """Ocurrió en algún momento hasta `fin`: lo que dice la nota desde ahí lo cuenta; lo de antes, no. Un subagente que lo corrió
+    sin esperar nada es como uno de la sesión: le queda el margen."""
+    return x["t"] if x["agente"] and fin - x.get("t", 0) < 60 else fin + MARGEN
+
+
 def soltar(e: dict, llamada: str, t: float, ocurrio: bool = True) -> None:
-    """Terminó. Lo que dice la nota desde ahí cuenta al merge; lo de antes, no."""
     x = ESPERA.pop(llamada)
     try:
         (ESTADO / "espera" / llamada).unlink()
     except OSError:  # ya lo avisó otra sesión
         return
     if ocurrio:
-        anotar(e, x["t"] or t + MARGEN, x["hechos"], llamada)
+        anotar(e, hora(x, t), x["hechos"])
 
 
 def ver_si_termino(e: dict, linea: bytes) -> None:
     """Un comando de fondo termina con un `<task-notification>` que nombra la llamada; el de un subagente, con su resultado."""
-    avisos = re.findall(rb"<tool-use-id>([^<]+)</tool-use-id>(?=.*?<status>)", linea) if b"<tool-use-id>" in linea else []
+    avisos = re.findall(rb"<tool-use-id>([^<]+)</tool-use-id>", linea[:max(linea.rfind(b"<status>"), 0)])
     resultados = re.findall(rb'"tool_use_id": ?"([^"]+)"', linea) if b'"tool_use_id"' in linea else []
     for k in {*avisos, *resultados}:
         llamada = k.decode(errors="replace")
@@ -612,8 +608,8 @@ def ver_si_termino(e: dict, linea: bytes) -> None:
         fin = segundos(str(cargar(linea).get("timestamp") or "")) or time.time()
         if llamada in ESPERA:
             soltar(e, llamada, fin, llamada not in rechazos(linea))
-        elif not YA.pop(llamada)["t"]:
-            anotar(e, fin + MARGEN, x["hechos"], llamada)
+        else:
+            anotar(e, hora(YA.pop(llamada), fin), x["hechos"])
 
 
 def soltar_lo_que_ya_no_corre(e: dict) -> None:
@@ -628,15 +624,13 @@ def soltar_lo_que_ya_no_corre(e: dict) -> None:
             soltar(e, llamada, x.get("visto") or time.time())
 
 
-def anotar(e: dict, t: float, hechos: list, llamada: str = "") -> None:
+def anotar(e: dict, t: float, hechos: list) -> None:
     for repo, que, fuerte in hechos:
         if (repo, que) == ("second-brain", "commit"):
             e["commits"] = [*e["commits"][-50:], t]
         if repo in SIN_NOTA:
             continue
         p = e["pend"].setdefault(repo, {"desde": t, "t": t, "que": [], "fuerte": False})
-        if t >= p["t"]:
-            p["id"] = llamada
         p["desde"], p["t"], p["fuerte"] = min(p["desde"], t), max(p["t"], t), p["fuerte"] or fuerte  # los subagentes no vienen en orden
         if que not in p["que"]:
             p["que"].append(que)
@@ -868,8 +862,8 @@ def hook() -> int:
     def marca(repo, tipo="sin-nota"):  # un archivo vacío por cada cosa ya avisada: su fecha es la del aviso
         return ESTADO / tipo / re.sub(r"[^\w.-]", "_", repo)
 
-    def esta_vez(x):  # una sesión bifurcada copia el transcript: la misma llamada ya se avisó en la otra
-        return marca(f"{x['repo']}-{x.get('id') or int(x['t'] * 1000)}", "avisado")
+    def esta_vez(x):  # una sesión bifurcada copia el transcript: lo mismo, a la misma hora, ya se avisó en la otra
+        return marca(f"{x['repo']}-{int(x['t'] * 1000)}", "avisado")
 
     lista = []
     viejo = min((p["desde"] for p in e["pend"].values()), default=time.time()) < time.time() - CON_ALGO_CORRIENDO

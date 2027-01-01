@@ -422,6 +422,14 @@ class Vault(Base):
                     git("commit", "-qm", "afuera")
                     self.assertTrue([c for _, _, c in self.s.vault() if "push" in c])
 
+    def test_una_clave_en_otra_carpeta_que_el_gitignore_no_tapa(self):
+        self.correr("vault")
+        (self.vault / "Archive/vieja/.obsidian/plugins/ia").mkdir(parents=True)
+        (self.vault / "Archive/vieja/.obsidian/plugins/ia/data.json").write_text("clave")
+        dice = list(self.s.vault())
+        self.assertTrue([n for m, n, _ in dice if m == self.s.INFO and "por entrar" in n and "ia/data.json" in n])
+        self.assertFalse([c for _, n, c in dice if "por entrar" in n and "setup.py" in c])
+
     def test_un_historial_que_no_se_pudo_revisar_se_dice(self):
         self.correr("vault")
         antes = self.s.correr
@@ -446,6 +454,8 @@ class Vault(Base):
                 self.correr("vault")
                 dice = lambda: [c for m, n, c in self.s.vault() if m == self.s.INFO and "ya está en git: Gestión/.env" in n]
                 self.assertFalse(dice())
+                (self.vault / "Gestión/.env").write_text("a medias")
+                self.git("add", "-A", "-f")
                 (self.vault / "Gestión/.env").write_text("nueva")
                 subprocess.run(dice()[0].split("clave: ")[1].split(" && ")[0], shell=True, capture_output=True, check=True)
                 self.assertFalse(dice())

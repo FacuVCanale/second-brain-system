@@ -214,11 +214,14 @@ def vault():
         tocadas = correr(*g, "-c", "core.quotepath=off", "diff", "--relative", "--name-only", "--diff-filter=d", "HEAD", "--", *por_git(CLAVES))[1].splitlines()
         if tocadas:
             yield (INFO, f"cambió algo que suele guardar claves y ya está en git: {nombrar(tocadas)}",
-                   f"miralo antes de guardar lo nuevo. Si alguno tiene una clave: {shlex.join((*g, 'rm', '--cached', '--', *tocadas))} && python3 scripts/setup.py vault")
-        sueltas = por_git(sin_ignorar(*CLAVES))
-        claves = correr(*g, "ls-files", "--others", "--exclude-standard", "--", *sueltas)[1] if sueltas else ""
-        if claves:
-            yield NO, f"archivos que suelen guardar claves, por entrar al historial ({len(claves.splitlines())})", "para dejarlos afuera: python3 scripts/setup.py vault"
+                   f"miralo antes de guardar lo nuevo. Si alguno tiene una clave: {shlex.join((*g, 'rm', '--cached', '-f', '--', *tocadas))} && python3 scripts/setup.py vault")
+        claves = correr(*g, "-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "--", *por_git(CLAVES))[1].splitlines()
+        hondas = [c for c in claves if "/.obsidian/" in c or "/.claude/" in c]  # el .gitignore que pone `setup.py vault` tapa los de arriba
+        if hondas:
+            yield (INFO, f"por entrar al historial hay archivos que suelen guardar claves: {nombrar(hondas)}",
+                   f"miralos antes de guardar lo nuevo. Si alguno tiene una clave, agregalo a {VAULT / '.gitignore'}")
+        if claves and sin_ignorar(*CLAVES):
+            yield NO, f"archivos que suelen guardar claves, por entrar al historial ({len(claves)})", "para dejarlos afuera: python3 scripts/setup.py vault"
         elif cambios and ve == "PUBLIC":
             yield INFO, f"hay cambios del vault sin guardar en git ({cambios})", "guardalos cuando el repo sea privado"
         elif cambios:

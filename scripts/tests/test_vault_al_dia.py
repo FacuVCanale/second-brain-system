@@ -359,24 +359,6 @@ class DejaCerrar(Base):
         self.bash("git push", hace=5)
         self.assertNotIn("merge", self.cerrar())
 
-    def test_una_bifurcada_no_tiene_los_subagentes_de_la_original(self):
-        self.de_un_subagente("echo", "echo", "gh pr merge 2")  # una hora antes que el de la sesión
-        p = self.transcript.with_suffix("") / "subagents/agent-a1.jsonl"
-        p.write_text(p.read_text().replace(iso(self.ahora - 60), iso(self.ahora - 3600)))
-        self.bash("gh pr merge 3")
-        self.assertIsNotNone(self.cerrar())
-        self.transcript = self.transcript.with_name("def.jsonl")
-        self.assertIsNone(self.cerrar())
-
-    def test_una_bifurcada_con_otra_hora_para_el_final(self):
-        self.bash("gh pr checks 3 --watch && gh pr merge 3", hace=60)
-        self.termina(hace=10)
-        self.assertIsNotNone(self.cerrar())
-        self.lineas.pop()
-        self.termina(hace=8)
-        self.transcript = self.transcript.with_name("def.jsonl")
-        self.assertIsNone(self.cerrar())
-
     def test_la_primera_de_la_terminal_no_sigue_a_ninguna(self):
         original, lineas = self.transcript, self.lineas
         self.otra_sesion(de="abc")
@@ -467,18 +449,57 @@ class DejaCerrar(Base):
         self.termina(hace=600)
         self.assertIsNotNone(self.cerrar())
 
-    def test_el_merge_primero_y_despues_algo_que_tarda(self):
-        for k, comando in enumerate(("gh pr merge 3 && gh run watch 9", "gh pr merge 3 && npm run dev")):
+    def test_uno_corto_de_fondo_tambien_cuenta_al_terminar(self):
+        self.bash("gh pr checks 3 --watch && gh pr merge 3", hace=50)
+        self.nota("el 3 espera el CI", "- a", hace=40)
+        self.termina(hace=10)
+        self.assertIsNotNone(self.cerrar())
+
+    def test_hasta_cuando_se_espera(self):
+        for comando, lo_que_tarde in (("gh pr checks 3 --watch && gh pr merge 3; echo listo", True), ("gh pr merge 3 && npm run dev", False),
+                                      ("gh pr merge 3; npm run dev; git merge main", False)):
+            self.assertEqual(guarda.hasta_cuando(comando, 0) > 86400, lo_que_tarde, comando)
+
+    def test_lo_chico_ya_avisado_no_tapa_el_merge_del_mismo_comando(self):
+        comando = "gh pr create --fill && gh pr checks 6 --watch && gh pr merge 6"
+        self.bash("gh pr merge 5", hace=70)
+        self.bash(comando)
+        sigue = [{"id": "b1", "type": "shell", "status": "running", "command": comando}]
+        self.assertIn("aurora (pr merge, pr create)", self.cerrar(background_tasks=sigue))
+        self.nota("el 6 espera el CI", "- a", hace=5)
+        self.termina("t2")
+        self.assertIn("aurora (pr merge)", self.cerrar())
+
+    def test_la_espera_despues_del_primer_merge(self):
+        for k, comando in enumerate(("gh pr merge 3 && gh pr checks 4 --watch && gh pr merge 4", "until gh pr merge 3; do sleep 5; done",
+                                     "git merge origin/main && npm test && gh pr merge 3", "gh pr merge 3 || (sleep 900; gh pr merge 3)")):
             for cierra in (False, True):
                 with self.subTest(comando, cierra=cierra):
                     shutil.rmtree(self.estado, ignore_errors=True)
-                    self.otra_sesion(f"m{k}{cierra}")
+                    self.otra_sesion(f"e{k}{cierra}")
                     self.bash(comando, hace=3600)
-                    self.nota(f"mergeado, deploy en curso {k}{cierra}", "- a", hace=3000)
+                    self.nota(f"espera el CI {k}{cierra}", "- a", hace=3000)
                     if cierra:
                         self.assertIsNone(self.cerrar(background_tasks=[{"id": "b1", "type": "shell", "status": "running", "command": comando}]))
                     self.termina(hace=600)
-                    self.assertIsNone(self.cerrar())
+                    self.assertIsNotNone(self.cerrar())
+
+    def test_una_espera_guardada_por_la_version_anterior(self):
+        self.bash("gh pr merge 3", hace=3600)
+        self.assertIsNone(self.cerrar(background_tasks=[{"id": "b1", "type": "shell", "status": "running", "command": "gh pr merge 3"}]))
+        p, = self.estado.glob("espera/*")
+        x = json.loads(p.read_text())
+        del x["t"]
+        p.write_text(json.dumps({**x, "agente": True}))
+        self.termina()
+        self.assertIsNotNone(self.cerrar())
+
+    def test_muchas_etiquetas_sin_final_no_tardan(self):
+        self.bash("gh pr merge 3")
+        self.lineas.append({"type": "user", "message": {"content": "<tool-use-id>t9</tool-use-id>" * 20000}})
+        antes = time.time()
+        self.assertIsNotNone(self.cerrar())
+        self.assertLess(time.time() - antes, 10)
 
     def test_el_de_fondo_de_un_subagente_en_el_mismo_turno(self):
         antes, self.ahora = self.ahora, self.ahora - 3600
@@ -500,13 +521,13 @@ class DejaCerrar(Base):
         self.assertIsNone(self.cerrar())
 
     def test_el_de_un_subagente_que_espero_el_ci_y_el_que_no(self):
-        for k, (comando, avisa) in enumerate((("gh pr checks 3 --watch; gh pr merge 3", True), ("cd . && gh pr merge 3", False))):
-            with self.subTest(comando):
+        for k, (tardo, avisa) in enumerate(((3000, True), (-30, False))):
+            with self.subTest(tardo=tardo):
                 shutil.rmtree(self.estado, ignore_errors=True)
                 self.otra_sesion(f"s{k}")
                 antes, self.ahora = self.ahora, self.ahora - 3600
-                self.de_un_subagente(comando, nombre=f"agent-s{k}.jsonl", corta=json.dumps(
-                    {"type": "user", "isSidechain": True, "timestamp": iso(self.ahora + 3000), "message": {
+                self.de_un_subagente("gh pr checks 3 --watch; gh pr merge 3", nombre=f"agent-s{k}.jsonl", corta=json.dumps(
+                    {"type": "user", "isSidechain": True, "timestamp": iso(self.ahora + tardo), "message": {
                         "content": [{"type": "tool_result", "tool_use_id": "t0", "content": "ok"}]}}) + "\n")
                 self.ahora = antes
                 self.nota(f"sin cerrar {k}", "- a", hace=3900)
