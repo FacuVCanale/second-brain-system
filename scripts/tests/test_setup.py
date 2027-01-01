@@ -217,6 +217,44 @@ class Vault(Base):
         self.assertFalse([n for _, n, _ in self.s.vault() if "lo nuevo" in n])
         self.assertIn("secreto.txt", self.git("status", "--porcelain"))
 
+    def test_una_carpeta_nueva_de_otro_repo_no_lleva_un_segundo_git(self):
+        notas = self.casa / "notas"
+        (notas / "vault").mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(notas)], check=True)
+        self.vault.symlink_to(notas / "vault")
+        (self.vault / "a.md").write_text("x")
+        self.correr("vault")
+        propone = [c for m, _, c in self.s.vault() if m == self.s.NO]
+        self.assertTrue(propone)
+        self.assertFalse([c for c in propone if "init" in c])
+
+    def test_la_casa_entera_en_git_no_es_el_git_del_vault(self):
+        subprocess.run(["git", "init", "-q", str(self.casa)], check=True)
+        self.vault.mkdir()
+        (self.vault / "a.md").write_text("x")
+        self.assertIn("No tiene git", self.correr("vault"))
+
+    def test_git_que_no_anda_no_es_un_vault_sin_historial(self):
+        self.correr("vault")
+        antes = self.s.correr
+        for falla in (lambda c: c[0] == "git", lambda c: c[:2] == ("git", "-C")):  # la licencia de Xcode; una carpeta de otro dueño
+            self.s.correr = lambda *c, **k: (False, "") if falla(c) else antes(*c, **k)
+            self.assertFalse([c for _, _, c in self.s.vault() if "init" in c])
+            self.assertTrue([n for m, n, _ in self.s.vault() if m == self.s.NO and "no puede leer" in n])
+            (self.vault / "_meta/taxonomy.md").unlink()
+            salida = self.correr("vault")
+            self.assertIn("no puede leer", salida)
+            self.assertNotIn("init", salida)
+
+    def test_la_ruta_escrita_con_otra_mayuscula(self):
+        real = self.casa / "Notas"
+        real.mkdir()
+        if not (self.casa / "notas").exists():
+            self.skipTest("este disco distingue mayúsculas")
+        self.vault.symlink_to(self.casa / "notas")
+        self.correr("vault")
+        self.assertTrue([c for _, _, c in self.s.vault() if "repo create" in c])
+
     def test_las_claves_no_entran_al_historial(self):
         self.correr("vault")
         for f in (".env", ".env.local", ".obsidian/plugins/ia/data.json", ".claude/settings.local.json"):

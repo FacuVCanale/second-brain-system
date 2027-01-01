@@ -146,12 +146,33 @@ def por_git(lineas):
     return [f":(glob){'' if '/' in c else '**/'}{c}" for c in lineas]
 
 
+def mismo(a, b):
+    """La misma carpeta, aunque esté escrita con otra mayúscula o con el tilde de otra forma."""
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def git_del_vault():
+    """(git lo puede leer, la raíz del repo que lo guarda). Una casa entera en git no cuenta: el vault va aparte."""
+    raiz = correr("git", "-C", str(VAULT), "rev-parse", "--show-toplevel")[1]
+    anda = correr("git", "--version")[0] and bool(raiz or not hay(VAULT / ".git"))
+    return anda, "" if mismo(raiz, CASA) else raiz
+
+
+NO_LEE = "git no puede leer el vault", f"para ver por qué: {shlex.join(('git', '-C', str(VAULT), 'status'))}"
+
+
 def vault():
     if not (VAULT / "_meta/taxonomy.md").exists():
         yield NO, f"el vault, en {VAULT}", "python3 scripts/setup.py vault"
         return
     yield SI, f"el vault, en {VAULT}", ""
-    if not correr("git", "-C", str(VAULT), "log", "-1", "--format=%h", "--", ".")[1]:
+    anda, raiz = git_del_vault()
+    if not anda:
+        yield (NO, *NO_LEE)
+    elif not correr("git", "-C", str(VAULT), "log", "-1", "--format=%h", "--", ".")[1] and (not raiz or mismo(raiz, VAULT)):
         yield NO, "historial de git del vault", " && ".join(shlex.join(c) for c in PRIMER_COMMIT)
     else:
         g = ("git", "-C", str(VAULT))
@@ -166,7 +187,7 @@ def vault():
             yield SI, "copia del vault" + (" en GitHub" if en_github else ""), ""
         elif remoto:
             yield INFO, "copia del vault", f"no pude ver si es privada: miralo en {remoto}"
-        elif Path(raiz).resolve() != VAULT.resolve():
+        elif not mismo(raiz, VAULT):
             yield OPCIONAL, "copia del vault en GitHub", f"es una carpeta de otro repo, {raiz}: la copia es la de ese repo"
         else:
             viejas = sorted(set(correr(*g, "log", "--all", "--format=", "--name-only", "--", *por_git(CLAVES))[1].splitlines()))
@@ -396,7 +417,9 @@ def armar_vault(seco):
         else:
             print("Quedó sin commit. Si a git le falta tu nombre y tu mail, ponelos (python3 scripts/setup.py dice cómo) y después corré:")
             print("  " + " && ".join(shlex.join(c) for c in PRIMER_COMMIT))
-    elif not armado and correr("git", "-C", str(VAULT), "rev-parse", "--show-toplevel")[1] in ("", str(CASA.resolve())):  # puede ser una carpeta de otro repo
+    elif not armado and not git_del_vault()[0]:
+        print(": ".join(NO_LEE))
+    elif not armado and not git_del_vault()[1]:
         print("No tiene git. Para que tenga historial: " + " && ".join(shlex.join(c) for c in PRIMER_COMMIT))
     return 0
 

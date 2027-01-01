@@ -237,6 +237,62 @@ class DejaCerrar(Base):
         self.assertIsNone(self.cerrar(background_tasks=[{"status": "running"}]))
         self.assertTrue(self.cerrar(background_tasks=[{"status": "completed"}]))
 
+    def sigue_de_fondo(self, comando, dice):
+        self.bash(comando)
+        self.nota("el 3 espera el CI", "- a", hace=20)  # lo anotado antes de que ocurra no lo cuenta
+        tareas = [{"id": "b1", "type": "shell", "status": "running", "command": dice}]
+        self.assertIsNone(self.cerrar(background_tasks=tareas))
+        self.assertIsNone(self.cerrar(background_tasks=tareas))
+        self.assertIn("aurora (pr merge)", self.cerrar())
+        self.assertIsNone(self.cerrar())
+
+    def test_un_merge_que_sigue_de_fondo_avisa_cuando_termina(self):
+        self.sigue_de_fondo("gh pr checks 3 --watch && gh pr merge 3", "gh pr checks 3 --watch && gh pr merge 3")
+
+    def test_uno_de_fondo_tan_largo_que_llega_cortado(self):
+        largo = "gh pr checks 3 --watch && gh pr merge 3 --squash --body '" + "x" * 1000 + "'"
+        self.sigue_de_fondo(largo, f"{largo[:1000]}… [+{len(largo) - 1000} chars]")
+
+    def test_un_merge_que_sigue_de_fondo_y_se_anota_al_terminar(self):
+        self.bash("gh pr merge 3")
+        self.assertIsNone(self.cerrar(background_tasks=[{"id": "b1", "type": "shell", "status": "running", "command": "gh pr merge 3"}]))
+        self.nota("mergeado", "- a")
+        self.assertIsNone(self.cerrar())
+
+    def test_un_subagente_que_todavia_esta_mergeando(self):
+        self.de_un_subagente("gh pr merge 3")
+        sigue = [{"id": "a1", "type": "subagent", "status": "running"}]
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+        antes, self.lineas = self.lineas, [None]
+        self.resultado("ok", error=False)
+        resultado = {**self.lineas[-1], "isSidechain": True}
+        self.lineas = antes
+        self.de_un_subagente(corta=json.dumps(resultado) + "\n")
+        self.assertIsNotNone(self.cerrar(background_tasks=sigue))
+        self.de_un_subagente("gh pr merge 4 -R acme/faro")  # y uno que se cortó a la mitad
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+        self.assertIsNotNone(self.cerrar())
+
+    def test_varios_subagentes_no_vienen_en_orden(self):
+        for k, hace in enumerate((2, 20, 35, 50)):
+            antes, self.lineas = self.lineas, []
+            self.bash("gh pr merge 1", hace=hace * 60)
+            renglon, self.lineas = self.lineas[0], antes
+            self.de_un_subagente(corta=json.dumps({**renglon, "isSidechain": True}) + "\n", nombre=f"agent-{k}.jsonl")
+            p = self.transcript.with_suffix("") / f"subagents/agent-{k}.jsonl"
+            os.utime(p, (self.ahora - hace * 60,) * 2)
+        self.nota("el primero, mergeado", "- a", hace=3600)
+        self.assertIsNotNone(self.cerrar())
+
+    def test_lo_que_anoto_la_principal_no_lo_tapa_un_subagente_de_antes(self):
+        self.tool("mcp__gmail__get_thread", id="1")
+        self.tool("Write", hace=30, file_path=str(self.vault / "People/Ana.md"))
+        antes, self.lineas = self.lineas, []
+        self.tool("Write", hace=3 * 3600, file_path=str(self.vault / "People/Beto.md"))
+        renglon, self.lineas = self.lineas[0], antes
+        self.de_un_subagente(corta=json.dumps({**renglon, "isSidechain": True}) + "\n")
+        self.assertIsNone(self.cerrar())
+
     def test_un_merge_no_espera_a_lo_que_corre_de_fondo(self):
         self.bash("gh pr merge 1")
         self.assertIsNotNone(self.cerrar(background_tasks=[{"type": "shell", "status": "running", "command": "npm run dev"}]))
@@ -477,6 +533,12 @@ class DejaCerrar(Base):
             (self.estado / "abc.json").write_text(texto)
             self.assertTrue(self.cerrar(), texto)
 
+    def test_el_vault_escrito_de_otra_forma(self):
+        otra = self.vault.parent / "SECOND-BRAIN"
+        if not otra.exists():
+            self.skipTest("este disco distingue mayúsculas")
+        self.assertEqual(guarda.repo_de(str(otra / "Projects")), "second-brain")
+
     def test_vault_adentro_de_otro_repo(self):
         shutil.rmtree(self.vault / ".git")
         raiz = self.vault.parent
@@ -566,6 +628,11 @@ class Trabajo(Base):
             'gh pr merge 3 -R "acme/$NO_SE"': [],
             "gh pr -R acme/faro merge 3; gh pr view 3 merge; gh pr --repo acme/faro view 3": [("faro", "pr merge", True)],
             "gh api -X PUT repos/acme/faro/pulls/12/merge -f merge_method=squash": [("faro", "pr merge", True)],
+            "timeout --signal KILL 60 gh pr merge 3; stdbuf -o L gh pr merge 3": [("aurora", "pr merge", True)] * 2,
+            "op run --env-file x -- gh pr merge 3 -R acme/faro": [("faro", "pr merge", True)],
+            "gh pr merge 3 --disable-auto": [],
+            "gh api -X PUT repos/:owner/:repo/pulls/3/merge": [("aurora", "pr merge", True)],
+            "R=$(gh repo view --json nameWithOwner -q .nameWithOwner); gh api -X PUT repos/$R/pulls/3/merge": [("aurora", "pr merge", True)],
             "N=3; gh api --method=PUT /repos/{owner}/{repo}/pulls/$N/merge": [("aurora", "pr merge", True)],
             "gh api repos/acme/faro/pulls/12/merge; gh api -X PUT repos/acme/faro/pulls/12/reviews; gh api -X PUT repos/acme/$R/pulls/1/merge": [],
             "echo 12 | xargs -n1 gh pr merge --squash": [("aurora", "pr merge", True)],

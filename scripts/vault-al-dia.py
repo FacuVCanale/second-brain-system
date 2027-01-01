@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import datetime as dt
 import functools
+import itertools
 import json
 import os
 import re
@@ -83,15 +84,18 @@ VARIABLE = re.compile(r"\$(?:(\d|[A-Za-z_]\w*)|\{(\w+)(%/|:-(?:[^{}]|\$\{\w+\})*
 ESTE_REPO = re.compile(r"""(?:\$\(|`)\s*(?:pwd|git(?:\s+-C\s+("[^"]*"|'[^']*'|[^\s"']+))?\s+rev-parse\s+--show-toplevel)\s*(?:2>\s*/dev/null\s*)?[)`]""")
 SHELLS = {"sh", "bash", "zsh"}
 ANTES = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "export", "local", "declare", "readonly"}  # y después, un comando
-ENVUELVEN = {"sudo": ("-u", "-g"), "env": ("-u", "-C"), "exec": ("-a",), "timeout": ("-s", "-k"), "gtimeout": ("-s", "-k"), "caffeinate": ("-t", "-w"),
+ENVUELVEN = {"sudo": ("-u", "-g"), "env": ("-u", "-C"), "exec": ("-a",), "timeout": ("-s", "-k", "--signal", "--kill-after"),
+             "gtimeout": ("-s", "-k", "--signal", "--kill-after"), "stdbuf": ("-i", "-o", "-e"), "arch": (), "caffeinate": ("-t", "-w"),
              "nice": ("-n",), "xargs": ("-n", "-P", "-I", "-L", "-s", "-a", "-d", "-E", "-J", "-R", "-S"), "time": (), "command": (), "nohup": ()}  # y qué opciones suyas llevan un valor
+CON_SEPARADOR = {"op", "doppler", "infisical", "mise"}  # op run -- comando
 CON_VALOR = {"-a", "-A", "-b", "-B", "-F", "-H", "-l", "-m", "-p", "-r", "-t", "-T", "--assignee", "--author-email", "--base", "--body",
              "--body-file", "--head", "--label", "--match-head-commit", "--milestone", "--project", "--recover", "--reviewer", "--subject",
              "--template", "--title"}  # de `gh pr create` y `gh pr merge`
 TOPE = 5000  # comandos recorridos: de ahí en más un `for` da una vuelta y una función no se abre
 NO_CORRIO = re.compile(r"\s*(?:<tool_use_error>)?(?:The user doesn't want to (?:proceed|take this action)|Claude requested permissions to use|"
                        r"Permission (?:to use|for this) |PreToolUse:\w+ hook error|Cancelled: parallel tool call)")
-MERGE_API = re.compile(r"(?:https?://[^/]+/)?/?repos/[^/]+/([^/]+)/pulls/[^/]+/merge$")
+MERGE_API = re.compile(r"(?:https?://[^/]+/)?/?repos/(?:([^/]+)/)?([^/]+)/pulls/[^/]+/merge$")
+RECORTADO = re.compile(r"… \[\+\d+ chars\]$")  # así corta Claude Code un comando largo de `background_tasks`
 ENTRADA = re.compile(rb'"entrypoint": ?"(sdk)?')  # cómo se abrió: `claude -p` y el SDK no se frenan
 TEMPORALES = {str(Path(d).resolve()) for d in ("/tmp", tempfile.gettempdir())}  # un repo de prueba no es un proyecto
 WORKTREES: dict[str, str] = {}  # los que creó la sesión: al cerrar, muchos ya se borraron
@@ -228,6 +232,21 @@ def correr_git(carpeta, *args: str) -> str:
     return subprocess.run(["git", "-c", "log.showSignature=false", "-C", str(carpeta), *args], capture_output=True, text=True, errors="replace", env=entorno).stdout
 
 
+def adentro(p: Path, carpeta: Path) -> bool:
+    """Por el disco y no por el texto: en Mac la misma ruta se puede escribir con otra mayúscula o con el tilde de otra forma."""
+    try:
+        esa = carpeta.stat()
+    except OSError:
+        return False
+    for x in (p, *p.parents):
+        try:
+            if os.path.samestat(x.stat(), esa):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def temporal(p: Path) -> bool:
     return bool(TEMPORALES & {str(x) for x in p.parents})
 
@@ -238,8 +257,8 @@ def repo_de(carpeta: str) -> str | None:
     if "$" in carpeta or "`" in carpeta:
         return None
     real = Path(carpeta).resolve()
-    for propio, nombre in ((VAULT.resolve(), "second-brain"), (REPO, "second-brain-system")):
-        if propio == real or propio in real.parents:
+    for propio, nombre in ((VAULT, "second-brain"), (REPO, "second-brain-system")):
+        if adentro(real, propio):
             return nombre  # aunque su remoto se llame distinto
     if not real.exists():
         return repo_borrado(real)
@@ -358,6 +377,8 @@ def trabajo(comando: str, cwd: str, variables: dict | None = None) -> list[tuple
                 con_valor, w = ENVUELVEN[os.path.basename(w[0])], w[1:]
                 while w and re.match(r"-|[\d.]+[smhd]?$", w[0]):
                     w = w[2 if w[0] in con_valor else 1:]
+            elif w[0] in CON_SEPARADOR and "--" in w:
+                w = w[w.index("--") + 1:]
             else:
                 break
         if not w:
@@ -409,13 +430,13 @@ def trabajo(comando: str, cwd: str, variables: dict | None = None) -> list[tuple
                     WORKTREES[str(Path(nueva).resolve())] = repo_de(donde)
             if args[:1] in (["commit"], ["push"]) and not ayuda and not (args[0] == "push" and "-n" in args):
                 hechos.append((repo_de(donde), args[0], False))
-        elif que == "gh" and args[:1] == ["pr"] and args[1:2] in (["merge"], ["create"]) and not ayuda:
+        elif que == "gh" and args[:1] == ["pr"] and args[1:2] in (["merge"], ["create"]) and not ayuda and "--disable-auto" not in args:
             repo = repo_del_pr([args[k] if len(args[k]) > 200 else valor(args[k]) for k in range(2, len(args))])
             hechos.append((None if "$" in (repo or "") else repo or repo_de(aca), f"pr {args[1]}", args[1] == "merge"))
         elif que == "gh" and args[:1] == ["api"] and re.search(r"(?:-X|--method)[ =]?PUT\b", " ".join(args)):
             m = next((m for m in (MERGE_API.match(valor(a)) for a in args[1:] if len(a) < 200) if m), None)
-            if m:
-                hechos.append((None if "$" in m[1] else repo_de(aca) if "{" in m[1] else m[1].lower(), "pr merge", True))
+            if m:  # repos/{owner}/{repo}, repos/:owner/:repo y repos/$R son el de acá
+                hechos.append((repo_de(aca) if not m[1] or m[2][0] in "{:" else None if "$" in m[2] else m[2].lower(), "pr merge", True))
         elif que == "wacli" and args[:1] == ["messages"] and args[1:2] in (["list"], ["search"]) or \
                 any(a.endswith("wa.py") and b in ("read", "listen") for a, b in zip(w, args)):
             hechos.append((EXTERNO, "leídos", False))
@@ -437,7 +458,8 @@ def escribe_vault(nombre: str, entrada: dict) -> bool:
 
 
 def nuevo() -> dict:
-    return {"leido": 0, "subagentes": {}, "agente": None, "sdk": False, "pend": {}, "vault": 0.0, "commits": [], "aviso": 0.0, "worktrees": {}}
+    return {"leido": 0, "subagentes": {}, "agente": None, "sdk": False, "pend": {}, "vault": 0.0, "commits": [], "aviso": 0.0, "worktrees": {},
+            "fondo": [], "espera": [], "cierre": 0.0}
 
 
 def texto_de(contenido) -> str:
@@ -478,7 +500,7 @@ def _sumar(e: dict, d: dict, no_corrio: frozenset | set, subagente: bool) -> Non
             continue
         nombre, entrada = b.get("name", ""), b.get("input") or {}
         if escribe_vault(nombre, entrada):
-            e["vault"] = t
+            e["vault"] = max(e["vault"], t)
         hechos = trabajo(str(entrada.get("command") or ""), str(d.get("cwd") or "")) if nombre == "Bash" else []
         if nombre.startswith("mcp__claude-in-chrome__") and CORREO.search(json.dumps(entrada)) or CORREO_MCP.match(nombre):
             hechos.append((EXTERNO, "leídos", False))
@@ -486,15 +508,36 @@ def _sumar(e: dict, d: dict, no_corrio: frozenset | set, subagente: bool) -> Non
         if pr and entrada.get("repo"):
             hechos.append((str(entrada["repo"]).lower(), f"pr {pr[1]}", pr[1] == "merge"))
         e["worktrees"] = {**e["worktrees"], **WORKTREES}
-        for repo, que, fuerte in hechos:
-            if (repo, que) == ("second-brain", "commit"):
-                e["commits"] = [*e["commits"][-50:], t]
-            if repo in SIN_NOTA or subagente and not fuerte:
-                continue
-            p = e["pend"].setdefault(repo, {"desde": t, "t": t, "que": [], "fuerte": False})
-            p["t"], p["fuerte"] = t, p["fuerte"] or fuerte
-            if que not in p["que"]:
-                p["que"].append(que)
+        hechos = [h for h in hechos if h[2] or not subagente or h[0] == "second-brain"]
+        if hechos and nombre == "Bash" and sigue(e, str(entrada["command"])):
+            e["espera"].append([entrada["command"], hechos])
+        else:
+            anotar(e, t, hechos)
+
+
+def sigue(e: dict, comando: str) -> bool:
+    """¿Este comando está corriendo de fondo? Lo que hace cuenta cuando termina."""
+    return any(comando.strip() == c or RECORTADO.search(c) and comando.strip().startswith(RECORTADO.sub("", c)) for c in e["fondo"])
+
+
+def soltar(e: dict) -> None:
+    """Lo que terminó desde el último cierre. No se sabe cuándo: lo que diga la nota desde ese cierre lo cuenta; lo de antes, no."""
+    listos = [x for x in e["espera"] if not sigue(e, x[0])]
+    e["espera"] = [x for x in e["espera"] if x not in listos]
+    for _, hechos in listos:
+        anotar(e, e["cierre"] + MARGEN, hechos)
+
+
+def anotar(e: dict, t: float, hechos: list) -> None:
+    for repo, que, fuerte in hechos:
+        if (repo, que) == ("second-brain", "commit"):
+            e["commits"] = [*e["commits"][-50:], t]
+        if repo in SIN_NOTA:
+            continue
+        p = e["pend"].setdefault(repo, {"desde": t, "t": t, "que": [], "fuerte": False})
+        p["desde"], p["t"], p["fuerte"] = min(p["desde"], t), max(p["t"], t), p["fuerte"] or fuerte  # los subagentes no vienen en orden
+        if que not in p["que"]:
+            p["que"].append(que)
 
 
 # --- Lo que sabe el vault -------------------------------------------------------------------------
@@ -618,7 +661,7 @@ def leer_nuevo(transcript: Path, e: dict) -> None:
                 sumar(e, cargar(linea), no_corrio)
 
 
-def leer_subagentes(transcript: Path, e: dict) -> None:
+def leer_subagentes(transcript: Path, e: dict, corriendo: bool = False) -> None:
     """Cada subagente escribe en un archivo aparte. De ahí cuentan los merges y lo que anotó en el vault."""
     archivos = []
     for p in (transcript.with_suffix("") / "subagents").rglob("agent-*.jsonl"):
@@ -626,7 +669,7 @@ def leer_subagentes(transcript: Path, e: dict) -> None:
             archivos.append((p.stat().st_mtime, p.stat().st_size, p))
         except OSError:
             continue
-    queda = SUBAGENTES_MAX
+    queda, claves = SUBAGENTES_MAX, (b"merge", b"worktree", VAULT.name.encode(), VAULT.resolve().name.encode())
     for fecha, tam, p in sorted(archivos, reverse=True):
         desde = e["subagentes"].get(p.name, 0)
         desde = max(0 if desde > tam else desde, tam - LECTURA_MAX)
@@ -639,12 +682,15 @@ def leer_subagentes(transcript: Path, e: dict) -> None:
             datos = f.read(tam - desde)
         datos = datos[:datos.rfind(b"\n") + 1]  # el último renglón puede estar a medio escribir
         queda -= len(datos)
-        lineas = datos.split(b"\n")
+        lineas = datos.splitlines(True)
+        if corriendo:  # uno que sigue: lo que lanzó y no terminó se lee en otro cierre
+            terminados = set(re.findall(rb'"tool_use_id": ?"([^"]+)"', datos))
+            lineas = list(itertools.takewhile(lambda x: set(re.findall(rb'"type": ?"tool_use", ?"id": ?"([^"]+)"', x)) <= terminados, lineas))
         no_corrio = {i for linea in lineas for i in rechazos(linea)}
         for linea in lineas:
-            if b'"tool_use"' in linea and any(x in linea for x in (b"merge", b"worktree", VAULT.name.encode())):
+            if b'"tool_use"' in linea and any(x in linea for x in claves):
                 sumar(e, cargar(linea), no_corrio, subagente=True)
-        e["subagentes"][p.name] = desde + len(datos)
+        e["subagentes"][p.name] = desde + sum(map(len, lineas))
 
 
 def cargar(linea: bytes) -> dict:
@@ -672,8 +718,13 @@ def hook() -> int:
     archivo = ESTADO / f"{transcript.stem}.json"
     e = previo(archivo)
     WORKTREES.update(e["worktrees"])
+    corriendo = [t for t in evento.get("background_tasks") or []
+                 if t.get("status") not in ("completed", "failed", "killed", "stopped", "cancelled", "canceled")]
+    e["fondo"] = [str(t["command"]).strip() for t in corriendo if t.get("command")]
+    soltar(e)
     leer_nuevo(transcript, e)
-    leer_subagentes(transcript, e)
+    leer_subagentes(transcript, e, bool(corriendo))
+    e["cierre"] = time.time()
 
     def marca(repo, tipo="sin-nota"):  # un archivo vacío por cada cosa ya avisada: su fecha es la del aviso
         return ESTADO / tipo / re.sub(r"[^\w.-]", "_", repo)
@@ -682,8 +733,6 @@ def hook() -> int:
         return marca(f"{x['repo']}-{int(x['t'] * 1000)}", "avisado")
 
     lista = []
-    corriendo = [t for t in evento.get("background_tasks") or []
-                 if t.get("status") not in ("completed", "failed", "killed", "stopped", "cancelled", "canceled")]
     viejo = min((p["desde"] for p in e["pend"].values()), default=time.time()) < time.time() - CON_ALGO_CORRIENDO
     merge = any(p["fuerte"] for p in e["pend"].values())
     if not (e["agente"] or e["sdk"]) and e["pend"] and not evento.get("stop_hook_active") and (viejo or merge or not corriendo):
