@@ -404,20 +404,19 @@ class Entrada(unittest.TestCase):
                 for c, h in re.findall(r"^- (.*?): desde [^(]*\(en Gmail, `after:(\d+)`\)", seccion, re.M)}
 
     def dia(self, n, *args):
-        """Lo que pide el lote del día n, y se marca con esos argumentos."""
+        """Lo que pide el lote del día n, que se marca dos horas después con esos argumentos."""
         self.pasan(n)
         pedido = self.mails()
+        self.pasan(n + 1 / 12)
         self.hecho(*args)
         return pedido
 
     def test_al_dia_siguiente_sale_solo_lo_de_ese_dia(self):
         self.ms[J], self.reus = [msg("a", -3, "uno")], [reu("aaaa1111-1", -1)]
         self.assertEqual(self.dia(0, "--mail", "Yo@x"), {"": -7})
-        self.assertNotIn("ya se leyó", self.lote.with_suffix(".md").read_text())
         self.ms[J].append(msg("b", 20, "dos"))
         self.assertEqual(self.dia(1), {"yo@x": 0, "": -6})
         texto = self.lote.with_suffix(".md").read_text()
-        self.assertEqual(texto.count("Lo anterior ya se leyó"), 1)
         self.assertIn("## Reuniones\n\nnada nuevo", texto)
         self.assertEqual([x[-3:] for x in texto.splitlines() if "Ana: " in x and "(ya visto)" not in x], ["dos"])
 
@@ -429,16 +428,29 @@ class Entrada(unittest.TestCase):
         self.assertEqual(self.dia(22), {"yo@x": 20, "uni@x": 21, "": 15})
         self.assertIn("Mail, uni@x: hasta", self.correr("estado"))
 
+    def test_una_cuenta_nueva_no_pierde_su_primera_semana_si_la_corrida_se_corta(self):
+        self.dia(0, "--mail", "yo@x")
+        self.assertEqual(self.dia(1), {"yo@x": 0, "": -6})  # se cortó: no se marcó ninguna
+        self.assertEqual(self.dia(10, "--mail", "yo@x", "--mail", "uni@x"), {"yo@x": 0, "": -6})
+        self.assertEqual(self.dia(11), {"yo@x": 10, "uni@x": 10, "": 4})
+
+    def test_si_falto_una_cuenta_no_esta_todo_al_dia(self):
+        self.dia(0, "--mail", "yo@x", "--falto", "uni@x")
+        self.assertIn("Último lote completo: nunca", self.correr("estado"))
+        self.dia(1, "--mail", "yo@x", "--mail", "uni@x")
+        self.assertNotIn("Último lote completo: nunca", self.correr("estado"))
+
     def test_corregir_un_mail_marcado_por_error(self):
         self.dia(0, "--mail", "yo@x", "--mail", "uni@x")
         self.dia(1, "--mail", "yo@x", "--mail", "uni@x")
         uno = self.lote
-        self.correr("hecho", uno, "--falto", "uni@x")
+        self.correr("hecho", uno, "--mail", "uni@x", "--falto", "uni@x")
         self.assertEqual(self.dia(2, "--mail", "yo@x", "--mail", "uni@x"), {"yo@x": 1, "uni@x": 0, "": -5})
         self.pasan(3)
         self.juntar()
         self.correr("hecho", uno, "--falto", "uni@x")  # el lote del 3 pide uni desde el 2: no alcanza para cerrarla
         self.hecho("--mail", "uni@x")
+        self.hecho("--falto", "uni@x")
         self.assertEqual(self.mails()["uni@x"], 0)
 
     def test_un_lote_viejo_no_hace_retroceder_el_mail(self):
@@ -452,8 +464,9 @@ class Entrada(unittest.TestCase):
         self.assertEqual(self.dia(0), {"": -7})
         self.assertEqual(self.dia(9), {"": -7})
         m = json.loads((self.d / "entrada.json").read_text())
-        (self.d / "entrada.json").write_text(json.dumps({**m, "mail": m["inicio"]}))
-        self.assertEqual(self.mails(), {"": -7})
+        (self.d / "entrada.json").write_text(json.dumps({**m, "mail": entrada.iso(T + timedelta(days=8))}))
+        self.assertEqual(self.dia(9, "--mail", "yo@x", "--mail", "uni@x"), {"": 8})
+        self.assertEqual(self.dia(10), {"yo@x": 9, "uni@x": 9, "": 3})
 
 
 class Wacli(unittest.TestCase):

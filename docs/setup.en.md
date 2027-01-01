@@ -181,7 +181,7 @@ Connect them at [claude.ai/customize/connectors](https://claude.ai/customize/con
 
 Those rules apply in Claude Code 2.1.166 or newer, in the terminal, VS Code and JetBrains. They don't apply on claude.ai, in cloud sessions, or in the desktop app's Code tab, where the connector arrives [under another name](https://github.com/anthropics/claude-code/issues/92787). They don't cover the Microsoft 365 connector either, which [can also send and delete](https://claude.com/docs/connectors/microsoft/365).
 
-**Without a connector.** If your email has none, or you have several accounts and don't want to authorize them one by one, there's the [Claude in Chrome](https://code.claude.com/docs/en/chrome) extension: the agent reads it in your browser, in the sessions you already have open. No block applies there: what holds it back is what you write down for it. To let it, start Claude Code with `claude --chrome`. Note it under `## Entrada` in `state/context.md`, with the accounts it may open and "read only".
+**Without a connector.** If your email has none, or you have several accounts and don't want to authorize them one by one, there's the [Claude in Chrome](https://code.claude.com/docs/en/chrome) extension: the agent reads it in your browser, in the sessions you already have open. No block applies there: what holds it back is what you write down for it. To let it, start Claude Code with `claude --chrome`. Note it under `## Entrada` in `state/context.md`, with the accounts it may open and "read only". Opening an email marks it as read: if it was unread, the agent sets it back.
 
 ### Audio to text
 

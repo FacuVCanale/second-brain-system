@@ -7,7 +7,8 @@
 
 `juntar` no marca nada como visto: si el proceso se corta, lo mismo vuelve a salir. `hecho` marca sólo lo que ese
 lote mostró. La memoria vive en state/entrada.json. --dias vale la primera vez que aparece una fuente o un chat;
-después, nada queda afuera por viejo. El mail lo lee el agente: acá se recuerda hasta cuándo, cuenta por cuenta. La excepción: un mensaje que llega con más de SOLAPE de atraso.
+después, nada queda afuera por viejo. La excepción: un mensaje que llega con más de SOLAPE de atraso.
+El mail lo lee el agente; acá se recuerda hasta cuándo, cuenta por cuenta.
 """
 from __future__ import annotations
 
@@ -41,7 +42,7 @@ def iso(d: datetime) -> str:
 
 # --- memoria -----------------------------------------------------------------
 # {"inicio": hora, "procesado": hora del último lote cerrado, "reuniones": {id: duración en ms},
-#  "mail": {cuenta: hasta cuándo se leyó},
+#  "mail": {cuenta: hasta cuándo se leyó; "": desde cuándo se pide una que no está},
 #  "whatsapp": {jid: {"desde": hora, "hasta": hora, "vistos": {id: [hora, huella del texto]}}}}
 
 def conflictos() -> list[Path]:
@@ -88,7 +89,7 @@ def leer_marcas() -> dict:
         try:
             una = json.loads(p.read_text())
             if isinstance(una.get("mail"), str):  # de cuando había una sola marca para todas las cuentas
-                del una["mail"]
+                una["mail"] = {"": una["mail"]}
             m = unir(m, una)
         except ValueError:
             sys.exit(f"{p} está roto. Recuperalo de .drive-backups/ antes de seguir; sin él se procesa todo de nuevo.")
@@ -229,6 +230,7 @@ def juntar(a) -> int:
     con_wa = bool(shutil.which("wacli")) and any(fuentes.CHATS.parent.glob(fuentes.CHATS.name + "*"))
     for jid, _ in fuentes.leer_chats(fuentes.CHATS.read_text()) if con_wa and fuentes.CHATS.exists() else []:
         marcas.setdefault("whatsapp", {}).setdefault(jid, {}).setdefault("desde", inicio)
+    marcas.setdefault("mail", {}).setdefault("", inicio)
     guardar_marcas(marcas)
     hay = {
         "Reuniones": ((yogurt.DATOS / "yogurt.db").exists(), lambda: reuniones(marcas, vault)),
@@ -253,12 +255,10 @@ def juntar(a) -> int:
     if "Calendario" in pedidas:
         partes.append("## Calendario\n\nPor su conector: todo, de hoy a 30 días, contra lo que ya está anotado.")
     if "Mail" in pedidas:
-        leidas = marcas.get("mail", {})
-        lote["mail"] = {**leidas, "": inicio if leidas else marcas["inicio"]}  # "" es una cuenta que nunca se leyó
+        lote["mail"] = marcas["mail"]
         partes.append("## Mail\n\nPor donde dice `## Entrada`, lo que llegó o cambió en cada cuenta:\n\n" + "\n".join(
             f"- {c or 'Cualquier otra de `## Entrada`'}: desde {d:%Y-%m-%d %H:%M %Z} (en Gmail, `after:{d.timestamp():.0f}`)."
-            + " Lo anterior ya se leyó." * bool(c)
-            for c, d in ((c, datetime.fromisoformat(h).astimezone()) for c, h in lote["mail"].items())))
+            for c, d in ((c, datetime.fromisoformat(h).astimezone()) for c, h in sorted(lote["mail"].items(), reverse=True))))
     faltan = [n for n, (si, _) in hay.items() if not si]
     cabeza = f"# Entrada\n\nJuntado {ahora:%a %d/%m/%Y %H:%M %Z}." + (f" Sin configurar: {', '.join(faltan)}." if faltan else "")
     a.salida.write_text("\n\n".join([cabeza, *partes]) + "\n")
@@ -290,9 +290,10 @@ def marcar_mail(marcas: dict, lote: dict, leidas: list[str], falto: list[str]) -
     for c in falto:  # también deshace un --mail puesto por error
         desde = lote["mail"].get(c, lote["mail"][""])
         m[c] = min(m.get(c, desde), desde)
+    m.pop("", None)  # ya están todas nombradas: la próxima que aparezca arranca con su propia ventana
 
 
-def aplicar(marcas: dict, lote: dict, menos: set[str]) -> dict:
+def aplicar(marcas: dict, lote: dict, menos: set[str], leidas: list[str] = (), falto: list[str] = ()) -> dict:
     sumar_reuniones(marcas, {i: d for i, d in lote.get("reuniones", {}).items() if i not in menos})
     for jid, ids in lote.get("whatsapp", {}).items():
         if jid in menos:
@@ -304,7 +305,9 @@ def aplicar(marcas: dict, lote: dict, menos: set[str]) -> dict:
         piso = iso(datetime.fromisoformat(m["hasta"]) - SOLAPE)
         m["vistos"] = {i: v for i, v in vistos.items() if v[0] >= piso}
         m.setdefault("desde", min(t for t, _ in ids.values()))
-    if set(FUENTES) <= set(lote["fuentes"]) and not lote["fallaron"]:  # si faltó algo, no está todo al día
+    if leidas or falto:
+        marcar_mail(marcas, lote, leidas, falto)
+    if set(FUENTES) <= set(lote["fuentes"]) and not lote["fallaron"] and not falto:  # si faltó algo, no está todo al día
         marcas["procesado"] = max(marcas.get("procesado", ""), lote["juntado"])
     return marcas
 
@@ -312,12 +315,9 @@ def aplicar(marcas: dict, lote: dict, menos: set[str]) -> dict:
 def hecho(a) -> int:
     lote = json.loads(a.lote.read_text())
     menos = resolver(a.menos, lote)
-    marcas = aplicar(leer_marcas(), lote, menos)
-    if a.mail or a.falto:
-        if "mail" not in lote:
-            sys.exit("Este lote no pidió el mail. No se marcó nada.")
-        marcar_mail(marcas, lote, a.mail, a.falto)
-    guardar_marcas(marcas)
+    if (a.mail or a.falto) and "mail" not in lote:
+        sys.exit("Este lote no pidió el mail. No se marcó nada.")
+    guardar_marcas(aplicar(leer_marcas(), lote, menos, a.mail, a.falto))
     return estado(a)
 
 
@@ -330,10 +330,8 @@ def estado(_) -> int:
     print(f"Reuniones procesadas: {len(m.get('reuniones', {}))}")
     for jid, x in m.get("whatsapp", {}).items():
         print(f"WhatsApp, {nombres.get(jid, jid)}: {local(x.get('hasta')) if x.get('hasta') else 'sin mensajes'}")
-    for c, h in m.get("mail", {}).items():
-        print(f"Mail, {c}: {local(h)}")
-    if not m.get("mail"):
-        print("Mail: nunca")
+    mail = {c: h for c, h in m.get("mail", {}).items() if c}
+    print("\n".join(f"Mail, {c}: {local(h)}" for c, h in mail.items()) or "Mail: nunca")
     return 0
 
 
