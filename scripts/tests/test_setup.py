@@ -400,13 +400,37 @@ class Vault(Base):
         aparte.chmod(0o600)
         self.vault.mkdir()
         (self.vault / ".gitignore").symlink_to(aparte)
-        with mock.patch.object(self.s.Path, "write_bytes", side_effect=OSError("lleno")), self.assertRaises(OSError):
+        with mock.patch.object(self.s.Path, "chmod", side_effect=OSError("lleno")), self.assertRaises(OSError):
             self.s.reemplazar(aparte, b"x")
+        self.assertFalse(list(self.casa.glob("aparte.*")))  # ni un resto al lado
         self.assertEqual(aparte.read_text(), "*.tmp\n")
         self.correr("vault")
         self.assertTrue((self.vault / ".gitignore").is_symlink())
         self.assertIn(".env.*", aparte.read_text())
         self.assertEqual(aparte.stat().st_mode & 0o777, 0o600)
+
+    def test_el_primer_commit_nombra_las_claves_ya_agregadas(self):
+        self.vault.mkdir()
+        (self.vault / ".env").write_text("clave")
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.correr("vault")
+        dice = lambda: [(m, c) for m, n, c in self.s.vault() if "claves" in n or "historial" in n]
+        self.assertEqual([m for m, _ in dice()], [self.s.INFO, self.s.NO])
+        subprocess.run(dice()[0][1].split("clave: ")[1].split(" && ")[0], shell=True, capture_output=True)
+        self.assertEqual([m for m, _ in dice()], [self.s.NO])
+        subprocess.run(dice()[0][1], shell=True, capture_output=True)
+        self.assertTrue(self.git("ls-files"))
+        self.assertNotIn(".env", self.git("ls-files").splitlines())
+
+    def test_sin_donde_escribir_el_chequeo_sigue(self):
+        self.correr("vault")
+        with mock.patch.object(self.s.tempfile, "TemporaryDirectory", side_effect=FileNotFoundError("no hay")):
+            self.assertFalse([n for _, n, _ in self.s.vault() if "no pude revisar" in n])  # con commits no le hace falta
+            shutil.rmtree(self.vault / ".git")
+            dice = [(m, n) for m, n, _ in self.s.vault()]
+            self.assertTrue([m for m, n in dice if m == self.s.INFO and "no pude revisar" in n])
+            self.assertTrue([m for m, n in dice if "historial de git" in n])
 
     def test_un_gitignore_que_deja_afuera_los_plugins(self):
         clave = self.vault / ".obsidian/plugins/ia/data.json"
@@ -735,7 +759,7 @@ class Agente(Base):
             return de_verdad(tmp, permisos, **k)
         with mock.patch.object(Path, "chmod", chmod):
             self.correr("agente", "--sin", "claude-md")
-        self.assertEqual(vistos, [("settings.json.tmp", 0o600, "{}")])  # hasta el último paso, el viejo está entero
+        self.assertEqual([(n[:14], *v) for n, *v in vistos], [("settings.json.", 0o600, "{}")])  # hasta el último paso, el viejo está entero
 
     def test_con_dos_copias_del_repo_no_avisa_doble(self):
         otra = self.casa / "otra copia"
@@ -767,9 +791,10 @@ class Agente(Base):
         self.assertEqual(os.readlink(self.claude / "skills/entrada"), "/disco/externo/mi-entrada")
 
     def test_si_no_puede_escribir_claude_md_queda_el_viejo(self):
-        (self.claude / "CLAUDE.md.tmp").mkdir(parents=True)
+        self.claude.mkdir()
         (self.claude / "CLAUDE.md").write_text("# Lo mío\n")
-        self.assertIn("claude-md: no pude", self.correr("agente"))
+        with mock.patch.object(self.s.tempfile, "mkstemp", side_effect=OSError("lleno")):
+            self.assertIn("claude-md: no pude", self.correr("agente"))
         self.assertEqual(self.codigo, 1)
         self.assertEqual((self.claude / "CLAUDE.md").read_text(), "# Lo mío\n")
 

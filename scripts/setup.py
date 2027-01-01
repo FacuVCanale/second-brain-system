@@ -144,16 +144,26 @@ def sin_ignorar(*lineas):
 
 def claves_por_entrar(hay_commits):
     """Lo que suele guardar claves y entraría al historial, según el .gitignore. Sin historial lo mira con uno prestado, vacío."""
-    with tempfile.TemporaryDirectory() as prestado:
-        g = ("git", "-C", str(VAULT))
-        if not hay_commits:
-            correr("git", "init", "-q", "--bare", prestado)
-            g = (*g, f"--git-dir={prestado}", f"--work-tree={VAULT}")
-        claves = correr(*g, "-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "--", *por_git(CLAVES))[1].splitlines()
+    def mirar(*g):
+        return correr("git", "-C", str(VAULT), *g, "-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "--", *por_git(CLAVES))[1].splitlines()
+    if hay_commits:
+        claves = mirar()
+    else:
+        try:
+            with tempfile.TemporaryDirectory() as prestado:
+                correr("git", "init", "-q", "--bare", prestado)
+                claves = mirar(f"--git-dir={prestado}", f"--work-tree={VAULT}")
+        except OSError as e:
+            return INFO, "no pude revisar si hay claves por entrar al historial", f"{e}"
     if claves and sin_ignorar(*CLAVES):
         return NO, f"archivos que suelen guardar claves, por entrar al historial ({len(claves)})", "para dejarlos afuera: python3 scripts/setup.py vault"
     return claves and (INFO, f"por entrar al historial, porque tu .gitignore los deja pasar: {nombrar(claves)}",
                        "miralos antes de guardar lo nuevo: suelen guardar claves")
+
+
+def ya_en_git(claves):
+    return (INFO, f"cambió algo que suele guardar claves y ya está en git: {nombrar(claves)}",
+            f"miralo antes de guardar lo nuevo. Si alguno tiene una clave: {shlex.join(('git', '-C', str(VAULT), 'rm', '--cached', '-f', '--', *claves))} && python3 scripts/setup.py vault")
 
 
 def nombrar(archivos):
@@ -197,6 +207,9 @@ def vault():
     if not anda:
         yield (NO, *NO_LEE)
     elif not guardo and (not raiz or mismo(raiz, VAULT)):
+        agregadas = correr("git", "-C", str(VAULT), "-c", "core.quotepath=off", "ls-files", "--", *por_git(CLAVES))[1].splitlines() if raiz else []
+        if agregadas:  # con un `git add`, todavía sin commit
+            yield ya_en_git(agregadas)
         claves = claves_por_entrar(False)
         if claves:
             yield claves
@@ -232,8 +245,7 @@ def vault():
         cambios = len(correr(*g, "status", "--porcelain", ".")[1].splitlines())  # el punto: puede ser una carpeta de otro repo
         tocadas = correr(*g, "-c", "core.quotepath=off", "diff", "--relative", "--name-only", "--diff-filter=d", "HEAD", "--", *por_git(CLAVES))[1].splitlines()
         if tocadas:
-            yield (INFO, f"cambió algo que suele guardar claves y ya está en git: {nombrar(tocadas)}",
-                   f"miralo antes de guardar lo nuevo. Si alguno tiene una clave: {shlex.join((*g, 'rm', '--cached', '-f', '--', *tocadas))} && python3 scripts/setup.py vault")
+            yield ya_en_git(tocadas)
         claves = claves_por_entrar(True)
         if claves:
             yield claves
@@ -477,7 +489,7 @@ def armar_vault(seco):
     elif not armado and not git_del_vault()[1]:
         claves = claves_por_entrar(False)
         if claves:
-            print(f"Ojo, {claves[1]}. Suelen guardar claves: miralos antes.")
+            print(f"Ojo, {claves[1]} ({claves[2]}).")
         print("No tiene git. Para que tenga historial: " + " && ".join(shlex.join(c) for c in PRIMER_COMMIT))
     return 0
 
@@ -506,12 +518,15 @@ def reemplazar(archivo, datos, copiar=False):
             copia = archivo.with_name(f"{archivo.name}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
             shutil.copy2(archivo, copia)
             print(f"    copia del anterior: {copia}")
-    tmp = archivo.with_name(f"{archivo.name}.tmp")
-    tmp.unlink(missing_ok=True)
-    tmp.touch(mode=0o600)  # puede traer claves: nadie más lo lee mientras se escribe
-    tmp.write_bytes(datos)
-    tmp.chmod(permisos)
-    tmp.replace(archivo)
+    abierto, nombre = tempfile.mkstemp(prefix=f"{archivo.name}.", suffix=".tmp", dir=archivo.parent)  # puede traer claves: nadie más lo lee
+    try:
+        with open(abierto, "wb") as f:
+            f.write(datos)
+        Path(nombre).chmod(permisos)
+        Path(nombre).replace(archivo)
+    except OSError:
+        Path(nombre).unlink()
+        raise
 
 
 def escribir(archivo, texto):
