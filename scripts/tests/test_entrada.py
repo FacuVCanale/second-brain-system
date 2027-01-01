@@ -436,11 +436,22 @@ class Entrada(unittest.TestCase):
         self.assertEqual(self.dia(10, "--mail", "yo@x", "--mail", "uni@x"), {"yo@x": 0, "": -7})
         self.assertEqual(self.dia(11), {"yo@x": 10, "uni@x": 10, "": 3})
 
-    def test_si_falto_una_cuenta_no_esta_todo_al_dia(self):
-        self.dia(0, "--mail", "yo@x", "--falto", "uni@x")
-        self.assertIn("Último lote completo: nunca", self.correr("estado"))
-        self.dia(1, "--mail", "yo@x", "--mail", "uni@x")
-        self.assertNotIn("Último lote completo: nunca", self.correr("estado"))
+    def test_al_marcar_se_ve_cada_cuenta_y_desde_cuando_sale_una_sin_nombrar(self):
+        self.juntar()
+        texto = self.hecho("--mail", "yo@x")
+        for cuenta, dias in (("yo@x: hasta", 0), ("cualquier otra cuenta: sale desde", -7)):
+            self.assertIn(f"Mail, {cuenta} {(T + timedelta(days=dias)).astimezone():%Y-%m-%d %H:%M}", texto)
+
+    def test_una_cuenta_vacia_o_un_lote_sin_mail_no_marcan_nada(self):
+        self.ms[J] = [msg("a", -1, "uno")]
+        self.juntar()
+        solo = self.d / "solo.json"
+        self.correr("juntar", "--salida", self.d / "solo.md", "--solo", "whatsapp")
+        antes = (self.d / "entrada.json").read_text()
+        for lote, *args in ((self.lote, "--mail", ""), (self.lote, "--falto", ""), (solo, "--falto", "yo@x")):
+            with self.assertRaises(SystemExit):
+                self.correr("hecho", lote, *args)
+            self.assertEqual((self.d / "entrada.json").read_text(), antes)
 
     def test_corregir_un_mail_marcado_por_error(self):
         self.dia(0, "--mail", "yo@x", "--mail", "uni@x")

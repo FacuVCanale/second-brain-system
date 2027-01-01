@@ -19,7 +19,7 @@ Todos los comandos y las rutas de `state/` son desde la raíz de este repo, aunq
 
 ## 2. Juntar
 
-Si `python3 input/entrada.py estado` muestra que el último lote completo es de hace más de un día, corré antes la skill `entrada`: el panorama sale de tareas y notas al día. Si el usuario está apurado, seguí y decilo en la última línea. Sin vault no la corras: seguí con lo que hay y decilo ahí también.
+Si `python3 input/entrada.py estado` muestra que el último lote completo es de hace más de un día, corré antes la skill `entrada`: el panorama sale de tareas y notas al día. Si el usuario está apurado, seguí y decilo en la última línea. Sin vault no la corras: seguí con lo que hay y decilo ahí también. Una cuenta de mail que quedó más atrás que las demás se dice en una línea: es una casilla que no abrió, y correr la entrada otra vez no la abre.
 
 `juntar.py` está en la carpeta de esta skill:
 

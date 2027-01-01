@@ -7,7 +7,7 @@
 
 `juntar` no marca nada como visto: si el proceso se corta, lo mismo vuelve a salir. `hecho` marca sólo lo que ese
 lote mostró. La memoria vive en state/entrada.json. --dias vale la primera vez que aparece una fuente o un chat;
-después, nada queda afuera por viejo. La excepción: un mensaje que llega con más de SOLAPE de atraso.
+después, nada queda afuera por viejo. La excepción: un mensaje de chat que llega con más de SOLAPE de atraso.
 El mail lo lee el agente; acá se recuerda hasta cuándo, cuenta por cuenta.
 """
 from __future__ import annotations
@@ -309,7 +309,7 @@ def aplicar(marcas: dict, lote: dict, menos: set[str], leidas: list[str] = (), f
         m.setdefault("desde", min(t for t, _ in ids.values()))
     if leidas or falto:
         marcar_mail(marcas, lote, leidas, falto)
-    if set(FUENTES) <= set(lote["fuentes"]) and not lote["fallaron"] and not falto:  # si faltó algo, no está todo al día
+    if set(FUENTES) <= set(lote["fuentes"]) and not lote["fallaron"]:  # si faltó algo, no está todo al día
         marcas["procesado"] = max(marcas.get("procesado", ""), lote["juntado"])
     return marcas
 
@@ -317,6 +317,8 @@ def aplicar(marcas: dict, lote: dict, menos: set[str], leidas: list[str] = (), f
 def hecho(a) -> int:
     lote = json.loads(a.lote.read_text())
     menos = resolver(a.menos, lote)
+    if "" in [*a.mail, *a.falto]:
+        sys.exit("Falta decir qué cuenta. No se marcó nada.")
     if (a.mail or a.falto) and "mail" not in lote:
         sys.exit("Este lote no pidió el mail. No se marcó nada.")
     guardar_marcas(aplicar(leer_marcas(), lote, menos, a.mail, a.falto))
@@ -332,8 +334,11 @@ def estado(_) -> int:
     print(f"Reuniones procesadas: {len(m.get('reuniones', {}))}")
     for jid, x in m.get("whatsapp", {}).items():
         print(f"WhatsApp, {nombres.get(jid, jid)}: {local(x.get('hasta')) if x.get('hasta') else 'sin mensajes'}")
-    mail = {c: h for c, h in m.get("mail", {}).items() if c}
+    mail = dict(m.get("mail", {}))
+    resto = mail.pop("", None)
     print("\n".join(f"Mail, {c}: {local(h)}" for c, h in mail.items()) or "Mail: nunca")
+    if resto:
+        print(f"Mail, cualquier otra cuenta: sale {local(resto).replace('hasta', 'desde')}")
     return 0
 
 
