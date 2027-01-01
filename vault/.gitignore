@@ -10,8 +10,8 @@ __pycache__/
 # sus ajustes en todas tus máquinas, agregá abajo una excepción: !.obsidian/plugins/<plugin>/data.json
 .env
 .env.*
-.obsidian/plugins/*/data.json
-.claude/settings.local.json
+**/.obsidian/plugins/*/data.json
+**/.claude/settings.local.json
 
 # El planner sincroniza sus datos por su cuenta
 /life-planner

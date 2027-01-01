@@ -150,9 +150,10 @@ class Vault(Base):
 
     def test_el_enlace_al_planner_no_se_sube_en_un_vault_propio(self):
         self.vault.mkdir()
-        claves = ".env\n.env.*\n.obsidian/plugins/*/data.json\n.claude/settings.local.json\n"
+        claves = ".env\n.env.*\n**/.obsidian/plugins/*/data.json\n**/.claude/settings.local.json\n"
         for antes, despues in (("*.tmp", "*.tmp\n/life-planner\n" + claves), ("life-planner/\n" + claves, "life-planner/\n" + claves),
-                               ("/life-planner\n.obsidian/\n.env\n", "/life-planner\n.obsidian/\n.env\n.env.*\n.claude/settings.local.json\n")):
+                               ("/life-planner\n.obsidian/\n.env\n", "/life-planner\n.obsidian/\n.env\n.env.*\n**/.claude/settings.local.json\n"),
+                               ("/life-planner/\n/.env\n.env.*\n", "/life-planner/\n/.env\n.env.*\n.env\n**/.obsidian/plugins/*/data.json\n**/.claude/settings.local.json\n")):
             (self.vault / ".gitignore").write_text(antes)
             self.correr("vault", "--dry-run")
             self.assertEqual((self.vault / ".gitignore").read_text(), antes)
@@ -351,14 +352,14 @@ class Vault(Base):
         clave = self.vault / ".obsidian/plugins/ia/data.json"
         clave.parent.mkdir(parents=True)
         clave.write_text("clave")
-        for previo, suma in ((".obsidian/*\n!.obsidian/plugins\n", True), (".obsidian/\n", False), (".obsidian/*\n", False),
+        for previo, suma in ((".obsidian/*\n!.obsidian/plugins\n", True), (".obsidian/\n", False), (".obsidian/*\n", True),
                              (".obsidian/*\n!/.obsidian/plugins/\n", True)):
             with self.subTest(previo):
                 (self.vault / ".gitignore").write_text(previo)
                 shutil.rmtree(self.vault / "_meta", ignore_errors=True)
                 shutil.rmtree(self.vault / ".git", ignore_errors=True)
                 salida = self.correr("vault")
-                self.assertEqual(".obsidian/plugins/*/data.json" in (self.vault / ".gitignore").read_text(), suma)
+                self.assertEqual("**/.obsidian/plugins/*/data.json" in (self.vault / ".gitignore").read_text(), suma)
                 subprocess.run(salida.split("historial: ")[1], shell=True, capture_output=True)
                 self.assertTrue(self.git("ls-files"))
                 self.assertNotIn("plugins/ia", self.git("ls-files"))
@@ -422,13 +423,41 @@ class Vault(Base):
                     git("commit", "-qm", "afuera")
                     self.assertTrue([c for _, _, c in self.s.vault() if "push" in c])
 
-    def test_una_clave_en_otra_carpeta_que_el_gitignore_no_tapa(self):
+    def test_una_clave_en_otra_carpeta(self):
+        honda = self.vault / "Archive/vieja/.obsidian/plugins/ia/data.json"
+        for previo in (False, True):  # por entrar, o ya en git
+            with self.subTest(previo=previo):
+                shutil.rmtree(self.vault, ignore_errors=True)
+                honda.parent.mkdir(parents=True)
+                (self.vault / ".gitignore").write_text("/.env\n.obsidian/plugins/*/data.json\n")
+                (self.vault / "_meta").mkdir()
+                (self.vault / "_meta/taxonomy.md").write_text("x")
+                honda.write_text("{}" if previo else "")
+                self.git("init", "-q")
+                self.git("add", "-A" if previo else ".gitignore")
+                self.git("commit", "-qm", "x")
+                honda.write_text("clave")
+                (self.vault / "Projects/x").mkdir(parents=True)
+                (self.vault / "Projects/x/.env").write_text("clave")
+                dice = lambda: [c for _, n, c in self.s.vault() if "por entrar" in n or "ya está en git" in n]
+                primero = dice()[0]
+                if previo:
+                    subprocess.run(primero.split("clave: ")[1].split(" && ")[0], shell=True, capture_output=True)
+                self.correr("vault")
+                self.git("add", "-A", ".")
+                self.assertNotIn("data.json", self.git("ls-files"))
+                self.assertNotIn("Projects/x/.env", self.git("ls-files"))
+                self.git("commit", "-qm", "x")
+                self.assertFalse(dice())
+
+    def test_un_env_de_ejemplo_no_es_una_clave(self):
         self.correr("vault")
-        (self.vault / "Archive/vieja/.obsidian/plugins/ia").mkdir(parents=True)
-        (self.vault / "Archive/vieja/.obsidian/plugins/ia/data.json").write_text("clave")
-        dice = list(self.s.vault())
-        self.assertTrue([n for m, n, _ in dice if m == self.s.INFO and "por entrar" in n and "ia/data.json" in n])
-        self.assertFalse([c for _, n, c in dice if "por entrar" in n and "setup.py" in c])
+        self.git("init", "-q")
+        (self.vault / "web").mkdir()
+        (self.vault / "web/.env.example").write_text("CLAVE=")
+        self.git("add", "-A", "-f")
+        self.git("commit", "-qm", "x")
+        self.assertFalse([n for _, n, _ in self.s.vault() if "claves" in n])
 
     def test_un_historial_que_no_se_pudo_revisar_se_dice(self):
         self.correr("vault")

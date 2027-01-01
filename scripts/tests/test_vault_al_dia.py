@@ -484,6 +484,52 @@ class DejaCerrar(Base):
                     self.termina(hace=600)
                     self.assertIsNotNone(self.cerrar())
 
+    def test_otro_merge_enseguida_en_una_bifurcada(self):
+        self.bash("gh pr checks 3 --watch; gh pr merge 3", hace=60)
+        self.termina(hace=30)
+        self.assertIsNotNone(self.cerrar())
+        self.transcript = self.transcript.with_name("def.jsonl")
+        self.bash("gh pr merge 4", hace=5)
+        self.assertIsNotNone(self.cerrar())
+
+    def test_el_de_un_subagente_que_nunca_dijo_que_termino(self):
+        self.nota("el 3 espera el CI", "- a", hace=100)
+        self.de_un_subagente("gh pr checks 3 --watch; gh pr merge 3")
+        p = self.transcript.with_suffix("") / "subagents/agent-a1.jsonl"
+        p.write_text(p.read_text().replace(iso(self.ahora - 60), iso(self.ahora - 5)))
+        sigue = [{"id": "a1", "type": "subagent", "status": "running"}]
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+        self.assertIsNotNone(self.cerrar())
+
+    def test_uno_corto_de_un_subagente_que_termina_despues_de_un_cierre(self):
+        self.nota("mergeado el 3", "- a", hace=100)
+        self.de_un_subagente("gh pr merge 3")
+        p = self.transcript.with_suffix("") / "subagents/agent-a1.jsonl"
+        p.write_text(p.read_text().replace(iso(self.ahora - 60), iso(self.ahora - 5)))
+        sigue = [{"id": "a1", "type": "subagent", "status": "running"}]
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
+        with open(p, "a") as f:
+            f.write(json.dumps({"type": "user", "isSidechain": True, "timestamp": iso(self.ahora), "message": {
+                "content": [{"type": "tool_result", "tool_use_id": "t0", "content": "ok"}]}}) + "\n")
+        self.assertIsNone(self.cerrar())
+        self.assertFalse(list(self.estado.glob("espera/*")))
+
+    def test_lo_que_no_termina_y_la_nota_de_antes(self):
+        comando = "gh pr merge 3 && npm run dev"
+        self.nota("el 3 espera el CI", "- a", hace=4 * 3600 + 300)
+        self.bash(comando, hace=4 * 3600)
+        self.assertIsNotNone(self.cerrar(background_tasks=[{"id": "b1", "type": "shell", "status": "running", "command": comando}]))
+
+    def test_lo_pendiente_que_guardo_la_version_anterior(self):
+        e = guarda.nuevo()
+        guarda.anotar(e, 1000.0, [("aurora", "pr merge", True)])
+        del e["pend"]["aurora"]["nota"]
+        guarda.anotar(e, 990.0, [("aurora", "push", False)])
+        self.assertEqual(e["pend"]["aurora"]["nota"], 1000 - guarda.MARGEN)
+        guarda.anotar(e, 1020.0, [("aurora", "pr merge", True)], 1020.0)
+        guarda.anotar(e, 1030.0, [("aurora", "push", False)])
+        self.assertEqual(e["pend"]["aurora"]["nota"], 1020)
+
     def test_una_espera_guardada_por_la_version_anterior(self):
         self.bash("gh pr merge 3", hace=3600)
         self.assertIsNone(self.cerrar(background_tasks=[{"id": "b1", "type": "shell", "status": "running", "command": "gh pr merge 3"}]))

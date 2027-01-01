@@ -34,7 +34,7 @@ SKILLS = ("entrada", "panorama", "second-brain", "yogurt-os", "escuchar-audios")
 PLUGINS = {"dataview": "Dataview", "templater-obsidian": "Templater", "obsidian-tasks-plugin": "Tasks", "obsidian-git": "Git"}
 CARPETAS = ("People", "Companies", "Projects", "Meetings", "Notes", "Inbox", "Archive", "Library/Models", "Library/Papers",
             "Library/Datasets", "Library/Concepts", "Brain/Decisions", "Brain/Stack", "_meta/Attachments")
-CLAVES = (".env", ".env.*", ".obsidian/plugins/*/data.json", ".claude/settings.local.json")  # lo que suele guardar alguna
+CLAVES = (".env", ".env.*", "**/.obsidian/plugins/*/data.json", "**/.claude/settings.local.json")  # lo que suele guardar alguna, en cualquier carpeta
 MARCA = "<!-- second-brain-system -->"
 MCP = ("npx", "-y", "@bitbonsai/mcpvault@latest")
 
@@ -134,11 +134,11 @@ def base():
 def sin_ignorar(*lineas):
     """Cuáles de esas líneas no están en el .gitignore del vault. El que tapa `.obsidian` entero alcanza, si no deja afuera nada."""
     try:
-        estan = {x.strip().strip("/") for x in (VAULT / ".gitignore").read_text(encoding="utf-8", errors="replace").splitlines()}
+        estan = {x.strip().rstrip("/") for x in (VAULT / ".gitignore").read_text(encoding="utf-8", errors="replace").splitlines()}
     except OSError:
         estan = set()
-    tapado = estan & {".obsidian", ".obsidian/*", ".obsidian/plugins"} and not any(x[0] == "!" and ("obsidian" in x or "plugins" in x) for x in estan if x)
-    return [c for c in lineas if c.strip("/") not in estan and not (c.startswith(".obsidian/") and tapado)]
+    tapado = ".obsidian" in estan and not any(x[0] == "!" and ("obsidian" in x or "plugins" in x) for x in estan if x)
+    return [c for c in lineas if not {c, c.lstrip("/")} & estan and not (".obsidian/" in c and tapado)]
 
 
 def nombrar(archivos):
@@ -146,8 +146,8 @@ def nombrar(archivos):
 
 
 def por_git(lineas):
-    """Las mismas líneas, como las pide un comando de git: el vault puede ser una carpeta del repo."""
-    return [f":(glob)**/{c}" for c in lineas]
+    """Las mismas líneas, como las pide un comando de git: el vault puede ser una carpeta del repo. Un `.env` de ejemplo no tiene claves."""
+    return [f":(glob)**/{c}" for c in lineas] + [f":(exclude,glob)**/.env.{c}" for c in ("example", "sample", "template")]
 
 
 def mismo(a, b):
@@ -216,10 +216,6 @@ def vault():
             yield (INFO, f"cambió algo que suele guardar claves y ya está en git: {nombrar(tocadas)}",
                    f"miralo antes de guardar lo nuevo. Si alguno tiene una clave: {shlex.join((*g, 'rm', '--cached', '-f', '--', *tocadas))} && python3 scripts/setup.py vault")
         claves = correr(*g, "-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "--", *por_git(CLAVES))[1].splitlines()
-        hondas = [c for c in claves if "/.obsidian/" in c or "/.claude/" in c]  # el .gitignore que pone `setup.py vault` tapa los de arriba
-        if hondas:
-            yield (INFO, f"por entrar al historial hay archivos que suelen guardar claves: {nombrar(hondas)}",
-                   f"miralos antes de guardar lo nuevo. Si alguno tiene una clave, agregalo a {VAULT / '.gitignore'}")
         if claves and sin_ignorar(*CLAVES):
             yield NO, f"archivos que suelen guardar claves, por entrar al historial ({len(claves)})", "para dejarlos afuera: python3 scripts/setup.py vault"
         elif cambios and ve == "PUBLIC":

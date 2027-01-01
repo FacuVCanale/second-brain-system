@@ -580,20 +580,20 @@ def cargar_espera() -> None:
             continue
 
 
-def hora(x: dict, fin: float) -> float:
+def desde_cuando(x: dict, fin: float) -> float:
     """Ocurrió en algún momento hasta `fin`: lo que dice la nota desde ahí lo cuenta; lo de antes, no. Un subagente que lo corrió
     sin esperar nada es como uno de la sesión: le queda el margen."""
-    return x["t"] if x["agente"] and fin - x.get("t", 0) < 60 else fin + MARGEN
+    return x["t"] - MARGEN if x["agente"] and fin - x.get("t", 0) < 60 else fin
 
 
-def soltar(e: dict, llamada: str, t: float, ocurrio: bool = True) -> None:
+def soltar(e: dict, llamada: str, t: float, nota: float | None = None, ocurrio: bool = True) -> None:
     x = ESPERA.pop(llamada)
     try:
         (ESTADO / "espera" / llamada).unlink()
     except OSError:  # ya lo avisó otra sesión
         return
     if ocurrio:
-        anotar(e, hora(x, t), x["hechos"])
+        anotar(e, t, x["hechos"], t if nota is None else nota)
 
 
 def ver_si_termino(e: dict, linea: bytes) -> None:
@@ -607,9 +607,9 @@ def ver_si_termino(e: dict, linea: bytes) -> None:
             continue
         fin = segundos(str(cargar(linea).get("timestamp") or "")) or time.time()
         if llamada in ESPERA:
-            soltar(e, llamada, fin, llamada not in rechazos(linea))
+            soltar(e, llamada, fin, desde_cuando(x, fin), llamada not in rechazos(linea))
         else:
-            anotar(e, hora(YA.pop(llamada), fin), x["hechos"])
+            anotar(e, fin, YA.pop(llamada)["hechos"], desde_cuando(x, fin))
 
 
 def soltar_lo_que_ya_no_corre(e: dict) -> None:
@@ -624,13 +624,15 @@ def soltar_lo_que_ya_no_corre(e: dict) -> None:
             soltar(e, llamada, x.get("visto") or time.time())
 
 
-def anotar(e: dict, t: float, hechos: list) -> None:
+def anotar(e: dict, t: float, hechos: list, nota: float | None = None) -> None:
+    """`nota`: desde cuándo cuenta lo que dice la nota. Si no se dice, queda el margen."""
     for repo, que, fuerte in hechos:
         if (repo, que) == ("second-brain", "commit"):
             e["commits"] = [*e["commits"][-50:], t]
         if repo in SIN_NOTA:
             continue
         p = e["pend"].setdefault(repo, {"desde": t, "t": t, "que": [], "fuerte": False})
+        p["nota"] = max(p.get("nota", p["t"] - MARGEN), t - MARGEN if nota is None else nota)
         p["desde"], p["t"], p["fuerte"] = min(p["desde"], t), max(p["t"], t), p["fuerte"] or fuerte  # los subagentes no vienen en orden
         if que not in p["que"]:
             p["que"].append(que)
@@ -698,7 +700,8 @@ def faltan(e: dict, ahora: float, mapa: dict[str, list[str]], hasta: float | Non
             del e["pend"][repo]
             continue
         notas = mapa.get(repo, [])
-        al_dia = any(cambio(n, p["t"] - MARGEN, hasta) for n in notas) if notas else anoto(e, p["t"] - MARGEN)
+        nota = p.get("nota", p["t"] - MARGEN)  # la versión anterior no lo guardaba
+        al_dia = any(cambio(n, nota, hasta) for n in notas) if notas else anoto(e, nota)
         if al_dia:
             del e["pend"][repo]
         else:
