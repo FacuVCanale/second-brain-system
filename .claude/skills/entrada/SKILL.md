@@ -30,15 +30,15 @@ Todo se corre desde la raíz de este repo, aunque la sesión esté en otra carpe
 python3 input/entrada.py juntar --salida <carpeta temporal>/lote-<hora>.md
 ```
 
-Tarda menos de un minuto. No marca nada como visto: si algo se corta, la próxima vez sale de nuevo. No pisa un lote anterior: cada vuelta lleva su nombre. Leé el lote entero. `(ya visto)` es contexto, no novedad; `(editado)` es un mensaje que cambió después de procesado; `(borrado después de procesado)` no cancela nada por sí solo: si había dejado una tarea, preguntá; una reunión que «siguió después de procesada» se completa en su misma nota, y una que «ya tiene nota» se compara con ella: puede haberse cortado antes de cargar las tareas. `NO SE PUDO` se dice en el cierre.
+Tarda menos de un minuto. Trae sólo lo que pasó desde la última corrida, aunque haya sido ayer; los siete días son para la primera vez de cada fuente. No marca nada como visto: si algo se corta, la próxima vez sale de nuevo. No pisa un lote anterior: cada vuelta lleva su nombre. Leé el lote entero. `(ya visto)` es contexto, no novedad; `(editado)` es un mensaje que cambió después de procesado; `(borrado después de procesado)` no cancela nada por sí solo: si había dejado una tarea, preguntá; una reunión que «siguió después de procesada» se completa en su misma nota, y una que «ya tiene nota» se compara con ella: puede haberse cortado antes de cargar las tareas. `NO SE PUDO` se dice en el cierre.
 
 Si el lote dice que WhatsApp no quedó al día, juntá otra vez con otro nombre y usá ese. Si sigue igual, seguí con lo que hay y contalo en el cierre. Si `drive-sync.sh` deja `entrada.json` en conflicto, no lo unas a mano: se une solo al juntar.
 
 El calendario va por su conector y el mail por donde diga `## Entrada`, su conector o el navegador. Los dos, en la misma tanda:
 
 - **Calendario:** los de `## Calendarios`, todo lo que hay de hoy a 30 días, con todas las páginas. No lleva marca: cada vez se compara entero con lo anotado en `tasks.md` y en el vault. Interesa lo que no está anotado y lo que cambió de día u hora. Que algo anotado no figure **no prueba que se canceló**: puede haber salido de un chat, haberse corrido más allá de los 30 días o estar en un calendario que no se pudo leer. Si consta que salió del calendario, buscalo por título sin límite de fecha; si no aparece, preguntá. No se cierra ni se borra nada por eso. Un calendario que no se pudo leer se dice en el cierre.
-- **Mail:** en cada cuenta de `## Entrada`, desde la fecha que dice el lote, lo recibido y lo enviado. Se lee después de juntar el lote que vas a marcar; si juntaste otra vez, se vuelve a leer. Interesa lo que pide algo, confirma algo o trae una fecha. Si no hay forma de entrar a una, se dice cuál y no se marca. No se etiqueta, se mueve ni se contesta ningún mail.
-  - **En el navegador:** antes de leer, mirá en el título de la pestaña que sea la cuenta que buscás; si hay abiertas otras que `## Entrada` no nombra, no se leen. En Gmail, `in:anywhere after:AAAA/MM/DD`, con todas las páginas.
+- **Mail:** en cada cuenta de `## Entrada`, desde la fecha que dice el lote, lo recibido y lo enviado. Se lee después de juntar el lote que vas a marcar; si juntaste otra vez, se vuelve a leer. Interesa lo que pide algo, confirma algo o trae una fecha. Lo anterior a esa fecha y hora ya se leyó: no se abre. Si no hay forma de entrar a una, se dice cuál y va con `--falto` en el paso 4. No se etiqueta, se mueve ni se contesta ningún mail.
+  - **En el navegador:** antes de leer, mirá en el título de la pestaña que sea la cuenta que buscás; si hay abiertas otras que `## Entrada` no nombra, no se leen. En Gmail, `in:anywhere` y el `after:` que da el lote, que lleva la hora; todas las páginas.
   - **Por el conector de Gmail:** cada cuenta es uno aparte. La búsqueda devuelve hilos, de a 50 como mucho: pedí todas las páginas y, si vienen 50 y no hay página siguiente, partila por fechas. De un hilo muestra hasta cinco mensajes; si tiene más, abrilo. No muestra el spam ni lo que Google filtra por confidencial o sospechoso: si trae `omittedContent`, contalo en el cierre.
 
 ## 2. Procesar
@@ -71,7 +71,7 @@ python3 input/entrada.py hecho <carpeta temporal>/lote-<hora>.json --con mail
 ./scripts/drive-sync.sh push
 ```
 
-- `--con mail` sólo si el mail se leyó entero y todo lo que importaba quedó escrito. Un mail que no llegaste a procesar va a la Bandeja, con quién y de qué fecha, o no pongas `--con mail`: `--menos` no sirve para mails.
+- `--con mail` sólo si el mail se leyó y todo lo que importaba quedó escrito. Por cada cuenta a la que no se pudo entrar, `--falto <cuenta>`, con el nombre que ya muestre el lote: las demás quedan al día y esa sale la próxima desde donde estaba. Si no se leyó ninguna, sin `--con mail`. Un mail que no llegaste a procesar va a la Bandeja, con quién y de qué fecha, o no pongas `--con mail`: `--menos` no sirve para mails.
 - `--menos <id o JID>`, una vez por cada reunión o chat que quedó sin procesar: vuelve a salir la próxima. Alcanza el id corto que muestra el lote. Si no coincide con nada, el comando falla y no marca nada. El Inbox y la Bandeja no lo necesitan: lo que queda ahí vuelve a salir solo.
 
 ## 5. Contarlo

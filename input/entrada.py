@@ -2,7 +2,7 @@
 """La entrada única: lo nuevo de cada fuente desde la última vez que se procesó.
 
     entrada.py juntar --salida lote.md [--dias 7] [--solo FUENTE]    lo nuevo, a un archivo; al lado queda lote.json
-    entrada.py hecho lote.json [--menos ID] [--con mail]
+    entrada.py hecho lote.json [--menos ID] [--con mail [--falto CUENTA]]
     entrada.py estado                                cuándo se procesó y hasta dónde
 
 `juntar` no marca nada como visto: si el proceso se corta, lo mismo vuelve a salir. `hecho` marca sólo lo que ese
@@ -42,6 +42,7 @@ def iso(d: datetime) -> str:
 
 # --- memoria -----------------------------------------------------------------
 # {"inicio": hora, "procesado": hora del último lote cerrado, "reuniones": {id: duración en ms}, "mail": hora,
+#  "mail_falta": {cuenta que no se pudo leer: desde cuándo},
 #  "whatsapp": {jid: {"desde": hora, "hasta": hora, "vistos": {id: [hora, huella del texto]}}}}
 
 def conflictos() -> list[Path]:
@@ -74,6 +75,9 @@ def unir(a: dict, b: dict) -> dict:
         desde, hasta = tramo(*((x["inicio"], x.get(c) or x["inicio"]) for x in (a, b)))
         if hasta > desde:
             m[c] = hasta
+    faltas = [f for x in (a, b) for f in x.get("mail_falta", {}).items()]
+    if faltas and "mail" in m:  # si no, se lee todo desde el inicio
+        m["mail_falta"] = {n: min(m["mail"], *(h for c, h in faltas if c == n)) for n, _ in faltas}
     for jid in {**a.get("whatsapp", {}), **b.get("whatsapp", {})}:
         chats = [x["whatsapp"][jid] for x in (a, b) if jid in x.get("whatsapp", {})]
         desde, hasta = tramo(*((x["desde"], x.get("hasta") or x["desde"]) for x in (chats[0], chats[-1])))
@@ -250,9 +254,14 @@ def juntar(a) -> int:
                 lote[n.lower()] = ids
     if "Calendario" in pedidas:
         partes.append("## Calendario\n\nPor su conector: todo, de hoy a 30 días, contra lo que ya está anotado.")
-    for c in CONECTORES if "Mail" in pedidas else ():
-        desde = datetime.fromisoformat(marcas.get(c) or marcas["inicio"]).astimezone()
-        partes.append(f"## {c.capitalize()}\n\nPor donde dice `## Entrada`, en cada cuenta: lo que llegó o cambió desde {desde:%Y-%m-%d %H:%M %Z}.")
+    if "Mail" in pedidas:
+        def desde(hora):
+            d = datetime.fromisoformat(hora).astimezone()
+            return f"desde {d:%Y-%m-%d %H:%M %Z} (en Gmail, `after:{d.timestamp():.0f}`)"
+        partes.append("\n".join([
+            f"## Mail\n\nPor donde dice `## Entrada`, en cada cuenta: lo que llegó o cambió {desde(marcas.get('mail') or marcas['inicio'])}."
+            + (" Lo anterior ya se leyó." if marcas.get("mail") else ""),
+            *(f"- En «{c}», {desde(h)}: la última vez no se pudo leer." for c, h in marcas.get("mail_falta", {}).items())]))
     faltan = [n for n, (si, _) in hay.items() if not si]
     cabeza = f"# Entrada\n\nJuntado {ahora:%a %d/%m/%Y %H:%M %Z}." + (f" Sin configurar: {', '.join(faltan)}." if faltan else "")
     a.salida.write_text("\n\n".join([cabeza, *partes]) + "\n")
@@ -274,7 +283,19 @@ def resolver(menos: list[str], lote: dict) -> set[str]:
     return afuera
 
 
-def aplicar(marcas: dict, lote: dict, menos: set[str], con: set[str]) -> dict:
+def marcar_mail(marcas: dict, hora: str, falto: list[str]) -> None:
+    """Una cuenta a la que no se pudo entrar sale la próxima desde donde estaba, sin repetir las demás."""
+    if hora <= marcas.get("mail", ""):
+        return  # un lote viejo: uno más nuevo ya leyó lo mismo
+    antes, viejas = marcas.get("mail") or marcas.get("inicio") or hora, marcas.pop("mail_falta", {})
+    # Si la misma cuenta vuelve con otro nombre, arrastra lo que faltaba: antes releer que perder un mail.
+    antes = min([antes, *(h for c, h in viejas.items() if c not in falto)])
+    if falto:
+        marcas["mail_falta"] = {c: viejas.get(c, antes) for c in falto}
+    marcas["mail"] = hora
+
+
+def aplicar(marcas: dict, lote: dict, menos: set[str], con: set[str], falto: list[str] = ()) -> dict:
     sumar_reuniones(marcas, {i: d for i, d in lote.get("reuniones", {}).items() if i not in menos})
     for jid, ids in lote.get("whatsapp", {}).items():
         if jid in menos:
@@ -286,8 +307,8 @@ def aplicar(marcas: dict, lote: dict, menos: set[str], con: set[str]) -> dict:
         piso = iso(datetime.fromisoformat(m["hasta"]) - SOLAPE)
         m["vistos"] = {i: v for i, v in vistos.items() if v[0] >= piso}
         m.setdefault("desde", min(t for t, _ in ids.values()))
-    for c in con:
-        marcas[c] = max(marcas.get(c, ""), lote["juntado"])
+    if "mail" in con:
+        marcar_mail(marcas, lote["juntado"], falto)
     if set(FUENTES) <= set(lote["fuentes"]) and not lote["fallaron"]:  # si faltó algo, no está todo al día
         marcas["procesado"] = max(marcas.get("procesado", ""), lote["juntado"])
     return marcas
@@ -298,7 +319,9 @@ def hecho(a) -> int:
     menos = resolver(a.menos, lote)
     if ajenas := set(a.con) - set(lote["fuentes"]):
         sys.exit(f"Este lote no pidió {', '.join(ajenas)}. No se marcó nada.")
-    guardar_marcas(aplicar(leer_marcas(), lote, menos, set(a.con)))
+    if a.falto and "mail" not in a.con:
+        sys.exit("--falto va con --con mail. Si no se leyó ninguna cuenta, ninguno de los dos. No se marcó nada.")
+    guardar_marcas(aplicar(leer_marcas(), lote, menos, set(a.con), a.falto))
     return estado(a)
 
 
@@ -311,8 +334,9 @@ def estado(_) -> int:
     print(f"Reuniones procesadas: {len(m.get('reuniones', {}))}")
     for jid, x in m.get("whatsapp", {}).items():
         print(f"WhatsApp, {nombres.get(jid, jid)}: {local(x.get('hasta')) if x.get('hasta') else 'sin mensajes'}")
-    for c in CONECTORES:
-        print(f"{c.capitalize()}: {local(m.get(c))}")
+    print(f"Mail: {local(m.get('mail'))}")
+    for c, h in m.get("mail_falta", {}).items():
+        print(f"Mail, {c}: {local(h)}")
     return 0
 
 
@@ -328,6 +352,7 @@ def main() -> int:
     h.add_argument("lote", type=Path)
     h.add_argument("--menos", action="append", default=[], help="id de reunión o JID que quedó sin procesar; vale el principio")
     h.add_argument("--con", action="append", default=[], choices=CONECTORES)
+    h.add_argument("--falto", action="append", default=[], metavar="CUENTA", help="con --con mail: una cuenta que no se pudo leer; se puede repetir")
     h.set_defaults(f=hecho)
     sub.add_parser("estado").set_defaults(f=estado)
     a = p.parse_args()
