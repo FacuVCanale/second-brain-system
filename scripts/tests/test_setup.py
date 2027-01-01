@@ -394,11 +394,11 @@ class Vault(Base):
                 git("remote", "add", "origin", "https://github.com/ana/second-brain.git")
                 git("update-ref", "refs/remotes/origin/main", "HEAD")
                 git("checkout", "-qb", "rama")
-                (raiz / "backend").mkdir()
-                (raiz / "backend/.env").write_text("clave")
-                git("add", "-f", "backend/.env")
+                (raiz / "Gestión").mkdir()
+                (raiz / "Gestión/.env").write_text("clave")
+                git("add", "-f", "Gestión/.env")
                 git("commit", "-qm", "x")
-                git("rm", "-q", "backend/.env")
+                git("rm", "-q", "Gestión/.env")
                 git("commit", "-qm", "afuera")
                 git("checkout", "-q", "-")
                 git("merge", "-q", "--no-ff", "-m", "rama", "rama")
@@ -407,7 +407,20 @@ class Vault(Base):
                 with mock.patch.object(self.s, "correr", lambda *c, **k: (True, "PRIVATE") if c[:3] == ("gh", "repo", "view") else antes(*c, **k)):
                     dice = list(self.s.vault())
                 self.assertFalse([c for _, _, c in dice if "push" in c])
-                self.assertTrue([n for m, n, _ in dice if m == self.s.NO and "backend/.env" in n])
+                self.assertTrue([n for m, n, _ in dice if m == self.s.NO and "Gestión/.env" in n])
+                git("update-ref", "refs/remotes/origin/main", "HEAD")  # y una de un plugin, en el vault
+                (self.vault / ".obsidian/plugins/ia").mkdir(parents=True)
+                (self.vault / ".obsidian/plugins/ia/data.json").write_text("clave")
+                self.git("add", "-f", ".obsidian/plugins/ia/data.json")
+                git("commit", "-qm", "x")
+                with mock.patch.object(self.s, "correr", lambda *c, **k: (True, "PRIVATE") if c[:3] == ("gh", "repo", "view") else antes(*c, **k)):
+                    dice = list(self.s.vault())
+                    self.assertFalse([c for _, _, c in dice if "push" in c])
+                    self.assertTrue([n for m, n, _ in dice if m == self.s.NO and "ia/data.json" in n])
+                    git("update-ref", "refs/remotes/origin/main", "HEAD")  # ya subida: el commit que la saca se puede subir
+                    self.git("rm", "-q", "--cached", ".obsidian/plugins/ia/data.json")
+                    git("commit", "-qm", "afuera")
+                    self.assertTrue([c for _, _, c in self.s.vault() if "push" in c])
 
     def test_un_historial_que_no_se_pudo_revisar_se_dice(self):
         self.correr("vault")
@@ -426,19 +439,20 @@ class Vault(Base):
                 else:
                     self.vault.mkdir()
                     self.git("init", "-q")
-                (self.vault / ".env").write_text("vieja")
+                (self.vault / "Gestión").mkdir()
+                (self.vault / "Gestión/.env").write_text("vieja")
                 self.git("add", "-A")
                 self.git("commit", "-qm", "x")
                 self.correr("vault")
-                dice = lambda: [c for m, n, c in self.s.vault() if m == self.s.INFO and "ya está en git: .env" in n]
+                dice = lambda: [c for m, n, c in self.s.vault() if m == self.s.INFO and "ya está en git: Gestión/.env" in n]
                 self.assertFalse(dice())
-                (self.vault / ".env").write_text("nueva")
+                (self.vault / "Gestión/.env").write_text("nueva")
                 subprocess.run(dice()[0].split("clave: ")[1].split(" && ")[0], shell=True, capture_output=True, check=True)
                 self.assertFalse(dice())
                 self.git("add", "-A")
                 self.git("commit", "-qm", "y")
-                self.assertEqual((self.vault / ".env").read_text(), "nueva")
-                self.assertNotIn(".env", self.git("ls-files").splitlines())
+                self.assertEqual((self.vault / "Gestión/.env").read_text(), "nueva")
+                self.assertNotIn(".env", self.git("ls-files"))
 
     def test_en_uno_nuevo_no_avisa_claves(self):
         self.correr("vault")

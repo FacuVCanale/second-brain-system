@@ -146,8 +146,8 @@ def nombrar(archivos):
 
 
 def por_git(lineas):
-    """Las mismas líneas, como las pide un comando de git."""
-    return [f":(glob){'' if '/' in c else '**/'}{c}" for c in lineas]
+    """Las mismas líneas, como las pide un comando de git: el vault puede ser una carpeta del repo."""
+    return [f":(glob)**/{c}" for c in lineas]
 
 
 def mismo(a, b):
@@ -188,7 +188,7 @@ def vault():
 
         def con_claves(*cuales):
             """Lo que suele guardar claves en esos commits, para decirlo. Mira todo el repo, que es lo que sube un push."""
-            pudo, salida = correr("git", "-C", raiz, "log", *cuales, "--full-history", "--format=", "--name-only", "--", *por_git(CLAVES), espera=90)
+            pudo, salida = correr("git", "-C", raiz, "-c", "core.quotepath=off", "log", *cuales, "--full-history", "--diff-filter=d", "--format=", "--name-only", "--", *por_git(CLAVES), espera=90)
             viejas = sorted(set(salida.splitlines()))
             return f"hay archivos que suelen guardar claves: {nombrar(viejas)}" if viejas else "" if pudo else "no pude revisar si hay claves, porque es muy largo"
         remoto = re.sub(r"//[^/@]*@", "//", correr(*g, "remote", "get-url", "origin")[1])  # puede traer un token
@@ -211,7 +211,7 @@ def vault():
             yield (OPCIONAL, "copia del vault en GitHub",
                    shlex.join(("gh", "repo", "create", "second-brain", "--private", "--source", str(VAULT), "--remote", "origin", "--push")))
         cambios = len(correr(*g, "status", "--porcelain", ".")[1].splitlines())  # el punto: puede ser una carpeta de otro repo
-        tocadas = correr(*g, "diff", "--relative", "--name-only", "--diff-filter=d", "HEAD", "--", *por_git(CLAVES))[1].splitlines()
+        tocadas = correr(*g, "-c", "core.quotepath=off", "diff", "--relative", "--name-only", "--diff-filter=d", "HEAD", "--", *por_git(CLAVES))[1].splitlines()
         if tocadas:
             yield (INFO, f"cambió algo que suele guardar claves y ya está en git: {nombrar(tocadas)}",
                    f"miralo antes de guardar lo nuevo. Si alguno tiene una clave: {shlex.join((*g, 'rm', '--cached', '--', *tocadas))} && python3 scripts/setup.py vault")
