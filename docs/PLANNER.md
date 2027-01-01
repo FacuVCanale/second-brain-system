@@ -59,7 +59,7 @@ Editá cada uno con tu data real. `repo-map.json` hace falta sólo si vas a logu
 
 ### Si venías de cc-life-planner
 
-Es el mismo planner, con la misma historia de git. En tu carpeta de siempre, `git remote set-url origin https://github.com/FacuVCanale/second-brain-system.git` y `git pull`: tus datos, el sync y lo programado siguen igual, porque ninguna carpeta cambió de lugar. Si clonaste antes de que se reescribiera la historia (2026-12-31), `git pull` va a fallar y hay que clonar de nuevo:
+Es el mismo planner, con la misma historia de git, y el link viejo redirige acá. En tu carpeta de siempre alcanza con `git pull` (para dejar el link nuevo: `git remote set-url origin https://github.com/FacuVCanale/second-brain-system.git`): tus datos, el sync y lo programado siguen igual, porque ninguna carpeta cambió de lugar. Si clonaste antes de que se reescribiera la historia (2026-12-31), `git pull` va a fallar y hay que clonar de nuevo:
 
 - **Con Drive:** corré `./scripts/drive-sync.sh pull` en la carpeta vieja, y en la nueva `./scripts/drive-sync.sh resync`, sin copiar nada. Una copia queda con fecha de hoy y le ganaría a lo que otra máquina haya subido después.
 - **Sin Drive:** copiá `state/`, `plans/`, `log/` y `reviews/`, y sacá la línea `"drive"` recién cuando lo configures.
