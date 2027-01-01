@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Planner — tablero del día</title>
-    <meta name="description" content="Tablero diario del planner: fijo, must-do, carriles y alertas." />
+    <title>Planner: today's board</title>
+    <meta name="description" content="The planner's daily board: fixed, must-do, lanes and alerts." />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230f172a'/><path d='M9 16.5l4.5 4.5L23 11' stroke='%2360a5fa' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
     <link rel="stylesheet" href="/styles.css" />
@@ -13,14 +13,14 @@
     <header>
       <div class="brand">Planner</div>
       <nav class="dates">
-        <button id="btn-prev" title="día anterior">&larr;</button>
-        <button id="btn-today" class="primary">inicio</button>
-        <button id="btn-next" title="día siguiente">&rarr;</button>
+        <button id="btn-prev" title="previous day">&larr;</button>
+        <button id="btn-today" class="primary">today</button>
+        <button id="btn-next" title="next day">&rarr;</button>
         <input type="date" id="date-picker" />
       </nav>
       <nav class="views">
-        <button id="btn-day" class="active">día</button>
-        <button id="btn-projects">proyectos</button>
+        <button id="btn-day" class="active">day</button>
+        <button id="btn-projects">projects</button>
         <button id="btn-stats">stats 30d</button>
       </nav>
     </header>
@@ -36,14 +36,14 @@
 
       <section id="view-stats" hidden>
         <div class="stats-header">
-          <h1>Stats últimos 30 días</h1>
+          <h1>Stats for the last 30 days</h1>
           <select id="stats-window">
-            <option value="7">7 días</option>
-            <option value="30" selected>30 días</option>
-            <option value="90">90 días</option>
+            <option value="7">7 days</option>
+            <option value="30" selected>30 days</option>
+            <option value="90">90 days</option>
           </select>
         </div>
-        <div id="stats-content">cargando…</div>
+        <div id="stats-content">loading…</div>
       </section>
     </main>
 

@@ -1,40 +1,40 @@
 ---
 type: moc
-summary: Índice del vault. Punto de entrada para vos y para el agente.
+summary: Index of the vault. The way in, for you and for the agent.
 tags: [home, moc]
 ---
 # 🧠 Home
 
-El agente lee esto primero. El schema está en [[taxonomy]].
+The agent reads this first. The schema is in [[taxonomy]].
 
-## Contextos
-[[Trabajo]] · [[Estudio]] · [[Vida]]
+## Contexts
+[[Work]] · [[Study]] · [[Life]]
 
-## Proyectos activos
+## Active projects
 ```dataview
 TABLE status, context, summary FROM "Projects" WHERE type = "project" AND status = "active" SORT context
 ```
 
-## Personas
+## People
 ```dataview
-TABLE company, roles, last-contact AS "Último contacto" FROM "People" WHERE type = "person" SORT last-contact DESC
+TABLE company, roles, last-contact AS "Last contact" FROM "People" WHERE type = "person" SORT last-contact DESC
 ```
 
-## Empresas
+## Companies
 ```dataview
 TABLE relationship, status, summary FROM "Companies" WHERE type = "company" SORT relationship
 ```
 
-## Decisiones recientes
+## Recent decisions
 ```dataview
 TABLE status, date, project FROM "Brain/Decisions" WHERE type = "adr" SORT date DESC
 ```
 
-## Estructura
-- **`People/` `Companies/` `Projects/` `Meetings/`**: una nota por cada persona, empresa, proyecto y reunión.
-- **`Library/`**: lo que usa más de un proyecto (`Models/`, `Papers/`, `Datasets/`, `Concepts/`).
-- **`Notes/`**: notas sueltas, como una clase o una idea.
-- **`Brain/`**: cómo trabajás. `Conventions/` (reglas vigentes), `Decisions/`, `Lessons/`, `Stack/`.
-- **`Inbox/`**: lo que entra crudo. Se procesa y se vacía; el original va a `Archive/`.
-- **`MOCs/`**: mapas por contexto. **`_meta/`**: el schema y los chequeos. **`Templates/`**: las plantillas.
-- **`life-planner`**: un enlace al planner. El vault es lo que sabés; el planner, lo que tenés que hacer.
+## Structure
+- **`People/` `Companies/` `Projects/` `Meetings/`**: one note for each person, company, project and meeting.
+- **`Library/`**: what more than one project uses (`Models/`, `Papers/`, `Datasets/`, `Concepts/`).
+- **`Notes/`**: loose notes, like a class or an idea.
+- **`Brain/`**: how you work. `Conventions/` (current rules), `Decisions/`, `Lessons/`, `Stack/`.
+- **`Inbox/`**: what comes in raw. It gets processed and emptied; the original goes to `Archive/`.
+- **`MOCs/`**: maps by context. **`_meta/`**: the schema and the checks. **`Templates/`**: the templates.
+- **`life-planner`**: a link to the planner. The vault is what you know; the planner, what you have to do.

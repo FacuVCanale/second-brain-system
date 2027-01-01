@@ -6,24 +6,24 @@
 #   "jiwer>=3,<5",
 # ]
 # ///
-"""Transcribe audios locales a texto con faster-whisper o Parakeet (MLX).
+"""Transcribes local audio files to text with faster-whisper or Parakeet (MLX).
 
-Pipeline: ffmpeg decodifica cualquier formato a WAV 16 kHz mono PCM -> motor ASR -> texto.
+Pipeline: ffmpeg decodes any format to 16 kHz mono PCM WAV -> ASR engine -> text.
 
-Motores (--engine):
-  whisper   faster-whisper (CTranslate2) en CPU, int8, VAD. Default large-v3, --lang es.
-  parakeet  parakeet-mlx en GPU Apple Silicon. Default mlx-community/parakeet-tdt-0.6b-v3
-            (multilingue, detecta el idioma solo; --lang no aplica).
+Engines (--engine):
+  whisper   faster-whisper (CTranslate2) on CPU, int8, VAD. Default large-v3, --lang es.
+  parakeet  parakeet-mlx on Apple Silicon GPU. Default mlx-community/parakeet-tdt-0.6b-v3
+            (multilingual, detects the language itself; --lang doesn't apply).
 
-Uso:
+Usage:
     uv run transcribe.py audio1.opus audio2.m4a
     uv run transcribe.py --dir ~/Downloads --last 2
     uv run transcribe.py --engine parakeet --json a.opus
 
-    # bench: corre ambos motores sobre los mismos archivos y escribe un JSON sidecar
+    # bench: runs both engines on the same files and writes a JSON sidecar
     uv run transcribe.py --bench --ref-dir refs/ --bench-out bench.json a.opus b.m4a
 
-Progreso -> stderr ([i/N] · elapsed · ETA + barra por audio). Transcripcion -> stdout.
+Progress -> stderr ([i/N] · elapsed · ETA + a bar per file). Transcript -> stdout.
 """
 
 from __future__ import annotations
@@ -63,12 +63,12 @@ def human_dur(seconds: float | None) -> str:
 
 
 def resolve_files(args: argparse.Namespace) -> list[Path]:
-    """Lista de audios a transcribir, ordenada del mas viejo al mas nuevo."""
+    """The audio files to transcribe, sorted from oldest to newest."""
     files: list[Path] = [Path(f).expanduser() for f in args.files]
     if args.dir:
         d = Path(args.dir).expanduser()
         if not d.is_dir():
-            log(f"ERROR: --dir no es una carpeta: {d}")
+            log(f"ERROR: --dir is not a folder: {d}")
             sys.exit(2)
         found = [p for p in d.iterdir() if p.is_file() and p.suffix.lower() in AUDIO_EXTS]
         found.sort(key=lambda p: p.stat().st_mtime)
@@ -84,20 +84,20 @@ def resolve_files(args: argparse.Namespace) -> list[Path]:
             continue
         seen.add(rf)
         if not f.exists():
-            log(f"WARN: no existe, lo salteo: {f}")
+            log(f"WARN: doesn't exist, skipping it: {f}")
             continue
         out.append(f)
     if not files:
-        log("ERROR: no se pasaron archivos ni --dir. Ver --help.")
+        log("ERROR: no files and no --dir were given. See --help.")
         sys.exit(2)
     if not out:
-        log("ERROR: no quedo ningun audio valido para transcribir.")
+        log("ERROR: no valid audio left to transcribe.")
         sys.exit(1)
     return out
 
 
 def decode_to_wav(audio_path: Path, wav_path: Path) -> float:
-    """Decodifica a WAV 16 kHz mono PCM con ffmpeg. Devuelve la duracion en segundos."""
+    """Decodes to 16 kHz mono PCM WAV with ffmpeg. Returns the duration in seconds."""
     cmd = [
         "ffmpeg", "-y", "-i", str(audio_path),
         "-ar", str(TARGET_SAMPLE_RATE), "-ac", "1", "-f", "wav", str(wav_path),
@@ -105,10 +105,10 @@ def decode_to_wav(audio_path: Path, wav_path: Path) -> float:
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, check=False)
     except FileNotFoundError as exc:
-        raise RuntimeError("ffmpeg no esta en el PATH (brew install ffmpeg).") from exc
+        raise RuntimeError("ffmpeg isn't in the PATH (brew install ffmpeg).") from exc
     if r.returncode != 0:
         raise RuntimeError(
-            f"ffmpeg fallo al decodificar {audio_path.name} "
+            f"ffmpeg failed to decode {audio_path.name} "
             f"(exit {r.returncode}): {r.stderr.strip()[-400:]}"
         )
     with wave.open(str(wav_path)) as w:
@@ -116,7 +116,7 @@ def decode_to_wav(audio_path: Path, wav_path: Path) -> float:
 
 
 def read_wav(wav_path: Path):
-    """Muestras float32 en [-1, 1] del WAV PCM de 16 bits que escribe decode_to_wav."""
+    """float32 samples in [-1, 1] from the 16-bit PCM WAV that decode_to_wav writes."""
     import numpy as np
     with wave.open(str(wav_path)) as w:
         pcm = w.readframes(w.getnframes())
@@ -130,7 +130,7 @@ def progress_bar(frac: float, eta_s: float, width: int = 24) -> str:
 
 
 class FileProgress:
-    """Barra dentro de un audio: recibe fraccion procesada, rinde cada >=0.3 s."""
+    """Bar within one file: takes the fraction processed, redraws every >=0.3 s."""
 
     def __init__(self) -> None:
         self.t0 = time.monotonic()
@@ -149,7 +149,7 @@ class FileProgress:
         log(f"\r  {progress_bar(1.0, 0)}    ")
 
 
-# --------------------------------------------------------------------------- motores
+# --------------------------------------------------------------------------- engines
 
 class WhisperEngine:
     name = "whisper"
@@ -162,11 +162,11 @@ class WhisperEngine:
 
     def load(self) -> None:
         from faster_whisper import WhisperModel
-        log(f"Cargando faster-whisper '{self.model_id}' ({self.compute_type}, cpu)...")
+        log(f"Loading faster-whisper '{self.model_id}' ({self.compute_type}, cpu)...")
         self.model = WhisperModel(self.model_id, device="cpu", compute_type=self.compute_type)
 
     def transcribe(self, wav: Path, duration: float, prog: FileProgress) -> tuple[str, str]:
-        # Muestras y no la ruta: con una ruta, faster-whisper 1.2.1 decodifica con PyAV y falla con av 19.
+        # Samples and not the path: given a path, faster-whisper 1.2.1 decodes with PyAV and fails with av 19.
         segments, info = self.model.transcribe(read_wav(wav), language=self.lang, vad_filter=self.vad)
         parts: list[str] = []
         for seg in segments:
@@ -190,9 +190,9 @@ class ParakeetEngine:
             from parakeet_mlx import from_pretrained
         except ImportError as exc:
             raise RuntimeError(
-                "parakeet-mlx no esta disponible (requiere macOS Apple Silicon)."
+                "parakeet-mlx isn't available (it needs macOS on Apple Silicon)."
             ) from exc
-        log(f"Cargando parakeet-mlx '{self.model_id}' (mlx, gpu)...")
+        log(f"Loading parakeet-mlx '{self.model_id}' (mlx, gpu)...")
         self.model = from_pretrained(self.model_id)
 
     def transcribe(self, wav: Path, duration: float, prog: FileProgress) -> tuple[str, str]:
@@ -222,12 +222,12 @@ def load_engine(engine) -> float:
     t = time.monotonic()
     engine.load()
     load_s = time.monotonic() - t
-    log(f"Modelo listo en {load_s:.1f}s.")
+    log(f"Model ready in {load_s:.1f}s.")
     return load_s
 
 
 def run_one(engine, audio_path: Path, load_s: float) -> dict:
-    """Decodifica, transcribe y mide. transcribe_s excluye el decode de ffmpeg."""
+    """Decodes, transcribes and measures. transcribe_s leaves out the ffmpeg decode."""
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
         wav = Path(tmp.name)
     try:
@@ -249,13 +249,13 @@ def run_one(engine, audio_path: Path, load_s: float) -> dict:
         "text": text,
         "load_s": round(load_s, 3),
         "transcribe_s": round(tr_s, 3),
-        # factor de tiempo real: segundos de audio por segundo de computo (>1 = mas rapido que tiempo real)
+        # real-time factor: seconds of audio per second of compute (>1 = faster than real time)
         "rtf": round(duration / tr_s, 3) if tr_s > 0 else None,
     }
 
 
 class Overall:
-    """Linea [i/N] · elapsed · ETA a nivel lote (ETA por audio restante promedio)."""
+    """The [i/N] · elapsed · ETA line for the whole batch (ETA from the average per file)."""
 
     def __init__(self, n: int) -> None:
         self.n = n
@@ -275,7 +275,7 @@ _PUNCT_RE = re.compile(r"[^\w\s]", re.UNICODE)
 
 
 def normalize_text(s: str) -> str:
-    """Minusculas, sin puntuacion (conserva acentos y ñ), espacios colapsados."""
+    """Lowercase, no punctuation (keeps accents and ñ), whitespace collapsed."""
     s = unicodedata.normalize("NFC", s).lower()
     s = _PUNCT_RE.sub(" ", s).replace("_", " ")
     return " ".join(s.split())
@@ -299,7 +299,7 @@ def wer(ref: str, hyp: str) -> float | None:
 
 
 def summarize(bench: dict) -> None:
-    """Agrega por motor: WER de corpus (sobre refs disponibles) y RTF total."""
+    """Totals per engine: corpus WER (over the refs available) and overall RTF."""
     import jiwer
     summary: dict[str, dict] = {}
     for eng in bench["engines"]:
@@ -326,12 +326,12 @@ def summarize(bench: dict) -> None:
     bench["summary"] = summary
 
 
-# --------------------------------------------------------------------------- modos
+# --------------------------------------------------------------------------- modes
 
 def run_transcribe(args: argparse.Namespace, files: list[Path]) -> int:
     engine = make_engine(args.engine, args)
     load_s = load_engine(engine)
-    log(f"{len(files)} audio(s) a transcribir.\n")
+    log(f"{len(files)} audio file(s) to transcribe.\n")
     ov = Overall(len(files))
     results: list[dict] = []
     for i, f in enumerate(files, 1):
@@ -339,13 +339,13 @@ def run_transcribe(args: argparse.Namespace, files: list[Path]) -> int:
         try:
             res = run_one(engine, f, load_s)
         except Exception as exc:  # noqa: BLE001
-            log(f"  ERROR transcribiendo {f.name}: {exc}\n")
+            log(f"  ERROR transcribing {f.name}: {exc}\n")
             results.append({"file": str(f), "name": f.name, "engine": engine.name, "error": str(exc)})
             continue
-        log(f"  ok · {human_dur(res['duration_s'])} de audio en {res['transcribe_s']:.1f}s "
+        log(f"  ok · {human_dur(res['duration_s'])} of audio in {res['transcribe_s']:.1f}s "
             f"(RTF {res['rtf']}x)\n")
         results.append(res)
-    log(f"Total: {len(files)} audio(s) en {human_dur(time.monotonic() - ov.t0)}.")
+    log(f"Total: {len(files)} audio file(s) in {human_dur(time.monotonic() - ov.t0)}.")
 
     if args.json:
         print(json.dumps(results, ensure_ascii=False, indent=2))
@@ -355,11 +355,11 @@ def run_transcribe(args: argparse.Namespace, files: list[Path]) -> int:
                 print(f"\n=== {res['name']} (ERROR) ===\n{res['error']}")
                 continue
             print(f"\n=== {res['name']} ({human_dur(res.get('duration_s'))}, {res.get('language')}) ===")
-            print(res["text"] or "(sin texto / audio en silencio)")
+            print(res["text"] or "(no text / silent audio)")
     failed = sum(1 for res in results if res.get("error"))
     if failed:
-        log(f"ERROR: {failed} de {len(results)} audio(s) sin transcribir.")
-    # Con una falla parcial sale 0: quien lo llama descarta todo si el codigo no es 0.
+        log(f"ERROR: {failed} of {len(results)} audio file(s) not transcribed.")
+    # A partial failure exits with 0: the caller throws everything away if the code isn't 0.
     return 1 if failed == len(results) else 0
 
 
@@ -367,14 +367,14 @@ def run_bench(args: argparse.Namespace, files: list[Path]) -> int:
     out = Path(args.bench_out).expanduser()
     ref_dir = Path(args.ref_dir).expanduser() if args.ref_dir else None
     if ref_dir and not ref_dir.is_dir():
-        log(f"ERROR: --ref-dir no es una carpeta: {ref_dir}")
+        log(f"ERROR: --ref-dir is not a folder: {ref_dir}")
         return 2
     engines = args.bench_engines
 
     bench: dict = {"results": []}
     if args.resume and out.exists():
         bench = json.loads(out.read_text(encoding="utf-8"))
-        log(f"Reanudando {out} ({len(bench['results'])} resultado(s) previos).")
+        log(f"Resuming {out} ({len(bench['results'])} earlier result(s)).")
     bench.update({
         "created": bench.get("created") or dt.datetime.now().astimezone().isoformat(timespec="seconds"),
         "engines": engines,
@@ -396,7 +396,7 @@ def run_bench(args: argparse.Namespace, files: list[Path]) -> int:
         tmp.write_text(json.dumps(bench, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(out)
 
-    # Un motor a la vez (nunca dos modelos cargados juntos).
+    # One engine at a time (never two models loaded together).
     jobs = [(e, f) for e in engines for f in files if (e, str(f.resolve())) not in done]
     ov = Overall(len(jobs))
     i = 0
@@ -408,7 +408,7 @@ def run_bench(args: argparse.Namespace, files: list[Path]) -> int:
         try:
             load_s = load_engine(engine)
         except Exception as exc:  # noqa: BLE001
-            log(f"ERROR cargando {eng_name}: {exc}")
+            log(f"ERROR loading {eng_name}: {exc}")
             for f in pending:
                 i += 1
                 bench["results"].append({"file": str(f), "name": f.name, "engine": eng_name,
@@ -438,41 +438,41 @@ def run_bench(args: argparse.Namespace, files: list[Path]) -> int:
         gc.collect()
 
     save()
-    log(f"\nBench escrito en {out}")
+    log(f"\nBench written to {out}")
     print(json.dumps(bench["summary"], ensure_ascii=False, indent=2))
     return 0
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Transcribe audios locales (faster-whisper o Parakeet MLX).")
-    ap.add_argument("files", nargs="*", help="Rutas de audio a transcribir.")
-    ap.add_argument("--dir", help="Carpeta donde buscar audios.")
-    ap.add_argument("--last", type=int, help="Tomar los N audios mas recientes de --dir.")
-    ap.add_argument("--engine", choices=ENGINES, default="whisper", help="Motor ASR. Default: whisper.")
-    ap.add_argument("--json", action="store_true", help="Salida JSON en vez de texto formateado.")
+    ap = argparse.ArgumentParser(description="Transcribes local audio files (faster-whisper or Parakeet MLX).")
+    ap.add_argument("files", nargs="*", help="Paths of the audio files to transcribe.")
+    ap.add_argument("--dir", help="Folder to look for audio files in.")
+    ap.add_argument("--last", type=int, help="Take the N most recent audio files in --dir.")
+    ap.add_argument("--engine", choices=ENGINES, default="whisper", help="ASR engine. Default: whisper.")
+    ap.add_argument("--json", action="store_true", help="JSON output instead of formatted text.")
 
     g = ap.add_argument_group("whisper")
-    g.add_argument("--lang", default="es", help="Idioma (ISO-639-1). Default: es.")
-    g.add_argument("--model", default="large-v3", help="Modelo faster-whisper. Default: large-v3.")
+    g.add_argument("--lang", default="es", help="Language (ISO-639-1). Default: es.")
+    g.add_argument("--model", default="large-v3", help="faster-whisper model. Default: large-v3.")
     g.add_argument("--compute-type", default="int8", help="CTranslate2 compute_type. Default: int8.")
-    g.add_argument("--no-vad", action="store_true", help="Desactiva el filtro VAD (mas fiel, mas loops).")
+    g.add_argument("--no-vad", action="store_true", help="Turns the VAD filter off (more faithful, more loops).")
 
     g = ap.add_argument_group("parakeet")
     g.add_argument("--parakeet-model", default="mlx-community/parakeet-tdt-0.6b-v3",
-                   help="Modelo parakeet-mlx (HF id o ruta). Default: mlx-community/parakeet-tdt-0.6b-v3.")
+                   help="parakeet-mlx model (HF id or path). Default: mlx-community/parakeet-tdt-0.6b-v3.")
     g.add_argument("--parakeet-chunk", type=float, default=120.0,
-                   help="Largo de chunk en s para audios largos (0 = sin chunking). Default: 120.")
+                   help="Chunk length in s for long audio (0 = no chunking). Default: 120.")
     g.add_argument("--parakeet-overlap", type=float, default=15.0,
-                   help="Solape entre chunks en s. Default: 15.")
+                   help="Overlap between chunks in s. Default: 15.")
 
     g = ap.add_argument_group("bench")
     g.add_argument("--bench", action="store_true",
-                   help="Corre todos los motores de --bench-engines sobre los mismos archivos y escribe un JSON sidecar.")
+                   help="Runs every engine in --bench-engines on the same files and writes a JSON sidecar.")
     g.add_argument("--bench-engines", nargs="+", choices=ENGINES, default=list(ENGINES),
-                   help="Motores a comparar. Default: whisper parakeet.")
-    g.add_argument("--bench-out", default="asr-bench.json", help="Ruta del JSON sidecar. Default: ./asr-bench.json.")
-    g.add_argument("--ref-dir", help="Carpeta con <nombre>.txt de referencia corregida a mano (habilita WER).")
-    g.add_argument("--resume", action="store_true", help="Reanuda un --bench-out existente salteando lo ya hecho.")
+                   help="Engines to compare. Default: whisper parakeet.")
+    g.add_argument("--bench-out", default="asr-bench.json", help="Path of the JSON sidecar. Default: ./asr-bench.json.")
+    g.add_argument("--ref-dir", help="Folder with a hand-corrected reference, <name>.txt, for each file (turns WER on).")
+    g.add_argument("--resume", action="store_true", help="Resumes an existing --bench-out, skipping what is already done.")
     args = ap.parse_args()
 
     files = resolve_files(args)

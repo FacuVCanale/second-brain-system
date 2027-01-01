@@ -1,42 +1,42 @@
-<%* /* Viaje (type: project + tag `viaje`). Lo indexa el MOC de viajes por tag, no por contexto. */ -%>
+<%* /* Trip (type: project + `trip` tag). The trips MOC indexes it by tag, not by context. */ -%>
 ---
 type: project
 status: active
-context: vida
+context: life
 module: <% tp.file.title %>
-inicio: 
-fin: 
-fechas-firmes: true   # false si todavía no están cerradas: el MOC las marca como tentativas
-destinos: []
+start: 
+end: 
+firm-dates: true   # false if they aren't settled yet: the MOC marks them as tentative
+destinations: []
 base: 
 people: []
-costo-estimado: 
-costo-real: 
+estimated-cost: 
+actual-cost: 
 summary: ""
-tags: [project, viaje]
+tags: [project, trip]
 ---
-<!-- `inicio` / `fin` deciden si el viaje es próximo o hecho (el MOC los compara con hoy).
-     `status` dice si queda trabajo por hacer: un viaje puede estar `cerrado` (todo reservado)
-     y todavía no haber salido. -->
+<!-- `start` / `end` decide whether the trip is upcoming or past (the MOC compares them with today).
+     `status` says whether there is work left: a trip can be `closed` (everything booked)
+     and not have left yet. -->
 # <% tp.file.title %>
 
-## Estado actual
-<!-- snapshot vivo, sin fechas: qué está reservado, qué falta decidir, restricciones duras. -->
+## Current state
+<!-- live snapshot, no dates: what is booked, what is left to decide, hard constraints. -->
 
-## Cierre
-<!-- reservas y decisiones. El MOC junta los ítems sin tildar de TODOS los viajes, así que cada uno
-     tiene que entenderse fuera de esta nota: "tren Lisboa→Oporto 12/5", no "el tren". -->
+## Closing
+<!-- bookings and decisions. The MOC gathers the unticked items of ALL the trips, so each one
+     has to make sense outside this note: "train Lisbon→Porto, May 12", not "the train". -->
 - [ ] 
 
-## Itinerario
-<!-- día por día, con horarios sólo donde son una restricción real (vuelos, entradas con franja). -->
+## Itinerary
+<!-- day by day, with times only where they are a real constraint (flights, timed tickets). -->
 
-## Aprendizajes
-<!-- append, señal alta. Lo que sirve para cualquier viaje va a una nota transversal. -->
+## Learnings
+<!-- append, high signal. What is useful for any trip goes in a cross-cutting note. -->
 - 
 
-## Conocimiento (Brain)
+## Knowledge (Brain)
 - 
 
-## Tasks activas
-<!-- vista derivada de los milestones del planner con `nota:` a esta nota. No editar a mano. -->
+## Active tasks
+<!-- view derived from the planner milestones whose `note:` points to this note. Do not edit by hand. -->

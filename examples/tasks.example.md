@@ -1,37 +1,37 @@
-# Proyectos
+# Projects
 
-Formato y reglas en [docs/PROYECTOS.md](../docs/PROYECTOS.md). Los proyectos corresponden a carpetas del vault; cada milestone tiene un resultado finito, prioridad confirmada y próxima acción. Ejemplo ficticio, con 2 milestones `tengo que` (tope: 6).
+Format and rules in [docs/PROJECTS.md](../docs/PROJECTS.md). The projects correspond to folders in the vault; each milestone has a finite result, a confirmed priority and a next action. Fictional example, with 2 `must` milestones (cap: 6).
 
-## Carrera
+## Career
 
-### Corregir los tickets duplicados (id: ms-tickets)
-prioridad: tengo que · estado: activo · vence: 2026-11-06 · nota: [[ferr-ventas]]
-cierra cuando: una semana de ventas sin tickets duplicados
-próxima: reproducir y corregir la doble emisión al cerrar una venta
-- [ ] Arreglar el sistema que duplica tickets (id: ferr-ventas-pos) — vence 2026-11-06 — est 3h
+### Fix the duplicate receipts (id: ms-receipts)
+priority: must · status: active · due: 2026-11-06 · note: [[store-sales]]
+closes when: a week of sales without duplicate receipts
+next: reproduce and fix the double printing when a sale is closed
+- [ ] Fix the system that duplicates receipts (id: store-sales-pos) — due 2026-11-06 — est 3h
 
-### Completar el inventario del local (id: ms-inventario)
-prioridad: debería · estado: activo · vence: 2026-11-20 · nota: [[ferr-inventario]]
-cierra cuando: el stock del sistema coincide con el recuento del local
-próxima: recontar tornillería y bulones
-- [ ] Recontar stock de tornillería y bulones (id: ferr-inventario-recuento) — est 4h
-- [ ] Cargar productos nuevos al sistema (id: ferr-inventario-altas) — depende: ferr-inventario-recuento
-- [ ] Cargar la lista de precios nueva — esperando al proveedor (lista de precios de noviembre) desde 2026-10-28 (id: ferr-inventario-precios)
+### Complete the store's inventory (id: ms-inventory)
+priority: should · status: active · due: 2026-11-20 · note: [[store-inventory]]
+closes when: the stock in the system matches the count in the store
+next: recount screws and bolts
+- [ ] Recount the stock of screws and bolts (id: store-inventory-recount) — est 4h
+- [ ] Load new products into the system (id: store-inventory-new-items) — depends: store-inventory-recount
+- [ ] Load the new price list — waiting on the supplier (November price list) since 2026-10-28 (id: store-inventory-prices)
 
-### Entregar cotización del catering (id: ms-catering)
-prioridad: puedo adelantar · estado: activo · vence: 2026-11-25 · nota: [[cocina-eventos]]
-cierra cuando: la cotización está enviada al cliente
-próxima: cotizar el catering con los precios disponibles
-- [ ] Cotizar catering para un casamiento (id: cocina-eventos-catering) — est 3h
-  - preguntar si hay menú vegetariano
+### Deliver the catering quote (id: ms-catering)
+priority: could · status: active · due: 2026-11-25 · note: [[kitchen-events]]
+closes when: the quote has been sent to the client
+next: quote the catering with the prices available
+- [ ] Quote the catering for a wedding (id: kitchen-events-catering) — est 3h
+  - ask whether there is a vegetarian menu
 
 ## Personal
 
-### Renovar la habilitación (id: ms-habilitacion)
-prioridad: tengo que · estado: esperando a la gestoría (comprobante del trámite) desde 2026-10-15 · vence: 2026-11-03 · nota: —
-cierra cuando: la habilitación renovada está en mano
-próxima: con el comprobante, presentar la renovación
-- [ ] Presentar renovación de habilitación municipal (id: habilitacion) — est 2h
+### Renew the permit (id: ms-permit)
+priority: must · status: waiting on the permit agency (proof of filing) since 2026-10-15 · due: 2026-11-03 · note: —
+closes when: the renewed permit is in hand
+next: once the proof arrives, file the renewal
+- [ ] File the renewal of the city permit (id: permit) — est 2h
 
-## Bandeja
-- Consultar por el curso de marketing; falta decidir el resultado y el milestone.
+## Unsorted
+- Ask about the marketing course; the result and the milestone still have to be decided.

@@ -1,8 +1,8 @@
-<%* /* Proyecto / módulo (type: project). */ -%>
+<%* /* Project / module (type: project). */ -%>
 ---
 type: project
 status: active
-context: trabajo
+context: work
 module: 
 repos: []
 people: []
@@ -13,20 +13,20 @@ tags: [project]
 ---
 # <% tp.file.title %>
 
-## Estado actual
-<!-- snapshot vivo, sin fechas. Lo escribe la sesión que hizo el trabajo, en el turno en que algo cambia. -->
+## Current state
+<!-- live snapshot, no dates. Written by the session that did the work, in the turn something changes. -->
 
-## Cierre
-<!-- mínimo funcional para cerrar. El planner lo lee para priorizar. NO inflar con features fuera de esto. -->
+## Closing
+<!-- the functional minimum to close. The planner reads it to prioritize. Do NOT inflate it with features outside that. -->
 - [ ] 
 
-## Aprendizajes
-<!-- append, sólo señal alta. Se promueven a [[Brain/Lessons]] o a un ADR en Brain/Decisions. -->
+## Learnings
+<!-- append, high signal only. They get promoted to [[Brain/Lessons]] or to an ADR in Brain/Decisions. -->
 - 
 
-## Conocimiento (Brain)
-<!-- links one-way a Brain/ y a Decisions/Lessons: [[<tech>]], [[<lección>]]… -->
+## Knowledge (Brain)
+<!-- one-way links to Brain/ and to Decisions/Lessons: [[<tech>]], [[<lesson>]]… -->
 - 
 
-## Tasks activas
-<!-- vista derivada de los milestones del planner con `nota:` a esta nota. No editar a mano. -->
+## Active tasks
+<!-- view derived from the planner milestones whose `note:` points to this note. Do not edit by hand. -->

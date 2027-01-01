@@ -1,12 +1,12 @@
-# Schema del plan diario
+# Daily plan schema
 
-Leé esta referencia al generar o validar `plans/YYYY-MM-DD.{md,json}`.
+Read this reference when generating or validating `plans/YYYY-MM-DD.{md,json}`.
 
-La selección sigue [docs/PROYECTOS.md](../../../../docs/PROYECTOS.md): MUST-DO responde lo obligatorio; carriles responde adelantar sólo cuando se pidió. El JSON conserva los arrays en ambos modos.
+The selection follows [docs/PROJECTS.md](../../../../docs/PROJECTS.md): MUST-DO answers what is mandatory; lanes answer getting ahead, only when it was requested. The JSON keeps the arrays in both modes.
 
 ## JSON
 
-Campos top-level requeridos:
+Required top-level fields:
 
 ```json
 {
@@ -15,57 +15,59 @@ Campos top-level requeridos:
   "categories": { "calendar": "#94a3b8", "buffer": "#e5e7eb" },
   "blocks": [],
   "must_dos": [],
-  "carriles": [],
-  "alertas": [],
-  "proximos_anclas": [],
+  "lanes": [],
+  "alerts": [],
+  "upcoming": [],
   "deferred": [],
   "strategic_recommendations": [],
   "calibration_notes": []
 }
 ```
 
-Reusá las categorías y colores del plan más reciente. Si no existe, derivá las categorías de los proyectos presentes y asignales colores estables; `calendar: #94a3b8` y `buffer: #e5e7eb`. No crees secciones fijas por materia.
+Reuse the categories and colors of the most recent plan. If there isn't one, derive the categories from the projects present and give them stable colors; `calendar: #94a3b8` and `buffer: #e5e7eb`. Don't create fixed sections per subject.
+
+The keys, `kind`, `lane` and the Markdown headings go as written here; the text, in the language of `state/tasks.md`. That holds even if the previous plan uses the Spanish keys (`carriles`, `alertas`, `proximos_anclas`): the viewer and the scripts read both, so don't rewrite an old plan just to rename them.
 
 ### `blocks[]`
 
-Sólo anclas horarias:
+Only anchors with a time:
 
 - Calendar: `{start,end,type:"calendar",category:"calendar",title,id?,attention?,source}`.
-- Buffer: `{start,end,type:"buffer",category:"buffer",title,source}`, sólo para una transición o reserva realmente fija. No inventes buffers horarios para volver a agendar el trabajo flexible.
-- `attention`: `full` por default, `partial` o `passive`.
-- `id` es obligatorio si un carril lo referencia con `concurrent_with`.
-- No agregues `task_id`, `module` ni trabajo flexible a `blocks`.
+- Buffer: `{start,end,type:"buffer",category:"buffer",title,source}`, only for a transition or reserve that is really fixed. Don't make up buffers with a time to go back to scheduling flexible work.
+- `attention`: `full` by default, `partial` or `passive`.
+- `id` is mandatory if a lane refers to it with `concurrent_with`.
+- Don't add `task_id`, `module` or flexible work to `blocks`.
 
 ### `must_dos[]`
 
-`{title,task_id?,module?,deadline?,why,tactical?,estimated_hours_default?}`. No lleva `start`/`end`.
+`{title,task_id?,module?,deadline?,why,tactical?,estimated_hours_default?}`. It has no `start`/`end`.
 
-Incluí próximas acciones de milestones `tengo que` activos, tareas o milestones con fecha dura en hoy + 6 días y vencidos. Ordená por fecha (sin fecha al final), sin duplicar una acción. `deadline` sólo si hay evidencia. Para un vencimiento de milestone usá su próxima acción; si no coincide con una tarea, omití `task_id` y nombrá el milestone y su ID en `why`. Si la acción está en espera/bloqueada, llevála sólo a una alerta accionable. Una tarea con `— esperando a <quién> (<qué>) desde YYYY-MM-DD` nunca entra acá ni en `carriles[]`, aunque su milestone esté `activo`.
+Include next actions of active `must` milestones, tasks or milestones with a hard date in today + 6 days, and overdue ones. Order by date (undated ones at the end), without duplicating an action. `deadline` only if there is evidence. For a milestone's due date use its next action; if it doesn't match a task, leave out `task_id` and name the milestone and its ID in `why`. If the action is waiting/blocked, put it only in an actionable alert. A task with `— waiting on <who> (<what>) since YYYY-MM-DD` never goes here or in `lanes[]`, even if its milestone is `active`.
 
-`module` es el slug de `nota:` del milestone, si existe; con `nota: —`, omitilo. Las skills resuelven ese vínculo desde `tasks.md` y, para tareas archivadas, desde su milestone en el archivo.
+`module` is the slug in the milestone's `note:`, if it exists; with `note: —`, leave it out. The skills resolve that link from `tasks.md` and, for archived tasks, from their milestone in the archive.
 
-Agregá todos los ítems de `## Hábitos diarios` de `state/context.md` cada día, en ambos modos, después de las acciones con fecha. Representalos con los campos existentes: `{title:"[Hábito] <acción>",why:"Hábito diario de context.md"}`. La marca va en el título tanto en JSON como en Markdown para que también sea visible en el viewer. No llevan `task_id`, `module`, `deadline` ni hora: son ítems fijos del tablero, sin ser tareas o milestones ni consumir cupo. No se archivan ni se ofrecen como tareas para loguear. Con cero milestones obligatorios, MUST-DO conserva los hábitos.
+Add all the items in `## Daily habits` of `state/context.md` every day, in both modes, after the actions with a date. Represent them with the existing fields: `{title:"[Habit] <action>",why:"Daily habit from context.md"}`. The mark goes in the title both in JSON and in Markdown so that it also shows in the viewer. They have no `task_id`, `module`, `deadline` or time: they are fixed board items, without being tasks or milestones or taking a slot. They aren't archived or offered as tasks to log. With zero mandatory milestones, MUST-DO keeps the habits.
 
-### `carriles[]`
+### `lanes[]`
 
-`{lane,title,task_id?,module?,concurrent_with?,note,estimated_hours_default?}`. No lleva `start`/`end`. `lane` típico: `compromiso`, `emergente`, `trabajo`, `uni`, `cierre`, `admin`.
+`{lane,title,task_id?,module?,concurrent_with?,note,estimated_hours_default?}`. It has no `start`/`end`. Typical `lane`: `commitment`, `urgent`, `work`, `study`, `closing`, `admin`.
 
-En el modo por defecto es `[]`. Ante pedido explícito de adelantar, incluí próximas acciones ejecutables de `debería`, después `puedo adelantar`, sin repetir MUST-DO. `note` explicita milestone y prioridad; `lane` es sólo una etiqueta visual y no determina prioridad.
+In the default mode it is `[]`. On an explicit request to get ahead, include next actions that can be carried out from `should`, then `could`, without repeating MUST-DO. `note` spells out the milestone and priority; `lane` is only a visual label and doesn't determine priority.
 
-Si `concurrent_with` referencia un ancla, el padre debe tener `id` y `attention: partial` o `passive`. Con `partial`, sólo trabajo liviano compatible; con `passive`, evaluá compatibilidad con el compromiso. Un ancla `full` no admite trabajo concurrente. No se requiere campo de energía ni estimación por defecto.
+If `concurrent_with` refers to an anchor, the parent must have an `id` and `attention: partial` or `passive`. With `partial`, only light compatible work; with `passive`, evaluate compatibility with the commitment. A `full` anchor allows no concurrent work. No energy field or default estimate is required.
 
-### Otros arrays
+### Other arrays
 
-- `alertas[]`: `{kind,text}`, con `kind` en `deadline|cabo-suelto|scope-creep|bloqueador`.
-- Por cada `tengo que` en espera, una alerta `bloqueador` con nombre, quién/qué y `desde YYYY-MM-DD` de metadata o `desde: sin dato`. Si además vence o está vencido, agregá el vencimiento y el reclamo a esa misma alerta, sin duplicarla. Otras prioridades bloqueadas con vencimiento próximo o pasado también requieren alerta accionable.
-- Por cada tarea en espera de cualquier prioridad, una alerta `bloqueador` con quién, qué y desde cuándo si lleva más de 14 días, o si vence en hoy + 6 días o ya venció. Si el milestone espera lo mismo, va una sola.
-- Las alertas de `scripts/control-tareas.py` y la de la limpieza semanal pendiente entran acá, una por línea, con el `kind` que fija la skill.
-- `proximos_anclas[]`: `{date,text}`.
+- `alerts[]`: `{kind,text}`, with `kind` in `deadline|loose-end|scope-creep|blocker`.
+- For each waiting `must`, a `blocker` alert with the name, who/what and `since YYYY-MM-DD` from the metadata or `since: unknown`. If it is also due or overdue, add the due date and the chasing to that same alert, without duplicating it. Other blocked priorities with a near or past due date also require an actionable alert.
+- For each waiting task of any priority, a `blocker` alert with who, what and since when if it has waited more than 14 days, or if it is due in today + 6 days or already overdue. If the milestone waits on the same thing, only one goes in.
+- The alerts from `scripts/check-tasks.py` and the one for the pending weekly cleanup go here, one per line, with the `kind` the skill sets.
+- `upcoming[]`: `{date,text}`.
 - `deferred[]`: `{title,task_id?,moved_to,reason}`.
-- `calibration_notes[]`: factores por categoría usados, ventana y confianza; nunca un promedio escalar.
-- `repo_scouts[]` es opcional y contiene sólo resúmenes tácticos de scouts realmente necesarios.
+- `calibration_notes[]`: factors by category used, window and confidence; never a scalar average.
+- `repo_scouts[]` is optional and contains only tactical summaries of scouts that were really needed.
 
-El viewer tolera campos aditivos, pero cualquier cambio de contrato requiere actualizar `viewer/viewer.js`, `examples/plan.example.json` y los docs del repo.
+The viewer tolerates additive fields, but any contract change requires updating `viewer/viewer.js`, `examples/plan.example.json` and the repo's docs.
 
 ## Markdown
 
@@ -73,9 +75,9 @@ Frontmatter:
 
 ```markdown
 ---
-tipo: plan
-capa: fecha
+kind: plan
+layer: date
 ---
 ```
 
-Secciones, en orden: `⏰ FIJO`, `🎯 MUST-DO`, `🚦 CARRILES`, `⚠️ ALERTAS`, `🔭 PRÓXIMOS ANCLAS`. El footer `**Módulos del día:**` contiene módulos únicos de MUST-DO/carriles; Calendar y buffers no llevan módulo. El contenido debe coincidir con el JSON.
+Sections, in order: `⏰ FIXED`, `🎯 MUST-DO`, `🚦 LANES`, `⚠️ ALERTS`, `🔭 UPCOMING`. The footer `**Modules today:**` contains the unique modules of MUST-DO/lanes; Calendar and buffers have no module. The content must match the JSON.

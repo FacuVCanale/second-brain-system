@@ -1,126 +1,128 @@
 ---
 name: yogurt-os
-description: Procesar una reunión, charla, clase o idea grabada con Yogurt (la app local de la Mac) en una nota del vault, commiteada y pusheada, y conciliar lo que cambia en el planner; también buscar en el audio o el transcript qué dijo alguien. Usar cuando el usuario pide procesar, resumir o consultar una reunión, aunque no nombre la app. Para procesar todo lo nuevo de una vez, `entrada`.
+description: Process a meeting, talk, class or idea recorded with Yogurt (the local Mac app) into a note in the vault, committed and pushed, and reconcile what changes in the planner; also find in the audio or the transcript what someone said. Use when the user asks to process, summarize or look something up in a meeting, even if they don't name the app ("process the last meeting", "what did Ana say about the price?", "procesá la reunión", "resumime la charla de hoy", "qué dijo X en la reunión"). To process everything new in one go, `intake`.
 ---
 
 # Yogurt OS
 
-Una reunión de Yogurt → **(1)** la nota del vault y **(2)** los cambios en el planner. En el idioma del usuario.
+A Yogurt meeting → **(1)** the note in the vault and **(2)** the changes in the planner.
 
-Antes de empezar, leé `## Reuniones` de `state/context.md` (carpetas de la app, términos que transcribe mal, tipos propios). Lo que diga ahí manda sobre esta skill. El nombre del usuario es `nombre` en `state/config.json`.
+Answer and write in the user's language, with the words the file or the vault already uses: section names and values come from the vault's own `_meta/taxonomy.md` and from the notes already in `Inbox/yogurt/`, and `vocabulary.json`, at the root of this repo, says which words count as the same. The names below are the English ones.
 
-## Principios
+Before you start, read `## Meetings` (or `## Reuniones`) in `state/context.md` (the app's folders, terms it transcribes wrong, the user's own kinds). What it says there overrides this skill. The user's name is `name` (or `nombre`) in `state/config.json`.
 
-- **No inventes** fechas, dueños, decisiones ni avances. Si el transcript no lo dice, marcalo (`@?`, sin fecha, «(no quedó claro)»).
-- **El rótulo de hablante es el micrófono, no la persona.** Dos personas en la misma sala salen con el mismo rótulo. Dueños y citas se atribuyen por contenido (de quién es la reunión, con quién habla cada uno, qué dice el vault); si no alcanza, «A o B» o una pregunta al usuario. Nunca «X casi no habló» por conteo de rótulos.
-- **«Quedó sin preguntar», «no se habló» y «no quedó claro» se verifican antes de escribirlos.** Por cada tema se relee el tramo entero buscando el sentido, no las palabras de la pregunta: «eso lo cubre el seguro» contesta quién paga, y «lo dejo como duda» contesta que no lo saben. Una lista de preguntas armada antes de la reunión no es el molde para leerla. Si el usuario corrige la nota, primero se reabre el transcript y después se le contesta.
-- **La nota se arma con el transcript, nunca con el resumen de la app.** El resumen sirve para orientarse: puede inventar una fecha, cambiar el dueño de una tarea o saltearse un desacuerdo.
-- Si algo falla, decilo explícito y seguí con lo que tengas.
+## Principles
 
-## 1. Traer el contenido
+- **Don't make up** dates, owners, decisions or progress. If the transcript doesn't say it, mark it (`@?`, no date, "(unclear)").
+- **The speaker label is the microphone, not the person.** Two people in the same room come out under the same label. Owners and quotes are attributed by content (whose meeting it is, who each one is talking to, what the vault says); if that isn't enough, "A or B" or a question to the user. Never "X barely spoke" from counting labels.
+- **"It wasn't asked", "it wasn't discussed" and "it was left unclear" are checked before writing them.** For each topic, reread the whole stretch looking for the meaning, not the words of the question: "the insurance covers that" answers who pays, and "I'll leave it as an open question" answers that they don't know. A list of questions made before the meeting isn't the mold to read it with. If the user corrects the note, first reopen the transcript and then answer them.
+- **The note is built from the transcript, never from the app's summary.** The summary helps you find your way: it can make up a date, change a task's owner or skip a disagreement.
+- If something fails, say so explicitly and go on with what you have.
 
-Todo está en el disco; `input/yogurt.py` lo lee y nunca escribe en los datos de la app. Se corre desde la raíz de este repo, aunque la sesión esté en otra carpeta: es la que contiene `input/`, tres niveles arriba de esta skill (resolviendo el enlace, si está enlazada).
+## 1. Get the content
 
-```bash
-python3 input/yogurt.py lista                            # últimas dos semanas; --todas
-python3 input/yogurt.py ver ultima                       # quién habló, notas del usuario, resumen, rutas del audio
-python3 input/yogurt.py transcript ultima --salida <carpeta temporal>/t.md
-python3 input/yogurt.py capturas ultima                  # capturas de pantalla sacadas durante la reunión
-python3 input/yogurt.py audio ultima --desde 50:37 --dur 80 --salida <carpeta temporal>/tramo.wav
-```
-
-En vez de `ultima` va el principio del id o parte del título.
-
-- **Elegir la reunión.** Por defecto, la más reciente que ya terminó; si el usuario especifica («la de las 10», un título), por título, hora o participantes. Con una sola candidata clara, seguí y contalo en la primera línea de la respuesta. Preguntá sólo si hay dos o más que matchean igual de bien, y listalas con título, hora y participantes.
-- **«sólo resumen (importada)»:** no hay transcript. Se usa la nota que ya esté en el vault; si no hay, se le dice al usuario que no quedó transcript y se le pide si lo tiene.
-- **«en curso»** o **«transcripción sin terminar»:** `transcript` se niega a propósito. No armes la nota; avisá.
-- **Leé el transcript entero.**
-
-## 2. Lo que se mostró en pantalla
-
-Yogurt no guarda la pantalla. En el transcript queda «mirá esto», «acá mejor métrica», sin el número.
-
-1. `capturas`: lo que el usuario haya sacado con el atajo de la Mac durante la reunión, en la carpeta donde la Mac las guarda (`CAPTURAS_DIR` si están en otra). Se miran todas.
-2. Listá, con su hora, lo que se señaló y no se dijo: tablas, cifras, nombres, links.
-3. Buscalo en la fuente de lo que se compartió: el repo del proyecto (`git fetch` y `git show origin/<rama>:…`, sin cambiar de rama), el PDF o las slides, Drive, el mail o el chat.
-4. Lo que falte y cambie una decisión, una tarea o una cifra se le pide al usuario en un solo mensaje («¿tenés las slides de X?»). Lo demás va a la nota como «se mostró y no quedó registrado».
-
-La sección «Lo que se mostró en pantalla» dice de dónde salió cada dato: captura, repo o dicho en voz alta. Una cifra del repo puede ser más nueva que la que se mostró: va con su fecha. Si la imagen y el audio difieren, vale la imagen, salvo que haya quedado vieja durante la reunión, y la diferencia se anota.
-
-## 3. Los errores de la transcripción
-
-- **Términos técnicos y nombres.** Escribe como suena: «sci-fi» por CIFAR, «la luz» por la loss. Se corrigen con la nota del proyecto en el vault y con los de `## Reuniones`, y se anota la corrección. Lo que no se pueda sostener va como «(no quedó claro)».
-- **Lo que alguien lee en voz alta en otro idioma** sale como un disparate. Se busca el texto original.
-- **El micrófono del usuario en silencio** produce «Yeah», «Okay», «Mm-hmm» o una frase en otro idioma. No son respuestas suyas: nunca cuentan como que aceptó algo.
-- **Quién habla.** `<nombre> (mic)` es el micrófono del usuario. Si además aparece su nombre completo como hablante, son voces de otros mal rotuladas. En una reunión presencial, `Speaker 1 (mic de <nombre>)` es cualquiera de la sala. En un ida y vuelta rápido, la última frase de un turno suele ser de quien habla después.
-
-**Lo que cambia una decisión, un dueño, una fecha o una cifra y no se entiende, se escucha.** El audio queda guardado: cortá el tramo con `audio` y transcribilo con otro modelo.
+It is all on disk; `input/yogurt.py` reads it and never writes to the app's data. Run it from the root of this repo, even if the session is in another folder: it is the one that contains `input/`, three levels above this skill (resolving the link, if it is linked).
 
 ```bash
-caffeinate -i uv run .claude/skills/escuchar-audios/transcribe.py <carpeta temporal>/tramo.wav
+python3 input/yogurt.py list                             # the last two weeks; --all
+python3 input/yogurt.py show latest                      # who spoke, the user's notes, summary, paths of the audio
+python3 input/yogurt.py transcript latest --out <temporary folder>/t.md
+python3 input/yogurt.py screenshots latest               # screenshots taken during the meeting
+python3 input/yogurt.py audio latest --from 50:37 --dur 80 --out <temporary folder>/stretch.wav
 ```
 
-Ese segundo modelo también se equivoca: si los dos difieren y el contexto no lo resuelve, se pregunta.
+Instead of `latest` you can give the beginning of the id or part of the title.
 
-## 4. Tipo de sesión y estructura
+- **Choosing the meeting.** By default, the most recent one that has ended; if the user specifies ("the 10 o'clock one", a title), by title, time or participants. With a single clear candidate, go ahead and say so in the first line of the answer. Ask only if two or more match equally well, and list them with title, time and participants.
+- **"summary only (imported)":** there is no transcript. Use the note already in the vault; if there isn't one, tell the user that no transcript was kept and ask whether they have it.
+- **"in progress"** or **"transcription not finished":** `transcript` refuses on purpose. Don't build the note; say so.
+- **Read the whole transcript.**
 
-El tipo es un valor de `meeting.kind` en `_meta/taxonomy.md` del vault: si ahí se llama distinto, vale ese nombre.
+## 2. What was shown on screen
 
-| tipo | señales | secciones |
+Yogurt doesn't keep the screen. What is left in the transcript is "look at this", "better metric here", without the number.
+
+1. `screenshots`: what the user took with the Mac's shortcut during the meeting, in the folder where the Mac keeps them (`SCREENSHOTS_DIR` if they are in another one). Look at all of them.
+2. List, with its time, what was pointed at and not said: tables, figures, names, links.
+3. Look for it in the source of what was shared: the project's repo (`git fetch` and `git show origin/<branch>:…`, without switching branches), the PDF or the slides, Drive, the mail or the chat.
+4. What is missing and changes a decision, a task or a figure is asked of the user in a single message ("do you have X's slides?"). The rest goes in the note as "it was shown and wasn't recorded".
+
+The section "What was shown on screen" says where each fact came from: screenshot, repo or said out loud. A figure from the repo may be newer than the one that was shown: it goes with its date. If the image and the audio differ, the image holds, unless it went out of date during the meeting, and the difference is noted.
+
+## 3. The transcription's mistakes
+
+- **Technical terms and names.** It writes what it hears: "sci-fi" for CIFAR, "the lost" for the loss. They are corrected with the project's note in the vault and with the ones in `## Meetings`, and the correction is noted. What can't be backed up goes as "(unclear)".
+- **What someone reads out loud in another language** comes out as nonsense. Look for the original text.
+- **The user's microphone in silence** produces "Yeah", "Okay", "Mm-hmm" or a sentence in another language. They aren't answers of theirs: they never count as the user having accepted something.
+- **Who is speaking.** `<name> (mic)` is the user's microphone. If their full name also appears as a speaker, those are other people's voices with the wrong label. In an in-person meeting, `Speaker 1 (<name>'s mic)` is anyone in the room. In a quick back and forth, the last sentence of a turn often belongs to whoever speaks next.
+
+**What changes a decision, an owner, a date or a figure and can't be understood gets listened to.** The audio is kept: cut the stretch with `audio` and transcribe it with another model.
+
+```bash
+caffeinate -i uv run .claude/skills/transcribe-audio/transcribe.py <temporary folder>/stretch.wav
+```
+
+That second model makes mistakes too: if the two differ and the context doesn't settle it, ask.
+
+## 4. Kind of session and structure
+
+The kind is a value of `meeting.kind` in the vault's `_meta/taxonomy.md`: if it has another name there, that name holds.
+
+| kind | signs | sections |
 |---|---|---|
-| `reunion-laburo` | clientes o proyectos, decisiones de negocio, deadlines | TL;DR · Decisiones (**qué** — por qué) · Action items · Preguntas abiertas · Quotes (3 a 6 textuales con hablante) · Conexiones |
-| `grupo-tp` | compañeros de cursada, un trabajo práctico, repartija | Qué se habló · Repartija (quién hace qué) · Decisiones técnicas · Bloqueos / dudas · Conexiones |
-| `charla-evento` | charla, conferencia, networking, 1:1 informal | TL;DR · Insights · Personas (nombre — quién es — contacto) · Follow-ups · Quotes |
-| `personal-idea` | el usuario solo, pensando en voz alta | Brain dump estructurado · Ideas accionables · Para capturar (lo que va a la Bandeja del planner) |
-| `clase` | un docente explicando, conceptos teóricos | Conceptos clave · Definiciones · Ejemplos · Dudas / repasar · Posibles preguntas de examen · Conexiones |
+| `work-meeting` | clients or projects, business decisions, deadlines | TL;DR · Decisions (**what** — why) · Action items · Open questions · Quotes (3 to 6, literal, with the speaker) · Connections |
+| `group-project` | classmates, a group assignment, splitting the work | What was discussed · Split (who does what) · Technical decisions · Blockers / doubts · Connections |
+| `talk-event` | talk, conference, networking, informal 1:1 | TL;DR · Insights · People (name — who they are — contact) · Follow-ups · Quotes |
+| `personal-idea` | the user alone, thinking out loud | Structured brain dump · Actionable ideas · To capture (what goes to the planner's Unsorted) |
+| `class` | a teacher explaining, theoretical concepts | Key concepts · Definitions · Examples · Doubts / to review · Possible exam questions · Connections |
 
-Si no encaja claro, las secciones de `reunion-laburo`. El tipo sale del contenido y los participantes; con duda real entre dos, preguntá una vez.
+If it doesn't clearly fit, the sections of `work-meeting`. The kind comes from the content and the participants; if you really can't tell between two, ask once.
 
-- Action items con la sintaxis del plugin **Tasks**: `- [ ] <tarea> (@dueño) [0:46:02] 📅 YYYY-MM-DD` (lo que no se sabe se omite). La hora del transcript va antes del 📅, que tiene que cerrar el renglón: si no, el plugin no lee el vencimiento. Las decisiones también llevan su hora.
-- «Conexiones» son links del vault, `- [[proyecto, persona o materia]]`.
-- **Preguntas abiertas** (y cualquier «falta» o «sin definir»): cada una dice en qué estado quedó, con su cita.
-  - *No lo saben o lo averiguan*: quién, con la frase. No se propone volver a preguntarlo: se espera.
-  - *Implícito*: la frase que lo contesta y qué parte no se nombró.
-  - *No aparece*: sólo después de releer el tramo. Se escribe «no lo encontré en el transcript», y recién ésas se proponen como pregunta para mandar.
-- Si hubo pantalla compartida, cualquier tipo suma antes de Decisiones (o del último bloque) `## Lo que se mostró en pantalla`: por diapositiva o pantalla, su contenido transcripto, tablas como tabla, fechas y números textuales. Lo que sale de ahí también entra en TL;DR, Decisiones y Action items.
+- Action items in the syntax of the **Tasks** plugin: `- [ ] <task> (@owner) [0:46:02] 📅 YYYY-MM-DD` (leave out what isn't known). The time in the transcript goes before the 📅, which has to end the line: otherwise the plugin doesn't read the due date. Decisions carry their time too.
+- "Connections" are links in the vault, `- [[project, person or course]]`.
+- **Open questions** (and any "missing" or "undefined"): each one says what state it was left in, with its quote.
+  - *They don't know or are finding out*: who, with the sentence. Don't propose asking again: it is waiting on them.
+  - *Implicit*: the sentence that answers it and which part wasn't named.
+  - *It doesn't appear*: only after rereading the stretch. Write "I didn't find it in the transcript", and only those are proposed as a question to send.
+- If a screen was shared, any kind adds `## What was shown on screen` before Decisions (or before the last block): slide by slide or screen by screen, its content transcribed, tables as tables, dates and numbers literal. What comes out of there also goes into TL;DR, Decisions and Action items.
 
-## 5. Escribir la nota en el vault
+## 5. Write the note in the vault
 
-Con las herramientas del MCP `second-brain` o directo sobre el archivo:
+With the tools of the `second-brain` MCP or straight on the file:
 
-- **La nota:** `Inbox/yogurt/YYYY-MM-DD-<tipo>-<slug>.md` (slug en kebab, sin tildes ni espacios). **El transcript:** `Inbox/yogurt/transcripts/YYYY-MM-DD-<slug>-transcript.md`, con `tags: [yogurt, transcript]`, `fecha`, `fuente: yogurt` y `reunion: "[[<nota>]]"`. El nombre de un paciente o de un tercero ajeno a la reunión se reemplaza por su rol.
-- Frontmatter de la nota: `tags: [yogurt, <tipo>]`, `tipo`, `fecha`, `fuente: yogurt`, `yogurt: <id>`, `personas: [...]`, `created` y `transcript: "[[…]]"`. El `yogurt: <id>` es lo que le dice a `/entrada` que esa reunión ya tiene nota: se conserva cuando la nota pasa a `Meetings/`.
-- Arranca con `# <Título>` y una línea de contexto, `> <tipo> · <fecha> · <participantes/duración>`.
-- **Idempotencia:** antes de escribir, buscá si ya hay una nota de esa reunión (también en `Meetings/`). Si existe, preguntá si se pisa o se agrega.
-- **Commit y push** apenas está escrita, sólo de las rutas que escribiste, como dice la skill `second-brain` («Cerrar: commit y push»). Si el push falla, se dice en el cierre con el error.
+- **The note:** `Inbox/yogurt/YYYY-MM-DD-<kind>-<slug>.md` (slug in kebab, no accents or spaces). **The transcript:** `Inbox/yogurt/transcripts/YYYY-MM-DD-<slug>-transcript.md`, with `tags: [yogurt, transcript]`, `date`, `source: yogurt` and `meeting: "[[<note>]]"`. The name of a patient or of a third party who has nothing to do with the meeting is replaced with their role.
+- Frontmatter of the note: `tags: [yogurt, <kind>]`, `kind`, `date`, `source: yogurt`, `yogurt: <id>`, `people: [...]`, `created` and `transcript: "[[…]]"`. The `yogurt: <id>` is what tells `/intake` that this meeting already has a note: it is kept when the note moves to `Meetings/`.
+- It starts with `# <Title>` and one line of context, `> <kind> · <date> · <participants/duration>`.
+- **Idempotence:** before writing, check whether there is already a note for that meeting (in `Meetings/` too). If there is, ask whether to overwrite it or add to it.
+- **Commit and push** as soon as it is written, only the paths you wrote, as the `second-brain` skill says ("Closing: commit and push"). If the push fails, say so at the close with the error.
 
-Pasar la nota del Inbox a sus entidades (personas, empresa, proyecto) lo hace la skill `second-brain`. Si el usuario pidió procesar la reunión entera, seguí con eso en el mismo turno.
+Moving the note from the Inbox to its entities (people, company, project) is done by the `second-brain` skill. If the user asked to process the whole meeting, go on with that in the same turn.
 
-## 6. Puente con el planner
+## 6. Bridge to the planner
 
-Corre siempre que la sesión toque algo de un proyecto del usuario, también si sólo cierra o mueve lo que ya estaba. Si no hay nada que conciliar, se saltea sin ruido. Si pidió sólo el vault («cargá esto en el vault»), conciliá igual sin escribir y ofrecé el delta en una línea al final.
+It runs whenever the session touches something in one of the user's projects, also if it only closes or moves what was already there. If there is nothing to reconcile, skip it without a word. If they asked only for the vault ("put this in the vault"), reconcile all the same without writing and offer the delta in one line at the end.
 
-El formato y las reglas de escritura son los de `docs/PROYECTOS.md` y la skill `capturador`: leelos antes.
+The format and the writing rules are those of `docs/PROJECTS.md` and the `capturer` skill: read them first.
 
-1. **Pull primero:** `./scripts/drive-sync.sh pull`.
-2. **Conciliá antes de crear.** Por cada tema, buscá en `state/tasks.md`, `state/tasks-pausadas.md` y `state/tasks-archive.md` (por persona, proyecto, palabras e id) y clasificalo:
-   - **cerrar**: la reunión muestra que ya se hizo o que no va más; con la evidencia (qué se dijo o se mostró).
-   - **actualizar**: cambió el texto, la `próxima:`, la fecha o el estado.
-   - **sub-ítem** de una tarea que ya existe. Las preguntas y los puntos a tratar con alguien son sub-ítems de una sola tarea («Reunión con X»), no una tarea cada uno.
-   - **espera**: lo que tiene que hacer otro. Va como `esperando a <quién> (<qué>) desde <fecha>` en la tarea o el milestone que frena, nunca como tarea del usuario.
-   - **crear**: sólo una acción del usuario que no está en ninguno de los tres archivos, con los chequeos de `capturador`. Una idea suelta o una acción sin milestone claro va a la `## Bandeja`. Un deadline o una estimación que no se dijo se omite.
-3. **Avances**: progreso real del usuario en una tarea existente («cerré la vista mobile») va además al log, con la skill `logueador`. El log no cierra la tarea: eso va en **cerrar**.
-4. **Lo evidente se aplica y se cuenta en una línea; se pregunta sólo lo dudoso**: una tarea compleja que no se sabe si terminó, cambió o se convirtió en otra, un dueño que no quedó claro, o una tarea nueva que el usuario no dijo que iba a hacer. Todo eso junto, en un solo mensaje de pocas líneas.
-5. Al terminar, `./scripts/drive-sync.sh push`.
+1. **Pull first:** `./scripts/drive-sync.sh pull`.
+2. **Reconcile before creating.** For each topic, search `state/tasks.md`, `state/tasks-paused.md` (or `state/tasks-pausadas.md`, if that is the one there) and `state/tasks-archive.md` (by person, project, words and id) and classify it:
+   - **close**: the meeting shows it was already done or is no longer going ahead; with the evidence (what was said or shown).
+   - **update**: the text, the `next:`, the date or the status changed.
+   - **sub-item** of a task that already exists. Questions and points to raise with someone are sub-items of a single task ("Meeting with X"), not one task each.
+   - **wait**: what someone else has to do. It goes as `waiting on <who> (<what>) since <date>` on the task or milestone it holds up, never as a task of the user's.
+   - **create**: only an action by the user that isn't in any of the three files, with `capturer`'s checks. A loose idea or an action without a clear milestone goes to `## Unsorted`. A deadline or an estimate that wasn't said is left out.
+3. **Progress**: real progress by the user on an existing task ("I finished the mobile view") also goes to the log, with the `logger` skill. The log doesn't close the task: that goes in **close**.
+4. **What is evident is applied and reported in one line; ask only about what is doubtful**: a complex task that may have finished, changed or turned into another, an owner that was left unclear, or a new task the user didn't say they were going to do. All of that together, in a single message of a few lines.
+5. When you finish, `./scripts/drive-sync.sh push`.
 
-## 7. Cerrar
+## 7. Close
 
-- **Carpeta en la app**, si el MCP `yogurt` está conectado con permiso de hacer cambios y `## Reuniones` dice qué carpetas hay: archivá la reunión en la suya con `add_to_folder` (o `accept_folder_suggestion` si la sugerencia de la app es la correcta). La lectura del transcript sigue siendo `input/yogurt.py`.
-- **En el chat, corto:** la ruta de la nota y el commit pusheado (o el error); qué se mostró en pantalla, de dónde se recuperó y qué falta; qué se cerró, actualizó o creó en el planner y la pregunta que quede; y un resumen de dos líneas.
+- **Folder in the app**, if the `yogurt` MCP is connected with permission to make changes and `## Meetings` says which folders there are: file the meeting in its own with `add_to_folder` (or `accept_folder_suggestion` if the app's suggestion is the right one). The transcript is still read with `input/yogurt.py`.
+- **In the chat, short:** the path of the note and the pushed commit (or the error); what was shown on screen, where it was recovered from and what is missing; what was closed, updated or created in the planner and the question that is left; and a two-line summary.
 
-Varias reuniones en un pedido («procesá las 3 de hoy»): el flujo entero por cada una.
+Several meetings in one request ("process today's 3"): the whole flow for each one.
 
-## Notas
+## Notes
 
-- Los datos viven en `~/Library/Application Support/Yogurt/` (`yogurt.db` y `meetings/<id>/me.m4a`, `them.m4a`). Si una versión nueva de la app cambia la base, los tests siguen pasando (usan una base propia): el que avisa es `lista`.
-- `settings.json` y `companion.json` de esa carpeta guardan claves: no se leen ni se imprimen.
+- The data lives in `~/Library/Application Support/Yogurt/` (`yogurt.db` and `meetings/<id>/me.m4a`, `them.m4a`). If a new version of the app changes the database, the tests still pass (they use their own database): the one that tells you is `list`.
+- `settings.json` and `companion.json` in that folder hold keys: they aren't read or printed.

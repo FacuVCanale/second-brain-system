@@ -1,7 +1,7 @@
 ---
-description: Instala el sistema paso a paso (vault, agente, fuentes, copias) y carga tus datos
+description: Installs the system step by step (vault, agent, sources, backups) and loads your data
 ---
 
-Cargá y seguí `.claude/skills/onboarding/SKILL.md` con esta entrada: $ARGUMENTS.
+Load and follow `.claude/skills/onboarding/SKILL.md` with this input: $ARGUMENTS.
 
-La skill define fuentes, sincronización, archivos autorizados, confirmaciones y criterio de cierre. No dupliques ese flujo en el command.
+The skill defines sources, sync, authorized files, confirmations and the closing criterion. Don't duplicate that flow in the command.

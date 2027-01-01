@@ -1,12 +1,12 @@
 ---
 type: meta
-summary: Las lecciones, de la más nueva a la más vieja, con su regla.
+summary: The lessons, newest to oldest, each with its rule.
 tags: [brain, lessons]
 ---
-# Lecciones
+# Lessons
 
-Qué pasó, por qué, y la regla. Se arranca de la plantilla `lesson`. Cuando una se vuelve firme, la regla se promueve a `Brain/Conventions/` y acá quedan los casos que la sostienen.
+What happened, why, and the rule. Start from the `lesson` template. When one becomes firm, the rule is promoted to `Brain/Conventions/` and the cases behind it stay here.
 
 ```dataview
-TABLE rule AS "Regla", date AS "Fecha" FROM "Brain/Lessons" WHERE type = "lesson" SORT date DESC
+TABLE rule AS "Rule", date AS "Date" FROM "Brain/Lessons" WHERE type = "lesson" SORT date DESC
 ```

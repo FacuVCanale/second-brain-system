@@ -1,10 +1,10 @@
 ---
 type: meta
-summary: Reglas de trabajo que valen para cualquier tarea.
+summary: Working rules that hold for any task.
 tags: [brain, conventions]
 ---
 # Workflow
 
-- **Lo que puede haber cambiado se mira en su fuente antes de afirmarlo:** el repo, el archivo, el mail, la web. Recordarlo no alcanza.
-- **Nada sale a otra persona sin tu OK:** mails, mensajes, formularios, comentarios. El agente lo deja escrito y vos lo mandás.
-- **Una edición parcial es un delta:** lo que no nombraste queda como estaba.
+- **What may have changed gets checked at its source before you state it:** the repo, the file, the email, the web. Remembering it isn't enough.
+- **Nothing goes out to another person without your OK:** emails, messages, forms, comments. The agent leaves it written and you send it.
+- **A partial edit is a delta:** whatever you didn't mention stays as it was.

@@ -1,8 +1,8 @@
 ---
-description: Revisión mensual/trimestral de goals — matar abandonados, ajustar deadlines
-argument-hint: "[ventana en días, default 30]"
+description: Monthly/quarterly review of goals - kill abandoned ones, adjust deadlines
+argument-hint: "[window in days, default 30]"
 ---
 
-Cargá y seguí `.claude/skills/revisor-objetivos/SKILL.md` con esta entrada: $ARGUMENTS.
+Load and follow `.claude/skills/goals-reviewer/SKILL.md` with this input: $ARGUMENTS.
 
-La skill define fuentes, sincronización, archivos autorizados, confirmaciones y criterio de cierre. No dupliques ese flujo en el command.
+The skill defines sources, sync, authorized files, confirmations and the closing criterion. Don't duplicate that flow in the command.

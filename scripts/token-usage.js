@@ -1,45 +1,46 @@
 #!/usr/bin/env node
-// cc-life-planner — tokens consumidos por agente (Claude Code y Codex), para calibrar cuánto
-// cuesta una tarea antes de lanzarla.
+// second-brain-system: tokens used per agent (Claude Code and Codex), to gauge what a task
+// costs before launching it.
 //
-// Uso:
+// Usage:
 //   node scripts/token-usage.js --from 2026-09-18T12:55Z --to 2026-09-18T23:59Z \
 //     [--claude-session <uuid>]... [--codex] [--cwd <regex>] [--unreal <dir>]... \
 //     [--labels labels.json] [--rate-log ~/.claude/rate-limits.log] [--out usage.json] [--table]
 //
-// Fuentes (sólo lectura):
-//   Claude Code: ~/.claude/projects/*/<uuid>.jsonl (el orquestador) y <uuid>/subagents/agent-*.jsonl
-//     con su .meta.json (descripción). Una misma respuesta de la API ocupa varias líneas con el
-//     mismo message.id: se cuenta una vez.
-//   Codex: ~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl. Cada token_usage_record es una respuesta
-//     (se deduplica por response_id). Los hilos que spawnea un orquestador comparten session_id y
-//     se agrupan con él; la clave del grupo es la carpeta de trabajo del hilo raíz.
-//   Unreal Agent: <dir>/*.session.jsonl, el -session-directory de unreal-agent-runner (por defecto
-//     <workspace>/.harness/sessions). Cada model_response es una respuesta (se deduplica por
-//     Response.ID). Usage sigue la semántica de OpenAI (harness/llm/model.go: InputTokens incluye los
-//     cacheados y la escritura de caché; OutputTokens incluye el razonamiento), así que se mapea igual
-//     que Codex. Un grupo por --unreal; la clave es el workspace (o la carpeta que contiene sessions/).
+// Sources (read-only):
+//   Claude Code: ~/.claude/projects/*/<uuid>.jsonl (the orchestrator) and <uuid>/subagents/agent-*.jsonl
+//     with its .meta.json (description). One API response takes up several lines with the
+//     same message.id: it is counted once.
+//   Codex: ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl. Each token_usage_record is one response
+//     (deduplicated by response_id). The threads an orchestrator spawns share its session_id and
+//     are grouped with it; the group's key is the working folder of the root thread.
+//   Unreal Agent: <dir>/*.session.jsonl, the -session-directory of unreal-agent-runner (by default
+//     <workspace>/.harness/sessions). Each model_response is one response (deduplicated by
+//     Response.ID). Usage follows OpenAI's semantics (harness/llm/model.go: InputTokens includes the
+//     cached ones and the cache write; OutputTokens includes the reasoning), so it is mapped the same
+//     way as Codex. One group per --unreal; the key is the workspace (or the folder that contains sessions/).
 //
-// Métricas: input_fresh (input sin caché; en Claude incluye la escritura de caché), cache_read,
-// output (incluye razonamiento) y total = suma de las tres. Sólo cuentan respuestas dentro de
-// [--from, --to]. --cwd filtra los grupos de Codex por carpeta del hilo raíz, pero la cuota semanal
-// se calcula con todas las sesiones de Codex de la ventana, porque es una sola cuota.
+// Metrics: input_fresh (input without cache; in Claude it includes the cache write), cache_read,
+// output (includes reasoning) and total = the sum of the three. Only responses within
+// [--from, --to] count. --cwd filters the Codex groups by the root thread's folder, but the weekly quota
+// is worked out with every Codex session in the window, because it is a single quota.
 //
-// --labels: JSON { "groups": { "<clave>": { "kind", "m_equiv", "deliverables": [...] } } }.
-// m_equiv mide el trabajo en sub-entregas medianas (S = 0,5; M = 1, la escala del triage). Con
-// labels, cada grupo suma tokens por m_equiv y la salida resume por kind.
+// --labels: JSON { "groups": { "<key>": { "kind", "m_equiv", "deliverables": [...] } } }.
+// m_equiv measures the work in medium sub-deliverables (S = 0.5; M = 1, the triage scale). With
+// labels, each group adds tokens per m_equiv and the output sums up by kind.
 //
-// --rate-log: el registro de % de cuota que escribe ~/.claude/statusline.sh. Con eso la salida da
-// tokens y dólares de API equivalente por punto de la cuota semanal de Claude, sumando todas las
-// sesiones de Claude Code de la cuenta en la ventana (la cuota es una sola). api_usd usa precio de
-// lista (CLAUDE_PRICES); sirve para comparar con mediciones de terceros, no es lo que se paga.
+// --rate-log: the log of quota % written by ~/.claude/statusline.sh. With it the output gives
+// tokens and dollars of equivalent API per point of Claude's weekly quota, adding up all the
+// account's Claude Code sessions in the window (there is a single quota). api_usd uses list
+// price (CLAUDE_PRICES); it is there to compare with third-party measurements, it is not what you pay.
 //
-// Salida: JSON { window, groups, by_kind, unlabeled, claude_quota, codex_quota } en stdout o en
-// --out; --table imprime además un resumen legible.
+// Output: JSON { window, groups, by_kind, unlabeled, claude_quota, codex_quota } on stdout or in
+// --out; --table also prints a readable summary.
 
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { alt } = require('../viewer/vocabulary');
 
 function args(name) { const out = []; process.argv.forEach((a, i) => { if (a === name) out.push(process.argv[i + 1]); }); return out; }
 function arg(name, def) { const v = args(name); return v.length ? v[v.length - 1] : def; }
@@ -48,7 +49,7 @@ function flag(name) { return process.argv.includes(name); }
 function* jsonl(file) {
   for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
     if (!line) continue;
-    try { yield JSON.parse(line); } catch { /* línea truncada por un proceso vivo */ }
+    try { yield JSON.parse(line); } catch { /* line cut short by a process still running */ }
   }
 }
 
@@ -68,11 +69,11 @@ function findClaudeSession(uuid) {
     const f = path.join(base, dir, `${uuid}.jsonl`);
     if (fs.existsSync(f)) return f;
   }
-  throw new Error(`sesión de Claude ${uuid} no encontrada en ${base}`);
+  throw new Error(`Claude session ${uuid} not found in ${base}`);
 }
 
-// Precio de lista en USD por millón (API equivalente), para convertir la cuota a dólares y
-// compararla con mediciones de terceros. Modelos sin precio conocido quedan sin api_usd.
+// List price in USD per million (equivalent API), to turn the quota into dollars and
+// compare it with third-party measurements. Models with no known price are left without api_usd.
 const CLAUDE_PRICES = {
   'claude-opus-5': { input: 5, write_5m: 6.25, write_1h: 10, read: 0.5, output: 25 },
 };
@@ -115,8 +116,8 @@ function claudeGroup(file, key, extra, from, to) {
   return g;
 }
 
-// Todas las respuestas de Claude Code de la cuenta en la ventana (orquestadores y subagentes de
-// cualquier proyecto): la cuota semanal es una sola.
+// All the account's Claude Code responses in the window (orchestrators and subagents of
+// any project): there is a single weekly quota.
 function claudeAllUsage(from, to) {
   const base = path.join(os.homedir(), '.claude', 'projects');
   const out = [];
@@ -131,19 +132,19 @@ function claudeAllUsage(from, to) {
   return out;
 }
 
-// ~/.claude/rate-limits.log (lo escribe ~/.claude/statusline.sh): "<ts> <5h%> <7d%> <reset 7d>".
+// ~/.claude/rate-limits.log (written by ~/.claude/statusline.sh): "<ts> <5h%> <7d%> <reset 7d>".
 function claudeQuota(logFile, usage, from, to) {
   const segs = new Map();
   for (const line of fs.readFileSync(logFile, 'utf8').split('\n')) {
     const [ts, r5, r7, reset] = line.trim().split(/\s+/);
     const t = Date.parse(ts);
     const used = Number(r7);
-    // "-" marca un dato ausente en esa muestra del statusline.
+    // "-" marks a value missing from that statusline sample.
     if (!line.trim() || Number.isNaN(t) || t < from || t > to || Number.isNaN(used) || Number.isNaN(Number(reset))) continue;
     const week = Math.round(Number(reset) / 3600);
     const seg = segs.get(week);
     if (!seg) { segs.set(week, { resets_at: Number(reset), t0: t, t1: t, used_start: used, used_end: used, five_hour_last: Number(r5), discarded: 0 }); continue; }
-    // El semanal no baja dentro de una semana: una muestra menor viene de una sesión con datos viejos.
+    // The weekly value does not go down within a week: a lower sample comes from a session with old data.
     if (used < seg.used_end) { seg.discarded += 1; continue; }
     seg.t1 = t; seg.used_end = used; seg.five_hour_last = Number(r5);
   }
@@ -166,12 +167,12 @@ function claudeQuota(logFile, usage, from, to) {
 
 function claudeGroups(uuid, from, to) {
   const file = findClaudeSession(uuid);
-  const groups = [claudeGroup(file, `orquestador ${uuid.slice(0, 8)}`, { role: 'orchestrator', session: uuid }, from, to)];
+  const groups = [claudeGroup(file, `orchestrator ${uuid.slice(0, 8)}`, { role: 'orchestrator', session: uuid }, from, to)];
   const subdir = path.join(file.replace(/\.jsonl$/, ''), 'subagents');
   if (fs.existsSync(subdir)) {
     for (const f of fs.readdirSync(subdir).filter((x) => x.endsWith('.jsonl')).sort()) {
       let meta = {};
-      try { meta = JSON.parse(fs.readFileSync(path.join(subdir, f.replace(/\.jsonl$/, '.meta.json')), 'utf8')); } catch { /* sin meta */ }
+      try { meta = JSON.parse(fs.readFileSync(path.join(subdir, f.replace(/\.jsonl$/, '.meta.json')), 'utf8')); } catch { /* no meta */ }
       const g = claudeGroup(path.join(subdir, f), meta.description || f, { role: 'subagent', session: uuid, agent: f.replace(/\.jsonl$/, ''), requested_model: meta.model ?? null }, from, to);
       if (g.tokens.responses) groups.push(g);
     }
@@ -184,7 +185,7 @@ function claudeGroups(uuid, from, to) {
 function codexFiles(from, to) {
   const base = path.join(os.homedir(), '.codex', 'sessions');
   const files = new Set();
-  // Las carpetas van por fecha local: se barre un día de margen a cada lado de la ventana.
+  // The folders go by local date: one extra day is swept on each side of the window.
   const start = Number.isFinite(from) && from > 0 ? from : Date.parse('2020-01-01');
   const end = Number.isFinite(to) ? to : Date.now();
   for (let t = start - 86400e3; t <= end + 86400e3; t += 86400e3) {
@@ -227,7 +228,7 @@ function codexThread(file, from, to) {
       if (q && Number.isFinite(q.used_percent)) quota.push({ t, used: q.used_percent, resets_at: q.resets_at, window_minutes: q.window_minutes });
     }
   }
-  // Versiones de Codex sin token_usage_record: el token_count trae la última respuesta.
+  // Codex versions without token_usage_record: token_count carries the last response.
   const usage = records.size ? [...records.values()] : fallback;
   return { meta: meta || {}, model, effort, usage, quota };
 }
@@ -259,9 +260,9 @@ function codexGroups(from, to, cwdRe) {
   return { groups: selected, quota: codexQuota(quota, allUsage), all };
 }
 
-// La cuota semanal es global: los tokens por punto porcentual salen de TODAS las sesiones de la
-// ventana. Se segmenta por semana de cuota para no mezclar dos; resets_at varía unos segundos entre
-// respuestas de la misma semana, así que se agrupa por hora.
+// The weekly quota is global: the tokens per percentage point come from ALL the sessions in the
+// window. It is split by quota week so two are not mixed; resets_at varies by a few seconds between
+// responses of the same week, so they are grouped by hour.
 function codexQuota(samples, usage) {
   const segs = new Map();
   for (const s of samples.sort((a, b) => a.t - b.t)) {
@@ -330,13 +331,17 @@ function unrealGroup(dir, from, to) {
   return g;
 }
 
-// ---------- labels y salida ----------
+// ---------- labels and output ----------
+
+// A labels.json written when the orchestrator's key was in another language still matches.
+const ORCHESTRATOR_RE = new RegExp(`^${alt('token_usage', 'orchestrator')}(?= )`);
 
 function applyLabels(groups, labels) {
+  const byKey = Object.fromEntries(Object.entries(labels?.groups ?? {}).map(([k, l]) => [k.replace(ORCHESTRATOR_RE, 'orchestrator'), l]));
   const byKind = new Map();
   const unlabeled = [];
   for (const g of groups) {
-    const l = labels?.groups?.[g.key];
+    const l = byKey[g.key];
     if (!l) { unlabeled.push(g.key); continue; }
     g.kind = l.kind; g.m_equiv = l.m_equiv ?? null; g.deliverables = l.deliverables ?? []; if (l.note) g.note = l.note;
     if (g.m_equiv) g.total_per_m_equiv = Math.round(g.tokens.total / g.m_equiv);
@@ -364,8 +369,8 @@ function applyLabels(groups, labels) {
 
 const M = (n) => (n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + 'M';
 function table(out) {
-  const lines = [`ventana ${out.window.from} → ${out.window.to}`, ''];
-  lines.push('fuente  grupo                                   total    nuevos  salida  resp  m_eq  total/m_eq');
+  const lines = [`window ${out.window.from} → ${out.window.to}`, ''];
+  lines.push('source  group                                     total    fresh  output  resp  m_eq  total/m_eq');
   for (const g of out.groups) {
     lines.push([
       g.source.padEnd(7), String(g.key).slice(0, 38).padEnd(39), M(g.tokens.total).padStart(7),
@@ -374,26 +379,26 @@ function table(out) {
     ].join(' '));
   }
   if (out.by_kind.length) {
-    lines.push('', 'por kind: total/m_eq agregado · mediana por grupo [min–max]');
+    lines.push('', 'by kind: aggregate total/m_eq · median per group [min–max]');
     for (const k of out.by_kind) {
-      lines.push(`  ${k.source}:${k.kind}  grupos=${k.groups} m_eq=${k.m_equiv} total=${M(k.tokens.total)}` +
-        (k.m_equiv ? `  ${M(k.total_per_m_equiv)}/m_eq · mediana ${M(k.total_per_m_equiv_median)} [${M(k.total_per_m_equiv_min)}–${M(k.total_per_m_equiv_max)}] · nuevos+salida ${M(k.fresh_plus_output_per_m_equiv)}/m_eq` : ''));
+      lines.push(`  ${k.source}:${k.kind}  groups=${k.groups} m_eq=${k.m_equiv} total=${M(k.tokens.total)}` +
+        (k.m_equiv ? `  ${M(k.total_per_m_equiv)}/m_eq · median ${M(k.total_per_m_equiv_median)} [${M(k.total_per_m_equiv_min)}–${M(k.total_per_m_equiv_max)}] · fresh+output ${M(k.fresh_plus_output_per_m_equiv)}/m_eq` : ''));
     }
   }
   for (const q of out.claude_quota) {
-    lines.push('', `cuota Claude (reset ${q.resets_at}): ${q.used_pct_start}% → ${q.used_pct_end}% usado = ${q.consumed_pct} pts · ${M(q.tokens.total)} tokens de todas las sesiones · US$${q.api_usd} API equiv · ${q.tokens_per_pct ? M(q.tokens_per_pct) : '-'}/pt · US$${q.api_usd_per_pct ?? '-'}/pt · 5h ${q.five_hour_pct_last}%`);
+    lines.push('', `Claude quota (reset ${q.resets_at}): ${q.used_pct_start}% → ${q.used_pct_end}% used = ${q.consumed_pct} pts · ${M(q.tokens.total)} tokens from all sessions · US$${q.api_usd} API equiv · ${q.tokens_per_pct ? M(q.tokens_per_pct) : '-'}/pt · US$${q.api_usd_per_pct ?? '-'}/pt · 5h ${q.five_hour_pct_last}%`);
   }
   for (const q of out.codex_quota) {
-    lines.push('', `cuota Codex (reset ${q.resets_at}): ${q.used_pct_start}% → ${q.used_pct_end}% usado = ${q.consumed_pct} pts · ${M(q.tokens.total)} tokens de todas las sesiones · ${q.tokens_per_pct ? M(q.tokens_per_pct) : '-'}/pt (nuevos+salida ${q.fresh_plus_output_per_pct ? M(q.fresh_plus_output_per_pct) : '-'}/pt)`);
+    lines.push('', `Codex quota (reset ${q.resets_at}): ${q.used_pct_start}% → ${q.used_pct_end}% used = ${q.consumed_pct} pts · ${M(q.tokens.total)} tokens from all sessions · ${q.tokens_per_pct ? M(q.tokens_per_pct) : '-'}/pt (fresh+output ${q.fresh_plus_output_per_pct ? M(q.fresh_plus_output_per_pct) : '-'}/pt)`);
   }
-  if (out.unlabeled.length) lines.push('', `sin label: ${out.unlabeled.join(', ')}`);
+  if (out.unlabeled.length) lines.push('', `unlabeled: ${out.unlabeled.join(', ')}`);
   return lines.join('\n');
 }
 
 function main() {
   const from = arg('--from') ? Date.parse(arg('--from')) : 0;
   const to = arg('--to') ? Date.parse(arg('--to')) : Date.now();
-  if (Number.isNaN(from) || Number.isNaN(to)) throw new Error('--from/--to deben ser fechas ISO');
+  if (Number.isNaN(from) || Number.isNaN(to)) throw new Error('--from/--to must be ISO dates');
   const cwd = arg('--cwd');
   const labelsFile = arg('--labels');
   const labels = labelsFile ? JSON.parse(fs.readFileSync(labelsFile, 'utf8')) : null;

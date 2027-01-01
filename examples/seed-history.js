@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Genera 14 días de plans + logs falsos en plans/ y log/.
-// Útil para probar el viewer y la vista de stats sin tener data real todavía.
+// Generates 14 days of fake plans + logs in plans/ and log/.
+// Useful to try the viewer and the stats view before you have real data.
 //
-// Uso: node examples/seed-history.js [días]
+// Usage: node examples/seed-history.js [days]
 //
-// El script no toca state/. Sólo crea archivos en plans/ y log/.
-// Si ya existen archivos para esas fechas, los pisa.
+// The script does not touch state/. It only creates files in plans/ and log/.
+// If there are already files for those dates, it overwrites them.
 
 const fs = require('fs');
 const path = require('path');
@@ -17,33 +17,33 @@ const LOG_DIR = path.join(ROOT, 'log');
 const DAYS = Number(process.argv[2] || 14);
 
 const CATEGORIES = {
-  ferreteria: '#f59e0b',
-  cocina:     '#10b981',
-  gimnasio:   '#3b82f6',
-  personal:   '#a78bfa',
-  calendar:   '#94a3b8',
-  buffer:     '#e5e7eb',
+  store:    '#f59e0b',
+  kitchen:  '#10b981',
+  gym:      '#3b82f6',
+  personal: '#a78bfa',
+  calendar: '#94a3b8',
+  buffer:   '#e5e7eb',
 };
 
 const TASK_POOL = [
-  { id: 'ferr-ventas-pos',       title: 'Arreglar POS que duplica tickets', category: 'ferreteria', est: 2.0, deadline: '2026-05-12' },
-  { id: 'ferr-inventario-recuento', title: 'Recontar stock tornillería',    category: 'ferreteria', est: 2.5, deadline: '2026-05-18' },
-  { id: 'ferr-prov-pintura',     title: 'Pedido proveedor de pinturas',     category: 'ferreteria', est: 0.5, deadline: '2026-05-10' },
-  { id: 'cocina-menu-semana',    title: 'Armar el menú de la semana',       category: 'cocina',     est: 1.0, deadline: '2026-05-11' },
-  { id: 'cocina-eventos-catering', title: 'Cotizar catering casamiento',    category: 'cocina',     est: 1.5, deadline: '2026-05-20' },
-  { id: 'cocina-compras-verduleria', title: 'Pedido a la verdulería',       category: 'cocina',     est: 0.25, deadline: '2026-05-10' },
-  { id: 'gym-rutina-hipertrofia', title: 'Rutina de hipertrofia cliente',   category: 'gimnasio',   est: 1.5, deadline: '2026-05-15' },
-  { id: 'gym-clientes-seguimiento', title: 'Seguimiento de clientes',       category: 'gimnasio',   est: 1.0, deadline: '2026-05-30' },
-  { id: 'habilitacion',          title: 'Renovar habilitación municipal',   category: 'personal',   est: 1.0, deadline: '2026-05-12' },
-  { id: 'seguro-local',          title: 'Pagar el seguro del local',        category: 'personal',   est: 0.25, deadline: '2026-05-10' },
+  { id: 'store-sales-pos',         title: 'Fix the POS that duplicates receipts', category: 'store',    est: 2.0, deadline: '2026-05-12' },
+  { id: 'store-inventory-recount', title: 'Recount the screws and bolts',         category: 'store',    est: 2.5, deadline: '2026-05-18' },
+  { id: 'store-suppliers-paint',   title: 'Order from the paint supplier',        category: 'store',    est: 0.5, deadline: '2026-05-10' },
+  { id: 'kitchen-menu-week',       title: 'Plan the menu for the week',           category: 'kitchen',  est: 1.0, deadline: '2026-05-11' },
+  { id: 'kitchen-events-catering', title: 'Quote the catering for a wedding',     category: 'kitchen',  est: 1.5, deadline: '2026-05-20' },
+  { id: 'kitchen-orders-produce',  title: 'Order from the greengrocer',           category: 'kitchen',  est: 0.25, deadline: '2026-05-10' },
+  { id: 'gym-routine-hypertrophy', title: 'Hypertrophy routine for a client',     category: 'gym',      est: 1.5, deadline: '2026-05-15' },
+  { id: 'gym-clients-follow-up',   title: 'Follow up with clients',               category: 'gym',      est: 1.0, deadline: '2026-05-30' },
+  { id: 'permit',                  title: 'Renew the municipal permit',           category: 'personal', est: 1.0, deadline: '2026-05-12' },
+  { id: 'insurance',               title: 'Pay the store insurance',              category: 'personal', est: 0.25, deadline: '2026-05-10' },
 ];
 
 const CALENDAR_EVENTS = {
-  1: [{ start: '11:00', end: '13:00', title: 'Turno en el mostrador' }],     // lunes
-  3: [{ start: '11:00', end: '13:00', title: 'Turno en el mostrador' }],     // miércoles
-  2: [{ start: '18:00', end: '19:00', title: 'Clase de spinning' }],         // martes
-  4: [{ start: '18:00', end: '19:00', title: 'Clase de spinning' }],         // jueves
-  5: [{ start: '09:00', end: '10:00', title: 'Reunión con proveedores' }],   // viernes
+  1: [{ start: '11:00', end: '13:00', title: 'Shift at the counter' }],      // Monday
+  3: [{ start: '11:00', end: '13:00', title: 'Shift at the counter' }],      // Wednesday
+  2: [{ start: '18:00', end: '19:00', title: 'Spinning class' }],            // Tuesday
+  4: [{ start: '18:00', end: '19:00', title: 'Spinning class' }],            // Thursday
+  5: [{ start: '09:00', end: '10:00', title: 'Meeting with suppliers' }],    // Friday
 };
 
 function todayISO() {
@@ -70,7 +70,7 @@ function minToTimeStr(m) {
 }
 
 function pickN(arr, n, seed) {
-  // shuffle determinístico para que el mismo día genere el mismo plan.
+  // deterministic shuffle, so the same day generates the same plan.
   const rng = mulberry32(seed);
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -99,7 +99,7 @@ function buildPlan(dateISO) {
   let cursor = isWeekend ? timeStrToMin('10:00') : timeStrToMin('08:00');
   const dayEnd = isWeekend ? timeStrToMin('14:00') : timeStrToMin('19:00');
 
-  // insertá calendar events en orden
+  // insert calendar events in order
   const calBlocks = calEvents.map((e) => ({
     start: e.start,
     end: e.end,
@@ -109,21 +109,21 @@ function buildPlan(dateISO) {
     source: 'context.md',
   }));
 
-  // elegí 3-4 tareas
+  // pick 3-4 tasks
   const tasksToday = pickN(TASK_POOL, isWeekend ? 2 : 3 + (seed % 2), seed);
 
-  // intercalá tareas y eventos del calendar
+  // interleave tasks and calendar events
   const allEvents = [...calBlocks].sort((a, b) => timeStrToMin(a.start) - timeStrToMin(b.start));
 
   for (const task of tasksToday) {
     const durMin = Math.round(task.est * 60);
-    // saltá calendar events que vengan después de cursor
+    // skip calendar events that come after cursor
     while (allEvents.length && timeStrToMin(allEvents[0].start) <= cursor + durMin + 30) {
       const ev = allEvents.shift();
       if (timeStrToMin(ev.start) < cursor) continue;
-      // gap antes del evento
+      // gap before the event
       if (timeStrToMin(ev.start) - cursor >= 30) {
-        // espacio suficiente — meter tarea acá
+        // enough room: put the task here
       } else {
         blocks.push(ev);
         cursor = timeStrToMin(ev.end) + 15;
@@ -143,14 +143,14 @@ function buildPlan(dateISO) {
       estimated_hours: task.est,
       deadline: task.deadline,
       justification: {
-        why_today: `slack ajustado, factor 1.4`,
-        why_order: cursor < timeStrToMin('12:00') ? 'ventana de alta energía' : 'huecos disponibles',
+        why_today: `tight slack, factor 1.4`,
+        why_order: cursor < timeStrToMin('12:00') ? 'high-energy window' : 'open slots',
       },
       source: 'tasks.md',
     });
     cursor += durMin + 30;
   }
-  // restantes calendar events
+  // remaining calendar events
   for (const ev of allEvents) blocks.push(ev);
   blocks.sort((a, b) => timeStrToMin(a.start) - timeStrToMin(b.start));
 
@@ -161,8 +161,8 @@ function buildPlan(dateISO) {
     categories: CATEGORIES,
     blocks,
     deferred: [],
-    strategic_recommendations: seed % 3 === 0 ? ['Recordá revisar goals esta semana.'] : [],
-    calibration_notes: ['Factor 1.4 aplicado (default).'],
+    strategic_recommendations: seed % 3 === 0 ? ['Remember to review your goals this week.'] : [],
+    calibration_notes: ['Factor 1.4 applied (default).'],
   };
 }
 
@@ -172,10 +172,10 @@ function buildLog(dateISO, plan) {
   const entries = [];
   for (const block of plan.blocks) {
     if (!block.task_id) continue;
-    // 80% de chance de loggear
+    // 80% chance of logging
     if (rng() > 0.8) continue;
     const planned = timeStrToMin(block.end) - timeStrToMin(block.start);
-    // factor real entre 0.7x y 1.7x el planeado (sesgo a optimista → sobre-uso)
+    // actual factor between 0.7x and 1.7x the planned one (optimism bias → overrun)
     const factor = 0.7 + rng() * 1.0;
     const actual = Math.max(15, Math.round(planned * factor));
     const r = rng();
@@ -202,7 +202,7 @@ function buildLogMd(log, plan) {
   let totalMin = 0;
   const counts = { done: 0, partial: 0, deferred: 0, skipped: 0 };
   for (const e of log.entries) {
-    const title = titleByTaskId[e.task_id] || '(no en plan)';
+    const title = titleByTaskId[e.task_id] || '(not in plan)';
     const t = e.timestamp.slice(11, 16);
     lines.push(`## ${e.task_id} — ${title}`);
     lines.push(`- ${t} · ${e.status} · ${e.time_spent_min}min`);
@@ -213,7 +213,7 @@ function buildLogMd(log, plan) {
   }
   lines.push('---');
   lines.push(
-    `**Resumen**: ${totalMin}min loggeados · ${counts.done} done · ${counts.partial} partial · ${counts.deferred} deferred · ${counts.skipped} skipped`
+    `**Summary**: ${totalMin}min logged · ${counts.done} done · ${counts.partial} partial · ${counts.deferred} deferred · ${counts.skipped} skipped`
   );
   return lines.join('\n');
 }
@@ -240,7 +240,7 @@ function main() {
     fs.writeFileSync(path.join(LOG_DIR, `${date}.md`), buildLogMd(log, plan));
     console.log(`seed: ${date}  blocks=${plan.blocks.length}  log_entries=${log.entries.length}`);
   }
-  console.log(`\n✔ ${DAYS} días generados en plans/ y log/`);
+  console.log(`\n✔ ${DAYS} days generated in plans/ and log/`);
 }
 
 main();

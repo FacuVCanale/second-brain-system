@@ -1,22 +1,23 @@
-// cc-life-planner — lógica compartida de logueo.
-// Source of truth única para el upsert y la regeneración del .md del log.
-// La consumen viewer/serve.js (endpoint POST /api/log) y la skill `logueador`.
-// La skill `logueador` describe ESTA misma lógica en prosa — si tocás algo acá,
-// actualizá .claude/skills/logueador/SKILL.md para que sigan en sync.
+// second-brain-system: shared logging logic.
+// The only source of truth for the upsert and for regenerating the log's .md.
+// Used by viewer/serve.js (endpoint POST /api/log) and by the `logger` skill.
+// The `logger` skill describes THIS same logic in prose: if you change something here,
+// update .claude/skills/logger/SKILL.md so they stay in sync.
+const { normalizePlan } = require('./plan');
 
-// El viewer edita la nota entera: manda `notes` ya editada y `notes_base`, la que mostraba el formulario.
-// Lo que se sumó al log después de cargar la página se conserva; si alguien más la reescribió, quedan las dos.
+// The viewer edits the whole note: it sends `notes` already edited and `notes_base`, the one the form was showing.
+// What was added to the log after the page loaded is kept; if someone else rewrote it, both stay.
 function mergeNotes(cur, notes, base) {
-  const unir = (...partes) => partes.filter(Boolean).join('\n');
-  if (base === undefined) return unir(cur, notes);
+  const join = (...parts) => parts.filter(Boolean).join('\n');
+  if (base === undefined) return join(cur, notes);
   if (cur === base || cur === notes) return notes;
-  if (base === '') return unir(notes, cur);
-  if (cur.startsWith(`${base}\n`)) return unir(notes, cur.slice(base.length + 1));
-  const lineas = new Set(cur.split('\n'));
-  return unir(cur, notes.split('\n').filter((l) => !l.trim() || !lineas.has(l)).join('\n'));
+  if (base === '') return join(notes, cur);
+  if (cur.startsWith(`${base}\n`)) return join(notes, cur.slice(base.length + 1));
+  const lines = new Set(cur.split('\n'));
+  return join(cur, notes.split('\n').filter((l) => !l.trim() || !lines.has(l)).join('\n'));
 }
 
-// upsert key=task_id. time_spent_min se SUMA, status toma el último, notes concat, timestamp último.
+// upsert key=task_id. time_spent_min is ADDED, status takes the last one, notes concatenate, timestamp is the last one.
 function upsertEntry(log, entry) {
   const idx = log.entries.findIndex((e) => e.task_id === entry.task_id);
   const ts = entry.timestamp || new Date().toISOString();
@@ -39,9 +40,10 @@ function upsertEntry(log, entry) {
   return log;
 }
 
-// NOTA: este render debe quedar byte-idéntico al que describe la skill `logueador`
-// (ambos regeneran log/*.md desde el JSON source of truth).
-function regenLogMd(log, plan) {
+// NOTE: this render must stay byte-identical to the one the `logger` skill describes
+// (both regenerate log/*.md from the JSON, which is the source of truth).
+function regenLogMd(log, rawPlan) {
+  const plan = normalizePlan(rawPlan); // the skill passes the plan as the file has it
   const titleByTaskId = {};
   const moduleByTaskId = {};
   if (plan && Array.isArray(plan.blocks)) {
@@ -50,21 +52,21 @@ function regenLogMd(log, plan) {
       if (b.task_id && b.module) moduleByTaskId[b.task_id] = b.module;
     }
   }
-  // Tablero (Feature 2): los task_id/título/módulo también pueden venir de must_dos/carriles.
-  for (const arr of [plan && plan.must_dos, plan && plan.carriles]) {
+  // Board (Feature 2): the task_id/title/module can also come from must_dos/lanes.
+  for (const arr of [plan && plan.must_dos, plan && plan.lanes]) {
     if (!Array.isArray(arr)) continue;
     for (const it of arr) {
       if (it.task_id && it.title) titleByTaskId[it.task_id] = titleByTaskId[it.task_id] || it.title;
       if (it.task_id && it.module) moduleByTaskId[it.task_id] = moduleByTaskId[it.task_id] || it.module;
     }
   }
-  // Frontmatter: marca la capa "fecha" para los filtros/colores del grafo de Obsidian.
-  const lines = ['---', 'tipo: log', 'capa: fecha', '---', `# Log ${log.date}`, ''];
+  // Frontmatter: marks the "date" layer for the filters/colors of Obsidian's graph.
+  const lines = ['---', 'kind: log', 'layer: date', '---', `# Log ${log.date}`, ''];
   let total = 0;
   const counts = { done: 0, partial: 0, deferred: 0, skipped: 0 };
-  const modules = []; // únicos, en orden de aparición
+  const modules = []; // unique, in order of appearance
   for (const e of log.entries) {
-    const title = titleByTaskId[e.task_id] || '(no en plan)';
+    const title = titleByTaskId[e.task_id] || '(not in plan)';
     const t = (e.timestamp || '').slice(11, 16);
     lines.push(`## ${e.task_id} — ${title}`);
     lines.push(`- ${t} · ${e.status} · ${e.time_spent_min}min`);
@@ -77,12 +79,12 @@ function regenLogMd(log, plan) {
   }
   lines.push('---');
   lines.push(
-    `**Resumen**: ${total}min loggeados · ${counts.done || 0} done · ${counts.partial || 0} partial · ${counts.deferred || 0} deferred · ${counts.skipped || 0} skipped`
+    `**Summary**: ${total}min logged · ${counts.done || 0} done · ${counts.partial || 0} partial · ${counts.deferred || 0} deferred · ${counts.skipped || 0} skipped`
   );
-  // Footer de módulos: conecta la nota-día con la capa de conocimiento del grafo (día → módulo).
+  // Modules footer: links the day's note to the knowledge layer of the graph (day → module).
   if (modules.length) {
     lines.push('');
-    lines.push(`**Módulos:** ${modules.map((m) => `[[${m}]]`).join(' · ')}`);
+    lines.push(`**Modules:** ${modules.map((m) => `[[${m}]]`).join(' · ')}`);
   }
   return lines.join('\n');
 }

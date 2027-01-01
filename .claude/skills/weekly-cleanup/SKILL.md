@@ -1,87 +1,89 @@
 ---
-name: limpieza-semanal
-description: Verifica contra PRs, issues, commits, evidencias, reuniones y logs cada tarea de los milestones `tengo que` y `debería`, y deja una lista única de qué cerrar, actualizar, fusionar o pasar a espera; lo ya hecho se cierra directo y el resto lo aprueba el usuario. La genera sola `scripts/limpieza-semanal.sh` los domingos; en el chat se usa para aprobarla y aplicarla. Usar cuando el usuario dice «aprobá la limpieza», «aplicá la limpieza», «qué cierro de la limpieza», «la limpieza del domingo», «limpiá las tareas», «qué tareas ya están hechas».
+name: weekly-cleanup
+description: Checks every task of the `must` and `should` milestones against PRs, issues, commits, evidence, meetings and logs, and leaves a single list of what to close, update, merge or move to waiting; what is already done is closed directly and the user approves the rest. `scripts/weekly-cleanup.sh` generates it by itself on Sundays; in the chat it is used to approve and apply it. Use when the user says "approve the cleanup", "apply the cleanup", "what do I close from the cleanup", "Sunday's cleanup", "clean up the tasks", "which tasks are already done", "aplicá la limpieza", "limpiá las tareas", "qué tareas ya están hechas".
 ---
 
-# Limpieza semanal
+# Weekly cleanup
 
-Dos momentos separados: **generar** la propuesta (sólo lectura, sin el usuario) y **aplicarla** (en el chat: lo ya hecho directo, el resto con su sí).
+Two separate moments: **generating** the proposal (read-only, without the user) and **applying** it (in the chat: what is already done directly, the rest with their yes).
 
-El formato de milestones y tareas está en [docs/PROYECTOS.md](../../../docs/PROYECTOS.md).
+The format of milestones and tasks is in [docs/PROJECTS.md](../../../docs/PROJECTS.md).
 
-## Generar la propuesta
+## Generate the proposal
 
-La corre `scripts/limpieza-semanal.sh` con `claude -p` en sólo lectura. El encargo trae el alcance (milestones `tengo que` y `debería`, activos y en espera, con todas sus tareas abiertas) y las alertas de `scripts/control-tareas.py`. No edites nada: ni `state/`, ni el vault, ni los repos. El script guarda tu respuesta y sincroniza.
+`scripts/weekly-cleanup.sh` runs it with `claude -p`, read-only. The assignment carries the scope (`must` and `should` milestones, active and waiting, with all their open tasks) and the alerts from `scripts/check-tasks.py`. Don't edit anything: not `state/`, not the vault, not the repos. The script saves your answer and syncs.
 
-### Dónde mirar
+### Where to look
 
-Leé `state/tasks.md` y después, por cada milestone, buscá juntas sus ids, sus títulos y los nombres propios de sus tareas. Una id sola no alcanza: casi nadie la escribe en el PR.
+Read `state/tasks.md` and then, for each milestone, search for its ids, its titles and the proper names in its tasks together. An id alone isn't enough: almost nobody writes it in the PR.
 
-1. **PRs e issues**: `gh pr list --repo <dueño/repo> --state merged --search "<palabras del tema>"`, `gh pr view`, `gh issue view`, `gh search prs`. Los repos están en `state/repo-map.json` y en la nota del milestone; hay repos del usuario que no están en el mapa.
-2. **Commits**: `git -C <repos>/<repo> log --oneline --since=… --grep=…`, con la ruta absoluta de los repos que da el encargo. `cd <repo> && git log` se rechaza.
-3. **`.omx/evidence/`** de este repo y de los demás (`ls` y Read; está en `.gitignore`, así que una búsqueda desde la raíz puede no verlo: buscá con esa carpeta como ruta). Ahí dejan su veredicto las tandas de agentes.
-4. **Vault** (la ruta también viene en el encargo): la nota de `nota:` (`## Estado actual`, `## Cierre`), `Meetings/` e `Inbox/` desde la última limpieza o los últimos 30 días.
-5. **`log/` y `plans/`** recientes, y `state/tasks-archive.md` por si ya se cerró con otra id.
+1. **PRs and issues**: `gh pr list --repo <owner/repo> --state merged --search "<words on the topic>"`, `gh pr view`, `gh issue view`, `gh search prs`. The repos are in `state/repo-map.json` and in the milestone's note; some of the user's repos aren't in the map.
+2. **Commits**: `git -C <repos>/<repo> log --oneline --since=… --grep=…`, with the absolute path of the repos given in the assignment. `cd <repo> && git log` is rejected.
+3. **`.omx/evidence/`** in this repo and in the others (`ls` and Read; it is in `.gitignore`, so a search from the root may not see it: search with that folder as the path). Batches of agents leave their verdict there.
+4. **Vault** (its path is in the assignment too): the note in `note:` (`## Current state`, `## Closing`), `Meetings/` and `Inbox/` since the last cleanup or the last 30 days.
+5. **Recent `log/` and `plans/`**, and `state/tasks-archive.md` in case it was already closed under another id.
 
-Una verificación ya dio por abiertas tareas con el trabajo hecho en PRs mergeados y en `.omx/evidence/`. Antes de escribir «sin evidencia» hay que haber mirado 1, 2 y 3 para esa tarea.
+One check has already called tasks open when the work was done in merged PRs and in `.omx/evidence/`. Before writing "no evidence" you must have looked at 1, 2 and 3 for that task.
 
-Un comando rechazado es un límite de permisos: no busques la vuelta, seguí con otra fuente y decilo en «No pude verificar».
+A rejected command is a permission limit: don't look for a way around it, continue with another source and say so in "Could not verify".
 
-### Veredicto por tarea
+### Verdict per task
 
-Uno por cada id del alcance, sin saltear ninguna:
+One for each id in the scope, without skipping any:
 
-- **cerrar**: lo que pide la tarea está hecho entero y hay una fuente que lo muestra.
-- **actualizar**: cambió algo (parte hecha, dato viejo, dependencia muerta, fecha pasada). Va el renglón nuevo completo, listo para pegar.
-- **fusionar en `<id>`**: es la misma acción que otra, o un sub-punto suyo.
-- **pasar a espera**: lo que sigue lo hace otro. Va `esperando a <quién> (<qué>) desde <fecha>`, con la fecha de la fuente; sin fecha, `desde: sin dato`.
-- **sigue**: abierta y bien escrita.
+- **close**: what the task asks for is entirely done and there is a source that shows it.
+- **update**: something changed (part done, stale data, dead dependency, past date). Give the complete new line, ready to paste.
+- **merge into `<id>`**: it is the same action as another one, or a sub-point of it.
+- **move to waiting**: someone else does what comes next. Write `waiting on <who> (<what>) since <date>`, with the date from the source; without a date, `since: unknown`.
+- **still open**: open and well written.
 
-Cada veredicto que no sea «sigue» cita su evidencia: `dueño/repo#N` con fecha, commit, o archivo con su ruta. «Mergeado» no es «hecho»: leé qué pedía la tarea y qué entregó el PR, y si cubre una parte, es actualizar. Un plan, un evento de calendario o un `done` del log solo no prueban que algo se hizo. Lo que el usuario declaró hecho está hecho. Ante la duda entre cerrar y seguir, va «sigue», con lo que falta comprobar.
+Every verdict other than "still open" cites its evidence: `owner/repo#N` with a date, a commit, or a file with its path. "Merged" isn't "done": read what the task asked for and what the PR delivered, and if it covers part of it, the verdict is update. A plan, a calendar event or a `done` in the log alone don't prove that something got done. What the user declared done is done. When in doubt between closing and leaving open, it is "still open", with what is left to check.
 
-### Veredicto por milestone
+### Verdict per milestone
 
-Si tiene `cierra cuando:`, decí si se cumplió y con qué evidencia. Si no tiene, proponé uno: una condición que se pueda mirar desde afuera («el PR está enviado», «el pedido está entregado»), no un tema ni una actividad. Si el valor empieza con «—», el usuario decidió que por ahora no tiene cierre: no propongas uno ni lo marques como faltante.
+If it has `closes when:`, say whether it was met and with what evidence. If it doesn't, propose one: a condition that can be seen from the outside ("the PR is submitted", "the order is delivered"), not a topic or an activity. If the value starts with "—", the user decided it has no closing for now: don't propose one or mark it as missing.
 
-### Respuesta
+### Answer
 
-Sólo esto, en este orden. La numeración es corrida de punta a punta, para que el usuario conteste «1 a 6 y 9»; una sección vacía dice «Nada.».
+Only this, in this order. The numbering runs from start to end, so the user can answer "1 to 6 and 9"; an empty section says "Nothing." The headings go exactly as written here, in English: the script looks for them. Write the rest in the language of `state/tasks.md`, and each new line with the words that file already uses.
 
 ```markdown
-## Cerrar
-1. `<id>` (<milestone>): <qué quedó hecho>. Evidencia: <cita>.
-2. Milestone `<ms-id>`: se cumplió «<cierra cuando>». Evidencia: <cita>.
+## To close
+1. `<id>` (<milestone>): <what got done>. Evidence: <citation>.
+2. Milestone `<ms-id>`: "<closes when>" was met. Evidence: <citation>.
 
-## Fusionar
-## Pasar a espera
-## Actualizar
-7. `<id>`: <qué cambió>. Evidencia: <cita>.
-   Queda: `- [ ] <renglón nuevo completo>`
+## To merge
+## To move to waiting
+## To update
+7. `<id>`: <what changed>. Evidence: <citation>.
+   New line: `- [ ] <complete new line>`
 
-## Milestones sin `cierra cuando:`
-9. `<ms-id>` → `cierra cuando: <propuesta>`
+## Milestones without `closes when:`
+9. `<ms-id>` → `closes when: <proposal>`
 
-## Milestones que siguen
-- `<ms-id>`: falta <qué> para «<cierra cuando>».
+## Milestones still open
+- `<ms-id>`: <what> is missing for "<closes when>".
 
-## Sigue
-- `<id>`: <qué se miró, en pocas palabras>
+## Still open
+- `<id>`: <what was looked at, in a few words>
 
-## Alertas del control
-- <las del encargo que no quedaron resueltas arriba, una por línea>
+## Alerts from the check
+- <the ones in the assignment that weren't resolved above, one per line>
 
-## No pude verificar
-- <fuente o tarea, y por qué>
+## Could not verify
+- <source or task, and why>
 ```
 
-## Aplicar
+## Apply
 
-En el chat, con el usuario:
+In the chat, with the user:
 
-1. `./scripts/drive-sync.sh pull` y leé el último `reviews/limpieza-semanal-*.md` con `estado: pendiente`. Lo de «Cerrar» (tareas ya hechas según su fuente, y milestones que cumplieron su `cierra cuando:`) se aplica sin preguntar y se cuenta en una línea por tarea; si a ese milestone le quedan tareas abiertas que la propuesta no cierra, se pregunta. El resto se le muestra en el orden del archivo.
-2. Pudo pasar una semana: antes de tocar una tarea, releela en `state/tasks.md`. Si cambió desde la propuesta, manda lo nuevo.
-3. Del resto, aplicá sólo lo que aprobó. Los cierres, con `archivador`; lo demás, con `capturador`. Un cambio de prioridad, o cerrar un milestone que no cumplió su `cierra cuando:`, necesita su sí explícito.
-4. En el archivo de la limpieza, cambiá `estado: pendiente` por `estado: aplicada` y agregá al final `## Aplicado <fecha>` con los números aprobados y los que no. Lo rechazado también la da por aplicada; si el usuario la dejó por la mitad, sigue `pendiente`.
+1. `./scripts/drive-sync.sh pull` and read the latest `reviews/weekly-cleanup-*.md` with `status: pending`. What is under "To close" (tasks already done according to their source, and milestones that met their `closes when:`) is applied without asking and reported in one line per task; if that milestone still has open tasks that the proposal doesn't close, ask. The rest is shown to the user in the order of the file.
+2. A week may have gone by: before touching a task, reread it in `state/tasks.md`. If it changed since the proposal, the newer version wins.
+3. Of the rest, apply only what they approved. Closings, with `archiver`; everything else, with `capturer`. A change of priority, or closing a milestone that didn't meet its `closes when:`, needs their explicit yes.
+4. In the cleanup file, change `status: pending` to `status: applied` and add at the end `## Applied <date>` with the numbers approved and the ones that weren't. Rejecting items also counts as applying it; if the user left it halfway, it stays `pending`.
 5. `./scripts/drive-sync.sh push`.
 
-Si hay varias pendientes, se aplica la última; las anteriores pasan a `estado: reemplazada por <fecha>`.
+If several are pending, apply the latest; the earlier ones become `status: replaced by <date>`.
+
+Cleanups from before the repo was in English are `reviews/limpieza-semanal-*.md`, with `estado: pendiente|aplicada|reemplazada por <date>` and a `## Cerrar` section: they count the same, and keep their words.

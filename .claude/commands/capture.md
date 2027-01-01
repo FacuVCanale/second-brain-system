@@ -1,8 +1,8 @@
 ---
-description: Captura una tarea o goal en formato canónico
-argument-hint: "<descripción libre de la tarea o goal>"
+description: Captures a task or goal in the canonical format
+argument-hint: "<free description of the task or goal>"
 ---
 
-Cargá y seguí `.claude/skills/capturador/SKILL.md` con esta entrada: $ARGUMENTS.
+Load and follow `.claude/skills/capturer/SKILL.md` with this input: $ARGUMENTS.
 
-La skill define fuentes, sincronización, archivos autorizados, confirmaciones y criterio de cierre. No dupliques ese flujo en el command.
+The skill defines sources, sync, authorized files, confirmations and the closing criterion. Don't duplicate that flow in the command.

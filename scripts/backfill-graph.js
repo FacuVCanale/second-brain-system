@@ -1,27 +1,29 @@
 #!/usr/bin/env node
-// Backfill idempotente de la capa de grafo en notas-día históricas.
+// Idempotent backfill of the graph layer in the day notes of the past.
 //
-// Para cada plans/*.md y log/*.md existente:
-//   1. Si no tiene frontmatter, le antepone `--- tipo/capa ---` (capa: fecha → filtrable en el grafo).
-//   2. Si no tiene footer `**Módulos:**`, lo appendea con los módulos únicos del día.
+// For each existing plans/*.md and log/*.md:
+//   1. If it has no frontmatter, it puts `--- kind/layer ---` at the top (layer: date → can be filtered in the graph).
+//   2. If it has no `**Modules:**` footer (or its equivalent in vocabulary.json), it appends it with the day's unique modules.
 //
-// Los módulos se derivan del .json hermano: primero `block.module` si existe; si no, mapeando
-// `task_id → módulo` con state/task-module-map.json. task_ids sin módulo
-// conocido se reportan y se omiten (no se inventa módulo).
+// The modules come from the sibling .json: first `block.module` if it exists; if not, by mapping
+// `task_id → module` with state/task-module-map.json. task_ids with no known module
+// are reported and left out (no module is made up).
 //
-// Append-only sobre vistas .md (nunca toca .json ni tasks.md). Re-ejecutable sin efectos.
-// Uso:  node scripts/backfill-grafo.js [--dry]
+// Append-only on .md views (it never touches .json or tasks.md). Running it again has no effect.
+// Usage:  node scripts/backfill-graph.js [--dry]
 
 const fs = require('fs');
 const path = require('path');
+const { alt } = require('../viewer/vocabulary');
 
 const ROOT = path.resolve(__dirname, '..');
 const PLANS = path.join(ROOT, 'plans');
 const LOG = path.join(ROOT, 'log');
-// El mapa task_id→módulo es data personal (nombres de proyectos) → vive en state/ (gitignored),
-// no en scripts/ (que se commitea al repo público).
+// The task_id→module map is personal data (project names) → it lives in state/ (gitignored),
+// not in scripts/ (which is committed to the public repo).
 const MAP_FILE = path.join(ROOT, 'state', 'task-module-map.json');
 const DRY = process.argv.includes('--dry');
+const FOOTER_RE = new RegExp(`\\*\\*${alt('plan', 'Modules')}[^\\n]*:\\*\\*`);
 
 const taskModuleMap = fs.existsSync(MAP_FILE)
   ? JSON.parse(fs.readFileSync(MAP_FILE, 'utf8'))
@@ -35,7 +37,7 @@ function readJsonSafe(file) {
   }
 }
 
-// Devuelve la lista de módulos únicos (en orden) para un día, + los task_ids sin mapear.
+// Returns the list of unique modules (in order) for a day, + the task_ids with no mapping.
 function modulesForDay(json) {
   const modules = [];
   const unmapped = new Set();
@@ -46,9 +48,9 @@ function modulesForDay(json) {
     ? json.entries
     : [];
   for (const it of items) {
-    if (!it.task_id) continue; // calendar / buffer (usan `id`, no `task_id`)
+    if (!it.task_id) continue; // calendar / buffer (they use `id`, not `task_id`)
     const id = String(it.task_id);
-    // Pseudo-bloques que no son tasks de conocimiento: no linkean ni se reportan.
+    // Pseudo-blocks that are not knowledge tasks: they are neither linked nor reported.
     if (id.startsWith('ad-hoc-') || id.startsWith('calendar-') || id === 'wind-down' || id === 'buffer')
       continue;
     const mod = it.module || taskModuleMap[id];
@@ -61,7 +63,7 @@ function modulesForDay(json) {
   return { modules, unmapped: [...unmapped] };
 }
 
-function backfillFile(mdPath, jsonPath, tipo) {
+function backfillFile(mdPath, jsonPath, kind) {
   if (!fs.existsSync(mdPath)) return null;
   let content = fs.readFileSync(mdPath, 'utf8');
   const json = readJsonSafe(jsonPath);
@@ -69,15 +71,15 @@ function backfillFile(mdPath, jsonPath, tipo) {
 
   let changed = false;
 
-  // 1. Frontmatter (sólo si no tiene ya uno al tope).
+  // 1. Frontmatter (only if there is none at the top yet).
   if (!content.startsWith('---\n')) {
-    content = `---\ntipo: ${tipo}\ncapa: fecha\n---\n${content}`;
+    content = `---\nkind: ${kind}\nlayer: date\n---\n${content}`;
     changed = true;
   }
 
-  // 2. Footer de módulos (sólo si no está ya presente y hay módulos).
-  if (modules.length && !/\*\*Módulos[^\n]*:\*\*/.test(content)) {
-    const footer = `**Módulos:** ${modules.map((m) => `[[${m}]]`).join(' · ')}`;
+  // 2. Modules footer (only if it is not there yet and there are modules).
+  if (modules.length && !FOOTER_RE.test(content)) {
+    const footer = `**Modules:** ${modules.map((m) => `[[${m}]]`).join(' · ')}`;
     content = `${content.replace(/\s*$/, '')}\n\n${footer}\n`;
     changed = true;
   }
@@ -91,7 +93,7 @@ function run() {
   let touched = 0;
   let scanned = 0;
 
-  for (const [dir, tipo] of [[PLANS, 'plan'], [LOG, 'log']]) {
+  for (const [dir, kind] of [[PLANS, 'plan'], [LOG, 'log']]) {
     if (!fs.existsSync(dir)) continue;
     for (const f of fs.readdirSync(dir)) {
       if (!f.endsWith('.md')) continue;
@@ -99,7 +101,7 @@ function run() {
       const res = backfillFile(
         path.join(dir, f),
         path.join(dir, `${base}.json`),
-        tipo
+        kind
       );
       if (!res) continue;
       scanned++;
@@ -108,10 +110,10 @@ function run() {
     }
   }
 
-  console.log(`${DRY ? '[DRY] ' : ''}Escaneados ${scanned} .md · modificados ${touched}.`);
+  console.log(`${DRY ? '[DRY] ' : ''}Scanned ${scanned} .md · modified ${touched}.`);
   if (allUnmapped.size) {
     console.log(
-      `\n⚠ task_ids sin módulo (agregalos a state/task-module-map.json y re-corré):`
+      `\n⚠ task_ids with no module (add them to state/task-module-map.json and run it again):`
     );
     [...allUnmapped].sort().forEach((t) => console.log(`  - ${t}`));
   }

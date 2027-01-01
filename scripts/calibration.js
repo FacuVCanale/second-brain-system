@@ -1,19 +1,20 @@
 #!/usr/bin/env node
-// cc-life-planner — factor de optimismo BIMODAL por categoría, calculado de datos reales.
+// second-brain-system: BIMODAL optimism factor by category, worked out from real data.
 //
-// Uso:  node scripts/calibration.js [--days N]   (default 30)
+// Usage:  node scripts/calibration.js [--days N]   (default 30)
 //
-// Para cada categoría compara horas ESTIMADAS (planes con estimated_hours) vs horas REALES
-// (log) y devuelve el factor actual/estimado. >1 = se expande; <1 = termina antes.
-// Lo consume el planner-diario al estimar: aplicar el factor de la categoría de cada task en
-// vez de uno genérico. Categorías sin dato suficiente → usar `## Calibración` de state/context.md.
+// For each category it compares ESTIMATED hours (plans with estimated_hours) with ACTUAL hours
+// (log) and returns the factor actual/estimated. >1 = it expands; <1 = it finishes early.
+// daily-planner uses it when estimating: apply the factor of each task's category instead
+// of a generic one. Categories without enough data → use `## Calibration` in state/context.md.
 //
-// Salida: JSON { days, by_category: [{category, factor, estimated_min, actual_min, n}], cat_type }.
-// cat_type: el tipo de trabajo de cada categoría (`categorias.tipo` de state/config.json).
+// Output: JSON { days, by_category: [{category, factor, estimated_min, actual_min, n}], cat_type }.
+// cat_type: the kind of work of each category (`categories.type` in state/config.json).
 
 const fs = require('fs');
 const path = require('path');
 const { loadCategories, categoryOf } = require('../viewer/categories');
+const { normalizePlan } = require('../viewer/plan');
 
 const ROOT = path.resolve(__dirname, '..');
 const PLANS = path.join(ROOT, 'plans');
@@ -31,7 +32,7 @@ function main() {
   const logs = {};
   for (let i = 0; i < days; i++) {
     const date = shiftDate(today, -i);
-    const p = readJson(path.join(PLANS, `${date}.json`));
+    const p = normalizePlan(readJson(path.join(PLANS, `${date}.json`)));
     const l = readJson(path.join(LOG, `${date}.json`));
     if (p) plans.push(p);
     if (l) logs[date] = l;
@@ -41,7 +42,7 @@ function main() {
   for (const p of plans) {
     for (const b of p.blocks || []) if (b.task_id) meta[b.task_id] = { category: b.category, module: b.module };
     for (const m of p.must_dos || []) if (m.task_id && !meta[m.task_id]) meta[m.task_id] = { module: m.module };
-    for (const c of p.carriles || []) if (c.task_id && !meta[c.task_id]) meta[c.task_id] = { module: c.module };
+    for (const c of p.lanes || []) if (c.task_id && !meta[c.task_id]) meta[c.task_id] = { module: c.module };
   }
   const cats = loadCategories();
   const byFactor = {}; // cat -> {est, act, n}
@@ -50,7 +51,7 @@ function main() {
     for (const e of (logs[p.date]?.entries || [])) actualByTask[e.task_id] = (actualByTask[e.task_id] || 0) + (Number(e.time_spent_min) || 0);
     for (const b of p.blocks || []) {
       if (!b.task_id || !b.estimated_hours) continue;
-      const cat = b.category || categoryOf(cats, meta, b.task_id);
+      const cat = categoryOf(cats, b.category ? { [b.task_id]: b } : meta, b.task_id);
       if (!byFactor[cat]) byFactor[cat] = { est: 0, act: 0, n: 0 };
       byFactor[cat].est += b.estimated_hours * 60;
       byFactor[cat].act += actualByTask[b.task_id] || 0;
@@ -63,14 +64,14 @@ function main() {
     .map(([category, v]) => ({ category, factor: Math.round((v.act / v.est) * 100) / 100, estimated_min: v.est, actual_min: v.act, n: v.n }))
     .sort((a, b) => b.factor - a.factor);
 
-  const result = { days, by_category, cat_type: cats.tipo };
+  const result = { days, by_category, cat_type: cats.type };
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 
-  // resumen legible a stderr (no contamina el JSON de stdout)
+  // readable summary on stderr (it does not pollute the JSON on stdout)
   const lines = by_category.length
-    ? by_category.map((c) => `  ${c.category.padEnd(10)} ${c.factor}×  (${Math.round(c.estimated_min / 60)}h est → ${Math.round(c.actual_min / 60)}h real, n=${c.n})`)
-    : ['  (sin estimaciones recientes: usar los de `## Calibración` de state/context.md)'];
-  process.stderr.write(`Factor de optimismo por categoría (últimos ${days}d):\n${lines.join('\n')}\n`);
+    ? by_category.map((c) => `  ${c.category.padEnd(10)} ${c.factor}×  (${Math.round(c.estimated_min / 60)}h est → ${Math.round(c.actual_min / 60)}h actual, n=${c.n})`)
+    : ['  (no recent estimates: use the ones in `## Calibration` in state/context.md)'];
+  process.stderr.write(`Optimism factor by category (last ${days}d):\n${lines.join('\n')}\n`);
 }
 
 main();

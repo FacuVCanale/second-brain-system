@@ -1,10 +1,10 @@
 ---
-description: Genera lo obligatorio del día; con adelantar agrega próximas acciones de prioridades menores
-argument-hint: "[adelantar] [fecha opcional YYYY-MM-DD, default hoy]"
+description: Generates the day's mandatory work; with ahead, adds next actions from lower priorities
+argument-hint: "[ahead] [optional date YYYY-MM-DD, default today]"
 ---
 
-Cargá y seguí `.claude/skills/planner-diario/SKILL.md` con esta entrada: $ARGUMENTS.
+Load and follow `.claude/skills/daily-planner/SKILL.md` with this input: $ARGUMENTS.
 
-Sin `adelantar`, responde «¿qué tengo que hacer?». Con `adelantar`, incluye también «¿qué puedo adelantar?».
+Without `ahead`, it answers "what do I have to do?". With `ahead`, it also includes "what can I get ahead on?".
 
-La skill define fuentes, sincronización, archivos autorizados, confirmaciones y criterio de cierre. No dupliques ese flujo en el command.
+The skill defines sources, sync, authorized files, confirmations and the closing criterion. Don't duplicate that flow in the command.

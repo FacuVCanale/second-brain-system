@@ -1,22 +1,22 @@
 ---
 type: moc
-context: estudio
-summary: "Mapa del contexto Estudio: materias, trabajos y profesores."
+context: study
+summary: "Map of the Study context: courses, assignments and professors."
 tags: [moc]
 ---
-# 🎓 Estudio
+# 🎓 Study
 
-## Proyectos
+## Projects
 ```dataview
-TABLE status, summary FROM "Projects" WHERE type = "project" AND contains(context, "estudio") SORT status
+TABLE status, summary FROM "Projects" WHERE type = "project" AND contains(context, "study") SORT status
 ```
 
-## Empresas e instituciones
+## Companies and institutions
 ```dataview
-TABLE relationship, status, summary FROM "Companies" WHERE contains(context, "estudio") SORT relationship
+TABLE relationship, status, summary FROM "Companies" WHERE contains(context, "study") SORT relationship
 ```
 
-## Personas
+## People
 ```dataview
-TABLE company, roles, last-contact FROM "People" WHERE contains(context, "estudio")
+TABLE company, roles, last-contact FROM "People" WHERE contains(context, "study")
 ```

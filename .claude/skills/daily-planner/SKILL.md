@@ -1,128 +1,128 @@
 ---
-name: planner-diario
-description: "Genera el tablero diario del planner con lo obligatorio y, ante pedido explícito, lo que se puede adelantar; también rehace el día o la semana en el chat. Mira la hora y el calendario antes de cada plan, arma la logística real (traslados, comidas, siesta) y verifica cada pendiente y reunión en su fuente. Usar con /plan-hoy y cuando el usuario dice «armame el día», «qué hago ahora?», «cómo queda el día», «cómo queda la semana desde hoy», «reordená la tarde», «metele el gym/la siesta», «cuándo hago X», «buscame un hueco en los próximos N días», «qué es lo más importante?», «ya hice X», «eso ya está», «qué hago después?», «qué sigue?»."
+name: daily-planner
+description: Generates the planner's daily board with what is mandatory and, on explicit request, what the user can get ahead on; it also redoes the day or the week in the chat. Checks the time and the calendar before every plan, works out the real logistics (travel, meals, a nap) and verifies each pending item and meeting in its source. Use with /plan-today and when the user says "plan my day", "what do I do now?", "how does the day look", "how does the week look from today", "rearrange the afternoon", "fit in the gym/a nap", "when do I do X", "find me a slot in the next N days", "what matters most?", "I already did X", "that's done", "what do I do after this?", "what's next?", "armame el día", "qué hago ahora?", "ya hice X".
 ---
 
-# Planner diario
+# Daily planner
 
-Generá un tablero de decisión, no una agenda de tareas. Las horas pertenecen a compromisos fijos; el trabajo flexible se prioriza sin encajarlo artificialmente en slots.
+Generate a decision board, not a task schedule. Hours belong to fixed commitments; flexible work is prioritized without forcing it into slots.
 
-Leé [docs/PROYECTOS.md](../../../docs/PROYECTOS.md): define milestones, prioridades y las dos preguntas. Esta skill no cambia prioridades ni mueve milestones.
+Read [docs/PROJECTS.md](../../../docs/PROJECTS.md): it defines milestones, priorities and the two questions. This skill doesn't change priorities or move milestones.
 
-## Contrato operacional
+## Operational contract
 
-1. Ejecutá `./scripts/drive-sync.sh pull`.
-2. Corré `python3 scripts/control-tareas.py` (ver «Alertas del control»).
-3. Invocá `archivador` antes de planificar y resolvé sus preguntas pendientes.
-4. Leé `state/tasks.md`, `goals.md`, `context.md`, logs recientes, Calendar de hoy + 6 días y las notas del vault relevantes mediante `viewer/vault-extractor.js`.
-5. Escribí siempre `plans/YYYY-MM-DD.md` y `.json` coherentes entre sí.
-6. Ejecutá `./scripts/open-viewer.sh`, inspeccioná el plan renderizado y corregí problemas visibles.
-7. Ejecutá `./scripts/drive-sync.sh push`.
+1. Run `./scripts/drive-sync.sh pull`.
+2. Run `python3 scripts/check-tasks.py` (see "Alerts from the check").
+3. Invoke `archiver` before planning and resolve its pending questions.
+4. Read `state/tasks.md`, `goals.md`, `context.md`, recent logs, Calendar for today + 6 days and the relevant vault notes through `viewer/vault-extractor.js`.
+5. Always write `plans/YYYY-MM-DD.md` and `.json`, consistent with each other.
+6. Run `./scripts/open-viewer.sh`, inspect the rendered plan and fix visible problems.
+7. Run `./scripts/drive-sync.sh push`.
 
-## Alertas del control
+## Alerts from the check
 
-`scripts/control-tareas.py` mira `state/tasks.md` sin LLM: issues y PRs citados que ya cerraron, PRs mergeados que nombran una tarea, `depende:` rotos, vencidas, esperas de más de 14 días y milestones activos sin `cierra cuando:` (si dice «—», el usuario decidió que por ahora no tiene cierre y no es una falta).
+`scripts/check-tasks.py` looks at `state/tasks.md` without an LLM: cited issues and PRs that are already closed, merged PRs that name a task, broken `depends:`, overdue items, waits of more than 14 days and active milestones without `closes when:` (if it says "—", the user decided it has no closing for now, and nothing is missing).
 
-- Cada alerta va al tablero en una línea de `alertas[]`, con lo que hay que hacer: `deadline` para las vencidas, `bloqueador` para las esperas y las dependencias, `cabo-suelto` para el resto. Si ya hay una alerta de ese milestone o esa tarea (espera, vencimiento), se suma ahí, sin repetirla.
-- Un issue cerrado o un PR mergeado es una pista, no un cierre: verificalo como cualquier pendiente (abajo) antes de archivar.
-- Lo que el script dice que no pudo mirar (sin red, sin `gh`) va en una línea. Si sale ≠ 0, seguí con el plan y poné el error como alerta.
-- Si el último `reviews/limpieza-semanal-*.md` no tiene la línea `estado: aplicada`, va una alerta `cabo-suelto`: «limpieza del <fecha> pendiente de aplicar». Se aplica con la skill `limpieza-semanal`. Si no hay ningún archivo, nada.
+- Each alert goes on the board as one line in `alerts[]`, with what has to be done: `deadline` for overdue items, `blocker` for waits and dependencies, `loose-end` for the rest. If there is already an alert for that milestone or task (wait, due date), add it there, without repeating it.
+- A closed issue or a merged PR is a clue, not a closing: verify it like any pending item (below) before archiving.
+- What the script says it couldn't look at (no network, no `gh`) goes in one line. If it exits ≠ 0, continue with the plan and put the error as an alert.
+- If the latest `reviews/weekly-cleanup-*.md` doesn't have the line `status: applied`, add a `loose-end` alert: "cleanup of <date> pending to apply". It is applied with the `weekly-cleanup` skill. Older ones are `reviews/limpieza-semanal-*.md` with `estado: aplicada`, and count the same. If there is no file at all, nothing.
 
-## Antes de cada plan, y de cada respuesta que dependa del momento
+## Before every plan, and every answer that depends on the moment
 
-Vale para `/plan-hoy` y para cada vez que en el chat se rehace el día, la semana o se dice «ahora hacé X»:
+This applies to `/plan-today` and to every time the day or the week gets redone in the chat, or the user is told "now do X":
 
-1. **La hora**: `TZ=America/Argentina/Buenos_Aires date '+%a %d/%m %H:%M'`. Para compararla con un evento de otra zona, pasá las dos a la misma. Entre un mensaje y otro pueden pasar horas: se mira en cada respuesta, no una vez por sesión. Lo que ya pasó no se planea ni se aconseja («hasta la reunión de las 16» a las 15:50 no sirve); el plan arranca en la hora actual.
-2. **El calendario del día** (y los 6 siguientes si se habla de la semana), con el conector de Calendar. Cada clase, reunión o turno sale de ahí con su hora y su título; nunca de memoria ni de lo que se habló en otro día.
-3. **Lo que el usuario dijo en la charla** manda sobre las fuentes viejas (ya lo hizo, ya pasó, no va, cambió la hora).
+1. **The time**: `TZ=America/Argentina/Buenos_Aires date '+%a %d/%m %H:%M'`. To compare it with an event in another zone, convert both to the same one. Hours can go by between one message and the next: check it in every answer, not once per session. What already happened isn't planned or advised ("until the 16:00 meeting" at 15:50 is no use); the plan starts at the current time.
+2. **The day's calendar** (and the next 6 days if the week is being discussed), with the Calendar connector. Every class, meeting or appointment comes from there with its time and title; never from memory or from what was discussed on another day.
+3. **What the user said in the conversation** overrides older sources (they already did it, it already happened, it's off, the time changed).
 
-Usá America/Argentina/Buenos_Aires para la fecha del plan y `generated_at`, aunque la máquina esté en otra zona. Los bloques de Calendar llevan la hora en la zona del evento, dicha si no es Buenos Aires; si una entrega tiene hora, se escribe en esa misma zona.
+Use America/Argentina/Buenos_Aires for the plan's date and `generated_at`, even if the machine is in another zone. Calendar blocks carry the time in the event's zone, stated if it isn't Buenos Aires; if a delivery has a time, write it in that same zone.
 
-## Reconciliar antes de priorizar
+## Reconcile before prioritizing
 
-La actualización más nueva y explícita del usuario prevalece sobre fuentes anteriores. Reconciliá tasks con logs, plan vigente y estado del vault. Calendar aporta compromisos y deadlines, pero su presencia no prueba que una task se completó.
+The user's newest, most explicit update wins over earlier sources. Reconcile tasks with logs, the current plan and the state of the vault. Calendar contributes commitments and deadlines, but something being there doesn't prove a task was completed.
 
-- No resucites tareas que el usuario declaró hechas ni agregues “verificar” como sustituto.
-- Una edición del plan es un delta: conservá ítems no mencionados, salvo incompatibilidad real; explicá esa excepción en una línea.
-- Fechas límite duras requieren evidencia explícita: indicación del usuario, `tasks.md`, Calendar o un compromiso documentado en la nota del vault. Vault y repos pueden aportar estado y táctica; no deduzcas deadlines de actividad o menciones vagas.
-- Seleccioná por el modo pedido; la carga disponible o un goal no habilitan a agregar prioridades menores al plan por defecto.
+- Don't bring back tasks the user declared done, or add "check it" as a substitute.
+- An edit of the plan is a delta: keep the items it doesn't mention, unless there is a real incompatibility; explain that exception in one line.
+- Hard deadlines require explicit evidence: the user's word, `tasks.md`, Calendar or a commitment documented in the vault note. Vault and repos can contribute state and tactics; don't deduce deadlines from activity or vague mentions.
+- Select by the mode requested; spare capacity or a goal doesn't justify adding lower priorities to the default plan.
 
-## Pendientes y reuniones, verificados en su fuente
+## Pending items and meetings, verified in their source
 
-- **Un pendiente se mira antes de listarlo.** Antes de poner una tarea en el tablero o decir que falta, se busca si ya está hecha: el `## Estado actual` o `## Cierre` de la nota del vault, el repo (commits, el archivo entregado), el mail o el chat. Un `done` del log solo es una pista: se confirma en otra de esas fuentes o se pregunta. Si está hecha, se archiva (`archivador`) y se cuenta en una línea, sin preguntarle al usuario si la cierra. Sólo si es una tarea compleja y no se sabe si terminó, cambió o se convirtió en otra, se le pregunta en pocas líneas. Si el usuario dice que algo ya está, se verifica en esa fuente y se cierra en el momento; con lo que no se puede verificar se le cree a él.
-- **Una reunión entra si es del usuario.** En un calendario marcado como de equipo en `## Calendarios` de `state/context.md`, un evento entra como reunión del usuario sólo si figura como invitado o la nota del proyecto lo dice. Si no, va como «<calendario>, ocupado (no figura tu invitación)» o no va. El nombre de la reunión es el título del evento; no se adivina con qué reunión se corresponde.
-- **Un dato logístico sale de una fuente o no va.** Dónde es, con qué hay que ir, cómo se presenta, qué llevar: cada uno con su fuente (el anuncio, el mail, el evento). Lo que agrega el agente por su cuenta se dice como sugerencia y por qué, nunca como requisito.
+- **A pending item is checked before listing it.** Before putting a task on the board or saying it is missing, look for whether it is already done: the `## Current state` or `## Closing` of the vault note, the repo (commits, the file delivered), the email or the chat. A `done` in the log alone is a clue: confirm it in another of those sources or ask. If it is done, archive it (`archiver`) and report it in one line, without asking the user whether to close it. Only if it is a complex task and it isn't clear whether it finished, changed or turned into another one, ask them in a few lines. If the user says something is done, verify it in that source and close it right away; where it can't be verified, take their word for it.
+- **A meeting goes in if it is the user's.** In a calendar marked as a team's in `## Calendars` of `state/context.md`, an event goes in as the user's meeting only if they are listed as a guest or the project's note says so. If not, it goes in as "<calendar>, busy (your invitation isn't listed)" or doesn't go in. The meeting's name is the event's title; don't guess which meeting it corresponds to.
+- **A logistical fact comes from a source or doesn't go in.** Where it is, what you have to go with, how it is presented, what to bring: each with its source (the announcement, the email, the event). What the agent adds on its own is stated as a suggestion and why, never as a requirement.
 
-## Fuentes relevantes
+## Relevant sources
 
-Los calendarios que se leen son los de `## Calendarios` de `state/context.md`. Si uno sólo da libre/ocupado, el bloque va como «<calendario>, ocupado» sin inventar el título. Si falta esa sección, listá los calendarios disponibles y preguntá cuáles valen. Usá el conector Google Calendar disponible (en Claude, `mcp__claude_ai_Google_Calendar__list_events`; en Codex, su equivalente descubierto). Identificá el calendario exacto antes de leer; si una fuente falta, señalá la cobertura sin inventar eventos.
+The calendars to read are the ones in `## Calendars` of `state/context.md`. If one only gives free/busy, the block goes in as "<calendar>, busy" without making up the title. If that section is missing, list the calendars available and ask which ones count. Use the Google Calendar connector available (in Claude, `mcp__claude_ai_Google_Calendar__list_events`; in Codex, the equivalent you find). Identify the exact calendar before reading; if a source is missing, point out the coverage without making up events.
 
-Leé el `## Cierre` de los módulos candidatos para empujar el mínimo pendiente y detectar scope creep. Corré scouts sólo para repos asociados a tareas de código candidatas cuando el estado del repo pueda cambiar la prioridad o el siguiente paso. Un día sin tareas de código no requiere explorar repos.
+Read the `## Closing` of the candidate modules to push the pending minimum and detect scope creep. Run scouts only for repos tied to candidate code tasks when the repo's state could change the priority or the next step. A day without code tasks doesn't require exploring repos.
 
-Los ítems de `## Hábitos diarios` de `state/context.md` entran todos los días en MUST-DO, tanto por defecto como en modo adelantar, aunque no haya milestones obligatorios. Son ítems fijos del tablero sin hora, marcados `[Hábito]` en el título y con `why: Hábito diario de context.md`. No son tareas, no requieren milestone ni prioridad y no consumen el tope de 6. No les asignes `task_id`, `module` ni un vencimiento inventado, ni los copies a `tasks.md` o a carriles. Leé la lista vigente de contexto.
+The items in `## Daily habits` of `state/context.md` go into MUST-DO every day, both by default and in ahead mode, even with no mandatory milestones. They are fixed board items without a time, marked `[Habit]` in the title and with `why: Daily habit from context.md`. They aren't tasks, don't require a milestone or priority and don't count toward the cap of 6. Don't give them a `task_id`, a `module` or a made-up due date, and don't copy them to `tasks.md` or to lanes. Read the current list from the context.
 
-## Las dos preguntas
+## The two questions
 
-- Por defecto (`/plan-hoy [fecha]`), «¿qué tengo que hacer?»: `must_dos` contiene las próximas acciones de milestones `tengo que` activos y toda tarea o milestone con fecha dura entre la fecha del plan y seis días después, de cualquier prioridad. Incluí también vencidos con una alerta. Ordená por fecha, sin fecha al final, y deduplicá la misma acción por ID.
-- Si vence un milestone, proponé su próxima acción concreta con la fecha del milestone; una tarea con fecha propia entra por su ID. Usá el ID de tarea si la próxima acción coincide inequívocamente; en otro caso conservá la identidad del milestone en el título/justificación y omití `task_id`, sin inventar tareas. Esto vale igual para la próxima acción de un `tengo que` sin vencimiento en la ventana.
-- `deadline` es la fecha de la acción misma. Si la próxima acción es un paso previo a la entrega (leer una consigna, juntar datos), la fecha del milestone va en `why` y la acción no lleva `deadline`.
-- «¿Qué puedo adelantar?» requiere un pedido explícito como `/plan-hoy adelantar [fecha]`. Conservá MUST-DO y alertas y agregá `carriles`: próximas acciones ejecutables de milestones `debería`, luego `puedo adelantar`, sin repetir acciones de MUST-DO. Dentro de cada prioridad, ordená por fecha.
-- En el modo por defecto, `carriles: []`; la sección Markdown dice que no se pidió adelantar. Si no hay acciones obligatorias de milestones, conservá los hábitos diarios en MUST-DO; sólo queda vacío si tampoco hay hábitos. No lo completes con otros milestones.
-- Cada `tengo que` en espera lleva una sola alerta con nombre del milestone, a quién/qué se espera y `desde` de su metadata. Si falta la fecha, escribí `desde: sin dato`. Una acción en espera o con dependencia abierta no entra en MUST-DO ni carriles: si vence en la ventana o está vencida, generá una alerta accionable para reclamar/destrabar, sin inventar responsable.
-- Una tarea puede estar en espera aunque su milestone siga `activo`: `— esperando a <quién> (<qué>) desde YYYY-MM-DD`, antes de `(id: …)`. No entra en MUST-DO ni en carriles, tampoco como próxima acción del milestone. Va como alerta `bloqueador` (a quién reclamar, qué y desde cuándo) sólo si lleva más de 14 días, o si vence en la ventana o ya venció. Si es la misma espera que la del milestone, una sola alerta.
-- Bandeja y milestones pausados no son candidatas. Señalá el tope excedido como alerta; el usuario decide las prioridades.
+- By default (`/plan-today [date]`), "what do I have to do?": `must_dos` contains the next actions of active `must` milestones and every task or milestone with a hard date between the plan's date and six days later, of any priority. Include overdue ones too, with an alert. Order by date, undated ones at the end, and deduplicate the same action by ID.
+- If a milestone is due, propose its concrete next action with the milestone's date; a task with its own date goes in by its ID. Use the task's ID if the next action unambiguously matches it; otherwise keep the milestone's identity in the title/reason and leave out `task_id`, without making up tasks. The same applies to the next action of a `must` with no due date in the window.
+- `deadline` is the date of the action itself. If the next action is a step before the delivery (reading the instructions, gathering data), the milestone's date goes in `why` and the action has no `deadline`.
+- "What can I get ahead on?" requires an explicit request such as `/plan-today ahead [date]`. Keep MUST-DO and alerts and add `lanes`: next actions that can be carried out from `should` milestones, then `could`, without repeating MUST-DO actions. Within each priority, order by date.
+- In the default mode, `lanes: []`; the Markdown section says that getting ahead wasn't requested. If there are no mandatory milestone actions, keep the daily habits in MUST-DO; it is only empty if there are no habits either. Don't fill it with other milestones.
+- Each waiting `must` carries a single alert with the milestone's name, who/what it waits on and the `since` from its metadata. If the date is missing, write `since: unknown`. An action that is waiting or has an open dependency doesn't go into MUST-DO or lanes: if it is due in the window or overdue, generate an actionable alert to chase/unblock it, without making up who is responsible.
+- A task can be waiting even if its milestone is still `active`: `— waiting on <who> (<what>) since YYYY-MM-DD`, before `(id: …)`. It doesn't go into MUST-DO or lanes, not even as the milestone's next action. It goes in as a `blocker` alert (who to chase, what and since when) only if it has waited more than 14 days, or if it is due in the window or already overdue. If it is the same wait as the milestone's, a single alert.
+- Unsorted and paused milestones aren't candidates. Point out an exceeded cap as an alert; the user decides the priorities.
 
-## Estructura del tablero
+## Structure of the board
 
-- `blocks[]`: únicamente Calendar y buffers, con `start`/`end`. `attention` es `full` por default, `partial` o `passive`.
-- `must_dos[]`: acciones obligatorias según los criterios anteriores y hábitos diarios, sin hora.
-- `carriles[]`: sólo modo adelantar, sin hora.
-- `alertas[]`: deadline, cabo suelto, scope creep o bloqueador.
-- `proximos_anclas[]`: compromisos con fecha de los próximos días.
+- `blocks[]`: only Calendar and buffers, with `start`/`end`. `attention` is `full` by default, `partial` or `passive`.
+- `must_dos[]`: mandatory actions by the criteria above and daily habits, without a time.
+- `lanes[]`: only in ahead mode, without a time.
+- `alerts[]`: deadline, loose end, scope creep or blocker.
+- `upcoming[]`: commitments with a date in the next few days.
 
-El Markdown usa las cinco secciones equivalentes y footer de módulos. Wikilinks sólo en Markdown; JSON usa slugs crudos. Leé [references/plan-schema.md](references/plan-schema.md) antes de escribir los archivos.
+The Markdown uses the five equivalent sections and the modules footer. Wikilinks only in Markdown; the JSON uses raw slugs. Read [references/plan-schema.md](references/plan-schema.md) before writing the files.
 
-## El día real
+## The real day
 
-En el tablero, traslados y comidas pegados a un bloque de Calendar van como `buffer`; gym, siesta y comidas con hora van en `blocks` solo si el usuario los fijó. El día con todas las horas se da en el chat, no se escribe en `blocks`.
+On the board, travel and meals next to a Calendar block go in as `buffer`; gym, nap and meals with a time go in `blocks` only if the user fixed them. The day with every hour in it is given in the chat, not written to `blocks`.
 
-El tablero no agenda el trabajo flexible, pero cuando el usuario pide el día con horas (o el plan tiene bloques de Calendar seguidos) los bloques tienen que poder hacerse:
+The board doesn't schedule flexible work, but when the user asks for the day with hours (or the plan has Calendar blocks back to back) the blocks have to be doable:
 
-- **Traslados**: de casa a cada lugar y vuelta, con lo que hace falta llevar (ropa de entrenar, la laptop). Si algo obliga a volver a casa, el plan lo dice. Las rutas y tiempos que ya están en el vault (`Projects/`) se usan; si no hay, un margen explícito.
-- **Comer**: cada comida con su tiempo entero, incluido cocinar, comer y limpiar, y con lo que hay en casa (sin dar por hecho lo que no hay).
-- **Siesta, ducha, descanso**: la siesta va con su bloque si el usuario la viene haciendo (aparece en los planes o logs recientes, o la nombró); ante la duda, se ofrece en el plan, no se omite. Después del gym va la ducha. Comer, descansar y pasarla bien con gente son parte del día, no huecos que se llenan con tareas.
-- **Lo que propone el usuario** sobre su propio día (el orden, dónde toma una reunión) se toma tal cual; se marca sólo un choque real.
-- Gate antes de mostrar: ¿cada bloque empieza después de la hora actual y del bloque anterior más el traslado? ¿hay comida en las horas en que corresponde?
+- **Travel**: from home to each place and back, with what has to be taken along (gym clothes, the laptop). If something forces a trip back home, the plan says so. Use the routes and times already in the vault (`Projects/`); if there are none, an explicit margin.
+- **Eating**: each meal with its full time, including cooking, eating and cleaning up, and with what is at home (without assuming something is there).
+- **Nap, shower, rest**: the nap gets its block if the user has been taking one (it shows up in recent plans or logs, or they mentioned it); when in doubt, offer it in the plan, don't leave it out. After the gym comes the shower. Eating, resting and having a good time with people are part of the day, not gaps to fill with tasks.
+- **What the user proposes** about their own day (the order, where they take a meeting) is taken as is; point out only a real clash.
+- Gate before showing it: does each block start after the current time and after the previous block plus travel? Is there food at the hours it belongs?
 
-## Priorización
+## Prioritization
 
-- **Antes de decir qué es lo más importante**, se miran todos los milestones `tengo que` de `state/tasks.md` (de todos los proyectos) y sus fechas, no sólo el tema de la charla. Vale también cuando el agente, en medio de otra tarea, propone qué sigue.
-- **Una compra de viaje** (pasaje, cama) va en el tablero como **ida y vuelta juntas, con el total del par**, y la cama en el mismo momento. No se compra un tramo suelto. Si hay una skill de viajes, el detalle lo arma ella.
-- **Una ventana pedida es la ventana**: «en los próximos 5 días» busca sólo ahí; si no hay hueco, se dice y recién ahí se ofrece fuera.
-- **La semana se muestra día por día desde hoy**, con la hora del lugar donde está el usuario (`## Lugar y zona horaria` de `state/context.md`), lo fijo de cada día y lo que va en cada uno, sin jerga del planner ni de agentes.
+- **Before saying what matters most**, look at all the `must` milestones in `state/tasks.md` (from every project) and their dates, not only the topic of the conversation. This also applies when the agent, in the middle of another task, proposes what comes next.
+- **A travel purchase** (ticket, bed) goes on the board as **outbound and return together, with the total for the pair**, and the bed at the same time. Don't buy a single leg on its own. If there is a travel skill, it works out the detail.
+- **A window asked for is the window**: "in the next 5 days" searches only there; if there is no slot, say so, and only then offer something outside it.
+- **The week is shown day by day from today**, with the time of the place where the user is (`## Place and time zone` in `state/context.md`), what is fixed on each day and what goes in each one, without planner or agent jargon.
 
-Dentro de la selección del modo, considerá fechas, dependencias, carga de los próximos siete días y progreso hacia `## Cierre`. Los goals y scouts aportan táctica sin reemplazar las prioridades confirmadas.
+Within the mode's selection, consider dates, dependencies, the load of the next seven days and progress toward `## Closing`. Goals and scouts contribute tactics without replacing the confirmed priorities.
 
-- Estimaciones y dependencias se usan sólo cuando se conocen. No exijas un campo de energía ni rellenes duraciones por defecto en las tareas.
-- Si la carga supera la capacidad, señalá el conflicto en alertas sin recortar los MUST-DO obligatorios ni bajar prioridades.
-- Un evento `full` no admite concurrencia; `partial` sólo trabajo liviano compatible; `passive` admite trabajo compatible con el compromiso. Evaluá la acción concreta, sin inferir un campo de energía. `carriles[].concurrent_with` referencia el `id` del bloque Calendar.
-- Si la capacidad normal no alcanza y existe deadline ≤24h, explicá el conflicto y proponé un override de urgencia. Si se extiende la noche o se adelanta la mañana, lo dice `state/context.md`; sin ese dato, preguntá. Como el tablero no agenda trabajo flexible, registrá la decisión/costo sin fabricar bloques horarios.
+- Estimates and dependencies are used only when known. Don't require an energy field or fill in default durations on the tasks.
+- If the load exceeds capacity, point out the conflict in the alerts without cutting mandatory MUST-DOs or lowering priorities.
+- A `full` event allows no concurrency; `partial`, only light compatible work; `passive` allows work compatible with the commitment. Evaluate the concrete action, without inferring an energy field. `lanes[].concurrent_with` refers to the `id` of the Calendar block.
+- If normal capacity isn't enough and there is a deadline within 24h, explain the conflict and propose an urgency override. `state/context.md` says whether to extend the night or start the morning earlier; without that, ask. Since the board doesn't schedule flexible work, record the decision/cost without making up time blocks.
 
-Cada MUST-DO incluye `why`; cada carril, `note`; toda postergación, fecha ISO y razón. No inventes precisión de agenda ni cumplimiento.
+Each MUST-DO includes `why`; each lane, `note`; every postponement, an ISO date and a reason. Don't make up schedule precision or completion.
 
-## Calibración
+## Calibration
 
-Corré `node scripts/calibration.js --days 30`. Usá sus factores por categoría sólo cuando haya datos observados suficientes; con muestra baja, declaralo. Para categorías sin evidencia, aplicá la guía por tipo de `## Calibración` de `state/context.md` según la acción concreta, no según el proyecto: una entrega de cursada no es research por estar en un proyecto académico. Si el tipo de la acción no es claro, no apliques factor y declaralo en `calibration_notes`.
+Run `node scripts/calibration.js --days 30`. Use its factors by category only when there is enough observed data; with a small sample, say so. For categories without evidence, apply the guide by type in `## Calibration` of `state/context.md` according to the concrete action, not the project: a coursework delivery isn't research because it belongs to an academic project. If the action's type isn't clear, don't apply a factor and say so in `calibration_notes`.
 
-La calibración informa carga cuando existen estimaciones; no altera la selección por prioridad/fecha ni justifica un `calibration_factor` escalar. El runtime aprende de estimaciones históricas presentes en `blocks`; no afirmes que mide automáticamente los ítems flexibles.
+Calibration informs the load when there are estimates; it doesn't change the selection by priority/date or justify a scalar `calibration_factor`. The runtime learns from historical estimates present in `blocks`; don't claim it measures flexible items automatically.
 
-## Cierre
+## Closing
 
-Gates antes de mostrar (en `/plan-hoy` y en cada replan del chat):
-- ¿Miré la hora en esta respuesta, y nada de lo que propongo ya pasó?
-- ¿Cada reunión y clase está en el calendario con esa hora y ese título, y es del usuario?
-- ¿Cada pendiente lo verifiqué abierto en su fuente?
-- ¿Cada dato logístico tiene su fuente, o está dicho como sugerencia?
-- ¿Entran traslados, comidas con su limpieza y la siesta si va?
+Gates before showing it (in `/plan-today` and in every replan in the chat):
+- Did I check the time in this answer, and has nothing I propose already gone by?
+- Is each meeting and class in the calendar with that time and that title, and is it the user's?
+- Did I verify each pending item as open in its source?
+- Does each logistical fact have its source, or is it stated as a suggestion?
+- Are travel, meals with their cleanup and the nap, if it applies, in there?
 
-Mostrá el mismo tablero que guardaste. Señalá sólo decisiones materiales, datos faltantes y conflictos reales. El plan está terminado cuando ambos archivos existen, coinciden en contenido y el viewer muestra el target correcto.
+Show the same board you saved. Point out only material decisions, missing data and real conflicts. The plan is finished when both files exist, their content matches and the viewer shows the right target.

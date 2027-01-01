@@ -1,4 +1,4 @@
-<%* /* ADR — Architecture Decision Record (type: adr). Prospectivo e inmutable. */ -%>
+<%* /* ADR: Architecture Decision Record (type: adr). Prospective and immutable. */ -%>
 ---
 type: adr
 id: 
@@ -10,18 +10,18 @@ superseded-by: null
 summary: ""
 tags: [adr]
 ---
-# ADR <id> — <% tp.file.title %>
+# ADR <id>: <% tp.file.title %>
 
-## Contexto
-<!-- Fuerzas en tensión: técnicas, de negocio, de tiempo. -->
+## Context
+<!-- Forces in tension: technical, business, time. -->
 
-## Decisión
+## Decision
 We will 
 
-## Alternativas
-- **<alternativa>** — descartada por <razón>.
+## Alternatives
+- **<alternative>**: ruled out because <reason>.
 
-## Consecuencias
+## Consequences
 - (+) 
 - (−) 
 - (~) 

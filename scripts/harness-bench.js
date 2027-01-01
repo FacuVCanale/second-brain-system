@@ -1,34 +1,34 @@
 #!/usr/bin/env node
-// cc-life-planner — piloto de harness: mismas tareas, mismo modelo, `codex exec` vs Unreal Agent.
-// El diseño y el veredicto se pre-registran en bench/<piloto>/prereg.md (local: bench/ no se commitea).
+// second-brain-system: harness pilot. Same tasks, same model, `codex exec` vs Unreal Agent.
+// The design and the verdict are pre-registered in bench/<pilot>/prereg.md (local: bench/ is not committed).
 //
-// Uso:
-//   node scripts/harness-bench.js --tasks bench/<piloto>/tasks.json --out bench/<piloto>/runs-1 \
+// Usage:
+//   node scripts/harness-bench.js --tasks bench/<pilot>/tasks.json --out bench/<pilot>/runs-1 \
 //     [--only <task-id>] [--reps N] [--min-quota-left 10] [--dry-run] [--model M] [--effort E] \
 //     [--w-fresh 1] [--w-cache 0.1] [--w-output 8] [--timeout-min 60] \
 //     [--codex-bin codex] [--unreal-bin ~/go/bin/unreal-agent-runner]
 //
-// Por tarea × repetición × harness (el orden de los harness alterna por repetición) crea un worktree
-// desacoplado del repo en el commit fijado para esa tarea, corre el harness ahí, guarda la respuesta
-// final y mide tokens desde los registros del propio harness (rollout de Codex; sesión de Unreal),
-// con scripts/token-usage.js. El worktree sólo tiene código y se borra al terminar; todo resultado
-// vive en --out.
+// For each task × repetition × harness (the order of the harnesses alternates per repetition) it creates a
+// detached worktree of the repo at the commit pinned for that task, runs the harness there, saves the final
+// answer and measures tokens from the harness's own records (Codex's rollout; Unreal's session),
+// with scripts/token-usage.js. The worktree only has code and is deleted when it finishes; every result
+// lives in --out.
 //
-// Salida en --out:
-//   commits.json                 commit de cada repo, fijado en la primera corrida (reanudar no lo mueve)
-//   runs/<id>/metrics.json       harness, tarea, rep, exit, wall_s, respuestas, tokens, cost_units
-//   runs/<id>/answer.md          respuesta final; stdout.jsonl y stderr.txt del harness
-//   runs/<id>/error.json         corrida fallida (no cuenta como hecha: se reintenta al reanudar)
-//   summary.json                 por tarea: mediana y total de cost_units por harness, ratio
-//                                unreal/codex; mediana de los ratios. También sobre tokens totales.
-//   blind/<task>-<letra>.md      respuestas con etiqueta aleatoria, para calificar a ciegas
-//   blind-key.json               etiqueta → corrida. Las etiquetas ya asignadas no se reasignan.
+// Output in --out:
+//   commits.json                 commit of each repo, pinned on the first run (resuming does not move it)
+//   runs/<id>/metrics.json       harness, task, rep, exit, wall_s, responses, tokens, cost_units
+//   runs/<id>/answer.md          final answer; stdout.jsonl and stderr.txt of the harness
+//   runs/<id>/error.json         failed run (it does not count as done: it is retried when resuming)
+//   summary.json                 per task: median and total of cost_units by harness, ratio
+//                                unreal/codex; median of the ratios. Also on total tokens.
+//   blind/<task>-<letter>.md     answers with a random label, to grade them blind
+//   blind-key.json               label → run. Labels already assigned are not reassigned.
 //
-// cost_units = w_fresh·input_fresh + w_cache·cache_read + w_output·output (output incluye razonamiento).
-// Reanudable: una corrida con metrics.json se saltea. Antes de cada corrida mira la última muestra de
-// cuota semanal de Codex (~/.codex/sessions); si queda menos que --min-quota-left, corta limpio.
-// Unreal no escribe en ~/.codex/sessions: su consumo aparece en la cuota recién en la siguiente
-// muestra de una corrida de Codex.
+// cost_units = w_fresh·input_fresh + w_cache·cache_read + w_output·output (output includes reasoning).
+// Resumable: a run with metrics.json is skipped. Before each run it looks at the last sample of
+// Codex's weekly quota (~/.codex/sessions); if less than --min-quota-left is left, it stops cleanly.
+// Unreal does not write to ~/.codex/sessions: what it uses only shows up in the quota in the next
+// sample from a Codex run.
 
 const fs = require('fs');
 const os = require('os');
@@ -46,9 +46,9 @@ const fmt = (s) => { s = Math.round(s); return s >= 3600 ? `${Math.floor(s / 360
 
 const HARNESSES = ['codex', 'unreal'];
 
-// ---------- cuota ----------
+// ---------- quota ----------
 
-// Última muestra de rate_limits de Codex. Pasado resets_at, la cuota se asume fresca.
+// Last rate_limits sample from Codex. Once resets_at has passed, the quota is assumed fresh.
 function codexQuotaLeft() {
   const now = Date.now();
   let last = null;
@@ -60,7 +60,7 @@ function codexQuotaLeft() {
   return { left: 100 - last.used, sample: last };
 }
 
-// ---------- corridas ----------
+// ---------- runs ----------
 
 function runLogged(cmd, argv, opts, dir, timeoutMs) {
   const out = fs.openSync(path.join(dir, 'stdout.jsonl'), 'w');
@@ -85,7 +85,7 @@ function runCodex(ctx, wt, dir) {
   ], {}, dir, ctx.timeoutMs);
   let threadId = null;
   for (const line of fs.readFileSync(path.join(dir, 'stdout.jsonl'), 'utf8').split('\n')) {
-    try { const d = JSON.parse(line); if (d.type === 'thread.started') { threadId = d.thread_id; break; } } catch { /* no JSON */ }
+    try { const d = JSON.parse(line); if (d.type === 'thread.started') { threadId = d.thread_id; break; } } catch { /* not JSON */ }
   }
   const rollout = threadId && findRollout(threadId, t0);
   const th = rollout ? codexThread(rollout, 0, Infinity) : null;
@@ -124,7 +124,7 @@ function tokens(usage, w) {
   return { tokens: t, cost_units: Math.round(cost * 10) / 10 };
 }
 
-// ---------- resumen y ciego ----------
+// ---------- summary and blind ----------
 
 function summarize(out, tasks, w) {
   const runsDir = path.join(out, 'runs');
@@ -159,7 +159,7 @@ function summarize(out, tasks, w) {
   };
   writeJson(path.join(out, 'summary.json'), summary);
 
-  // Ciego: cada respuesta nueva recibe una letra libre al azar; las ya asignadas se conservan.
+  // Blind: each new answer gets a free letter at random; the ones already assigned are kept.
   const keyFile = path.join(out, 'blind-key.json');
   const key = readJson(keyFile, {});
   const blind = path.join(out, 'blind');
@@ -184,11 +184,11 @@ function summarize(out, tasks, w) {
 function main() {
   const tasksFile = arg('--tasks');
   const out = arg('--out');
-  if (!tasksFile || !out) throw new Error('faltan --tasks y --out');
+  if (!tasksFile || !out) throw new Error('--tasks and --out are required');
   const spec = JSON.parse(fs.readFileSync(tasksFile, 'utf8'));
   const only = arg('--only');
   const tasks = spec.tasks.filter((t) => !only || t.id === only);
-  if (!tasks.length) throw new Error(`no hay tareas${only ? ` con id ${only}` : ''}`);
+  if (!tasks.length) throw new Error(`there are no tasks${only ? ` with id ${only}` : ''}`);
   const reps = Number(arg('--reps', spec.reps ?? 1));
   const minLeft = Number(arg('--min-quota-left', 10));
   const dry = flag('--dry-run');
@@ -199,12 +199,12 @@ function main() {
     codexBin: expand(arg('--codex-bin', 'codex')),
     unrealBin: expand(arg('--unreal-bin', '~/go/bin/unreal-agent-runner')),
   };
-  if (!base.model || !base.effort) throw new Error('model y effort: en tasks.json o por --model/--effort');
+  if (!base.model || !base.effort) throw new Error('model and effort: set them in tasks.json or with --model/--effort');
 
   const outAbs = path.resolve(out);
   fs.mkdirSync(path.join(outAbs, 'runs'), { recursive: true });
 
-  // Commit fijado por repo: la primera vez es su HEAD; al reanudar se reusa.
+  // Commit pinned per repo: the first time it is its HEAD; when resuming it is reused.
   const commitsFile = path.join(outAbs, 'commits.json');
   const commits = readJson(commitsFile, {});
   for (const t of tasks) {
@@ -222,14 +222,14 @@ function main() {
   if (dry) {
     for (const p of plan) {
       const done = fs.existsSync(path.join(outAbs, 'runs', p.id, 'metrics.json'));
-      console.log(`${done ? 'hecha ' : 'correr'} ${p.id}  repo=${expand(p.task.repo)}@${commits[expand(p.task.repo)].slice(0, 8)}`);
+      console.log(`${done ? 'done' : 'run '} ${p.id}  repo=${expand(p.task.repo)}@${commits[expand(p.task.repo)].slice(0, 8)}`);
     }
     const q = codexQuotaLeft();
-    console.log(`modelo ${base.model}/${base.effort} · cuota Codex restante ${q.left ?? '?'}% (mínimo ${minLeft}%)`);
+    console.log(`model ${base.model}/${base.effort} · Codex quota left ${q.left ?? '?'}% (minimum ${minLeft}%)`);
     return;
   }
 
-  // Que la Mac no suspenda mientras corre el bench; caffeinate se suelta solo cuando este proceso termina.
+  // Keep the Mac from sleeping while the bench runs; caffeinate lets go on its own when this process ends.
   if (process.platform === 'darwin') spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore', detached: true }).unref();
 
   const pending = plan.filter((p) => !fs.existsSync(path.join(outAbs, 'runs', p.id, 'metrics.json')));
@@ -240,13 +240,13 @@ function main() {
     i += 1;
     const q = codexQuotaLeft();
     if (q.left !== null && q.left < minLeft) {
-      aborted = `cuota Codex restante ${q.left}% < ${minLeft}%`;
-      console.error(`corte: ${aborted}; ${pending.length - i + 1} corridas sin hacer. Reanudá con el mismo comando.`);
+      aborted = `Codex quota left ${q.left}% < ${minLeft}%`;
+      console.error(`stopped: ${aborted}; ${pending.length - i + 1} runs not done. Resume with the same command.`);
       break;
     }
     const elapsed = (Date.now() - t0) / 1000;
     const eta = i > 1 ? fmt((elapsed / (i - 1)) * (pending.length - i + 1)) : '?';
-    console.error(`[${i}/${pending.length}] (${Math.round(((i - 1) / pending.length) * 100)}%) · ${fmt(elapsed)} · ETA ${eta} · ${p.id} · cuota ${q.left ?? '?'}%`);
+    console.error(`[${i}/${pending.length}] (${Math.round(((i - 1) / pending.length) * 100)}%) · ${fmt(elapsed)} · ETA ${eta} · ${p.id} · quota ${q.left ?? '?'}%`);
 
     const repo = expand(p.task.repo);
     const commit = commits[repo];
@@ -278,7 +278,7 @@ function main() {
     if (r.exit === 0 && r.answer && r.usage.length) writeJson(path.join(dir, 'metrics.json'), m);
     else {
       writeJson(path.join(dir, 'error.json'), m);
-      console.error(`  falló ${p.id}: exit=${r.exit} signal=${r.signal} respuestas=${r.usage.length} answer=${!!r.answer} (ver ${dir})`);
+      console.error(`  failed ${p.id}: exit=${r.exit} signal=${r.signal} responses=${r.usage.length} answer=${!!r.answer} (see ${dir})`);
     }
   }
   if (!aborted) console.error(`[${pending.length}/${pending.length}] (100%) · ${fmt((Date.now() - t0) / 1000)}`);

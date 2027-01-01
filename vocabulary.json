@@ -9,6 +9,7 @@
     "next": ["próxima"],
     "est": [],
     "depends": ["depende"],
+    "none": ["nada"],
     "waiting on": ["esperando al", "esperando a"],
     "since": ["desde"],
     "unknown": ["sin dato"],
@@ -20,6 +21,10 @@
     "closed": ["cerrado"],
     "Unsorted": ["Bandeja"],
     "_empty_": ["_vacía_"]
+  },
+  "other_repo": {
+    "in": ["of", "from", "de", "en"],
+    "their": ["his", "her", "another", "the", "su", "otro", "el"]
   },
   "vault": {
     "Current state": ["Estado actual"],
@@ -34,7 +39,13 @@
     "start": ["inicio"],
     "end": ["fin"],
     "trip": ["viaje"],
-    "Reference": ["Referencia"]
+    "Reference": ["Referencia"],
+    "Finances": ["Finanzas"]
+  },
+  "vault_context": {
+    "work": ["trabajo"],
+    "study": ["estudio"],
+    "life": ["vida"]
   },
   "vault_files": {
     "MOCs/Work.md": ["MOCs/Trabajo.md"],
@@ -58,7 +69,15 @@
     "upcoming": ["proximos_anclas"],
     "loose-end": ["cabo-suelto"],
     "blocker": ["bloqueador"],
-    "Habit": ["Hábito"]
+    "Habit": ["Hábito"],
+    "Modules": ["Módulos"]
+  },
+  "lanes": {
+    "commitment": ["compromiso"],
+    "urgent": ["emergente"],
+    "work": ["trabajo"],
+    "study": ["uni"],
+    "closing": ["cierre"]
   },
   "config": {
     "name": ["nombre"],
@@ -66,6 +85,7 @@
     "by_module": ["por_modulo"],
     "by_task_id": ["por_task_id"],
     "type": ["tipo"],
+    "other": ["otros"],
     "overview": ["panorama"],
     "agents": ["agentes"],
     "vault_up_to_date": ["vault_al_dia"],
@@ -80,5 +100,18 @@
     "from": ["desde"],
     "to": ["hasta"],
     "seen": ["vistos"]
+  },
+  "repo_map": {
+    "date": ["fecha"]
+  },
+  "token_usage": {
+    "orchestrator": ["orquestador"]
+  },
+  "setup": {
+    "intake": ["entrada"],
+    "overview": ["panorama"],
+    "transcribe-audio": ["escuchar-audios"],
+    "vault-up-to-date.py": ["vault-al-dia.py"],
+    "weekly-cleanup": ["limpieza-semanal"]
   }
 }

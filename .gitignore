@@ -8,7 +8,7 @@ log/*
 reviews/*
 !reviews/.gitkeep
 
-# rclone pull backups (red de seguridad de drive-sync)
+# rclone pull backups (drive-sync's safety net)
 .drive-backups/
 
 # Node
@@ -22,30 +22,31 @@ __pycache__/
 .idea/
 *.swp
 
-# artefactos de Playwright MCP
+# Playwright MCP artifacts
 .playwright-mcp/
 
-# Runtime de oh-my-codex (cache/logs/estado local)
+# oh-my-codex runtime (cache/logs/local state)
 .omx/
 
-# reportes de infra con IPs/puertos — no se commitean
+# infra reports with IPs/ports: never commit
+*-inventory.md
 *-inventario.md
 
-# Worktrees efimeros de agentes
+# Short-lived agent worktrees
 .claude/worktrees/
 
-# Encargos a agentes y corridas de benchmark: nombran repos y tareas propias
+# Agent briefs and benchmark runs: they name your own repos and tasks
 briefs/
 bench/
 
-# Cachés de herramientas
+# Tool caches
 .playwright-cli/
 .wrangler/
 
-# Borradores locales de la guía
+# Local drafts of the guide
 _drafts/
 
-# Editor / temporales
+# Editor / temporary files
 .obsidian/
 !vault/.obsidian/
 *.tmp

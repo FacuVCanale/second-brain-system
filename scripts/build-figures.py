@@ -19,7 +19,7 @@ from fontTools.ttLib import TTFont
 OUT = Path(__file__).resolve().parent.parent / "docs" / "img"
 FONTS = {"r": "lmroman10-regular.otf", "b": "lmroman10-bold.otf", "i": "lmroman10-italic.otf", "m": "lmmono10-regular.otf"}
 
-# Each source keeps its colour all the way to the answer.
+# Each source keeps its color all the way to the answer.
 FILL = {"meeting": "#d0dff2", "chat": "#d5e8ce", "mail": "#fbe5cd", "calendar": "#e6dcf2"}
 LINE = {"meeting": "#5b84b8", "chat": "#6a9a58", "mail": "#cf8f45", "calendar": "#9478bd"}
 INK = "#1e1e20"
@@ -205,7 +205,7 @@ def system(s, x, y, w, t):
 
 
 def answer(s, x, y, w, t, size=B + 1, lead=26):
-    """Question and answer, with each fact on the colour of its source. Returns the height."""
+    """Question and answer, with each fact on the color of its source. Returns the height."""
     s.rect(x, y, w, 36, s.t["panel"], s.t["edge"], 5)
     s.text(x + 14, y + 23, t["ask"], B, "i")
     space = F["r"].width(" ", size)
@@ -248,7 +248,7 @@ def desktop(lang, theme):
     gap = 11
     tall = max(sh, sum(heights) + 3 * gap)
     mid, box = top + tall / 2, top + (tall - sh) / 2
-    pw = F["m"].width("/entrada", 14) + 20
+    pw = F["m"].width("/intake", 14) + 20
     y, door = top + (tall - sum(heights) - 3 * gap) / 2, c2[0] - 24 - pw / 2
     places = []
     for i, (c, h) in enumerate(zip(t["cards"], heights)):
@@ -262,12 +262,12 @@ def desktop(lang, theme):
         card(s, x, cy, c1[1] - 14, *c, tilt)
     s.path(f"M{door + pw / 2:.1f} {mid:.1f}H{c2[0] - 9}", s.t["edge"])
     s.arrow(c2[0] - 2, mid)
-    pill(s, door, mid, "/entrada")
+    pill(s, door, mid, "/intake")
     system(s, c2[0], box, c2[1], t)
     out = (c2[0] + c2[1] + c3[0]) / 2
     s.path(f"M{c2[0] + c2[1] + 2} {mid:.1f}H{c3[0] - 9}", s.t["edge"])
     s.arrow(c3[0] - 2, mid)
-    pill(s, out, mid, "/panorama")
+    pill(s, out, mid, "/overview")
     answer(s, c3[0], mid - ah / 2, c3[1], t, 17.5, 30)
     s.save(f"system.{lang}.{theme}.svg", w, top + tall + 8, t["title"])
 
@@ -279,7 +279,7 @@ def mobile(lang, theme):
     y += 18
     for i, c in enumerate(t["cards"]):
         y += card(s, (12, 40, 18, 46)[i], y, 342, *c, (-1.0, .8, -.7, 1.0)[i]) + 10
-    for head, command, draw in ((t["heads"][1], "/entrada", system), (t["heads"][2], "/panorama", answer)):
+    for head, command, draw in ((t["heads"][1], "/intake", system), (t["heads"][2], "/overview", answer)):
         s.path(f"M{w / 2} {y + 2}V{y + 53}", s.t["edge"])
         s.arrow(w / 2, y + 60, down=True)
         pill(s, w / 2, y + 26, command)

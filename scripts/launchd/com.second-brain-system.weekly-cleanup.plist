@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.cc-life-planner.limpieza-semanal</string>
+  <string>com.second-brain-system.weekly-cleanup</string>
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
-    <string>__REPO__/scripts/limpieza-semanal.sh</string>
+    <string>__REPO__/scripts/weekly-cleanup.sh</string>
   </array>
   <key>StartCalendarInterval</key>
   <dict>
@@ -20,9 +20,9 @@
     <string>/opt/homebrew/bin:__HOME__/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>StandardOutPath</key>
-  <string>__HOME__/Library/Logs/planner-limpieza-semanal.log</string>
+  <string>__HOME__/Library/Logs/planner-weekly-cleanup.log</string>
   <key>StandardErrorPath</key>
-  <string>__HOME__/Library/Logs/planner-limpieza-semanal.log</string>
+  <string>__HOME__/Library/Logs/planner-weekly-cleanup.log</string>
   <key>LowPriorityIO</key>
   <true/>
   <key>Nice</key>

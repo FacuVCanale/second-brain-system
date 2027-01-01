@@ -1,63 +1,63 @@
 ---
-name: revisor-semanal
-description: Revisa una semana cerrada del planner y propone ajustes basados en logs y avance verificable, con la auditoría de las correcciones del usuario a los agentes (conteos por tema y por skill, tendencia, repetidas pese a estar escritas, parches a skills y lecciones nuevas). Usar cuando el usuario pide «revisá la semana», «hacé la review semanal», «/revisar-semana», «cómo me fue esta semana», «qué me corregiste esta semana», «qué correcciones hubo», «las skills están bajando las correcciones?».
+name: weekly-reviewer
+description: Reviews a closed week of the planner and proposes adjustments based on logs and verifiable progress, with an audit of the user's corrections to the agents (counts by topic and by skill, trend, ones repeated although already written down, patches to skills and new lessons). Use when the user asks for "review the week", "do the weekly review", "/review-week", "how did my week go", "what did I correct you on this week", "what corrections were there", "are the skills bringing the corrections down?", "revisá la semana", "cómo me fue esta semana", "qué me corregiste esta semana".
 ---
 
-# Revisor semanal
+# Weekly reviewer
 
-Generá `reviews/YYYY-WW.md` con una lectura honesta de ejecución, goals y cierre de milestones.
+Generate `reviews/YYYY-WW.md` with an honest reading of execution, goals and milestone closings.
 
-Leé [docs/PROYECTOS.md](../../../docs/PROYECTOS.md) para interpretar proyectos, milestones, prioridades y estados.
+Read [docs/PROJECTS.md](../../../docs/PROJECTS.md) to interpret projects, milestones, priorities and statuses.
 
-## Fuentes
+## Sources
 
-Ejecutá `./scripts/drive-sync.sh pull`. Leé los siete días de `plans/*.json` y `log/*.json`, tasks/goals vigentes y las notas relacionadas mediante el slug de `nota:` y `viewer/vault-extractor.js`. Consultá el archivo de tareas para resolver IDs completados.
+Run `./scripts/drive-sync.sh pull`. Read the seven days of `plans/*.json` and `log/*.json`, current tasks/goals and the related notes through the slug in `note:` and `viewer/vault-extractor.js`. Check the task archive to resolve completed IDs.
 
-## Métricas con cobertura explícita
+## Metrics with explicit coverage
 
-Desde el tablero, `blocks[]` contiene sólo Calendar/buffers. El trabajo planeado vive en `must_dos[]` y `carriles[]` sin duración. Por eso:
+In the board, `blocks[]` contains only Calendar/buffers. Planned work lives in `must_dos[]` and `lanes[]`, without a duration. So:
 
-- `completion_rate`: calculalo sólo sobre ítems planeados con `task_id` que puedan vincularse inequívocamente con logs. Informá numerador, denominador y cobertura. Sin cobertura suficiente, no publiques un porcentaje total.
-- `plan vs real`: compará minutos sólo donde exista una estimación válida. No derives `planned_min` de Calendar ni inventes duración para carriles.
-- Calibración: informá por categoría cuando haya pares estimado/real; no recomiendes un factor escalar global.
-- Calendar prueba compromisos, no tasks cumplidas.
+- `completion_rate`: compute it only over planned items with a `task_id` that can be linked unambiguously to logs. Give numerator, denominator and coverage. Without enough coverage, don't publish a total percentage.
+- `plan vs actual`: compare minutes only where there is a valid estimate. Don't derive `planned_min` from Calendar or make up a duration for lanes.
+- Calibration: report by category when there are estimate/actual pairs; don't recommend a global scalar factor.
+- Calendar proves commitments, not completed tasks.
 
-El log real, la actividad vinculada a goals y el avance en `## Cierre` son las señales principales.
+The real log, the activity linked to goals and the progress in `## Closing` are the main signals.
 
-## Análisis
+## Analysis
 
-- Revisá toda `## Bandeja` y proponé su reparto en milestones existentes o nuevos con proyecto, prioridad y estado. El usuario confirma prioridades propuestas y cualquier nuevo `tengo que`. No escribas esos cambios desde esta skill: dejá las propuestas listas para `capturador`.
-- Contá milestones `tengo que` activos y en espera: tope 6. Si está excedido o se propone agregar uno sin lugar, pedí al usuario cuál baja; no lo decidas por actividad, carga o goal.
-- Revisá las esperas de cualquier prioridad, de milestone (`estado:`) y de tarea (`— esperando a <quién> (<qué>) desde YYYY-MM-DD` en su línea): con más de 14 días desde esa fecha, señalá quién/qué falta y proponé un reclamo o decisión. Si falta fecha, reportá `desde: sin dato`, sin inferir antigüedad. Los bloqueos con fecha dura merecen alerta aunque tengan menos de dos semanas.
-- Horas y resultados por goal con vínculo verificable; declaralos sin actividad cuando corresponda.
-- Distribución por día/categoría sólo si el patrón tiene base suficiente.
-- Para cada milestone cerrable: ítems que avanzaron, mínimo restante y posible scope creep.
-- Un milestone sin tareas abiertas: si cumplió su `cierra cuando:`, lo archiva `archivador` sin preguntar; si no, proponé decidir cierre o próxima acción nueva, sin cerrarlo por ausencia de tareas.
-- Una corrección del usuario prevalece. No resucites trabajo declarado hecho ni conviertas planes en logros.
-- La verificación tarea por tarea la hace `limpieza-semanal` (domingos, `reviews/limpieza-semanal-*.md`). Si la última está sin aplicar, decilo; no repitas ese trabajo acá.
+- Go over all of `## Unsorted` and propose how to spread it across existing or new milestones, with project, priority and status. The user confirms proposed priorities and any new `must`. Don't write those changes from this skill: leave the proposals ready for `capturer`.
+- Count active and waiting `must` milestones: cap of 6. If it is exceeded, or you propose adding one without room, ask the user which one comes down; don't decide it by activity, load or goal.
+- Go over the waits of any priority, on milestones (`status:`) and on tasks (`— waiting on <who> (<what>) since YYYY-MM-DD` on their line): more than 14 days after that date, point out who/what is missing and propose chasing it or making a decision. If the date is missing, report `since: unknown`, without inferring how old it is. Blockers with a hard date deserve an alert even if they are less than two weeks old.
+- Hours and results per goal with a verifiable link; say they had no activity when that is the case.
+- Distribution by day/category only if the pattern has enough basis.
+- For each milestone that can close: items that moved forward, the minimum left and possible scope creep.
+- A milestone with no open tasks: if it met its `closes when:`, `archiver` archives it without asking; if not, propose deciding between closing it and a new next action, without closing it for lack of tasks.
+- A correction from the user wins. Don't bring back work declared done or turn plans into achievements.
+- The task-by-task check is done by `weekly-cleanup` (Sundays, `reviews/weekly-cleanup-*.md`). If the latest hasn't been applied, say so; don't repeat that work here.
 
-## Correcciones de la semana
+## Corrections of the week
 
-Sólo si `## Herramientas propias` de `state/context.md` define un auditor de correcciones (un script que lee las sesiones de la semana y cuenta qué les corrigió el usuario a los agentes). Si no hay, omití esta sección. Antes de escribir la review, corré su comando (un `claude -p` por semana; tarda unos minutos):
+Only if `## Own tools` in `state/context.md` defines a corrections auditor (a script that reads the week's sessions and counts what the user corrected the agents on). If there isn't one, leave this section out. Before writing the review, run its command (one `claude -p` per week; it takes a few minutes), with the flags given there or in its `--help`:
 
 ```bash
-caffeinate -i python3 <auditar.py> --semana <YYYY-WW> --salida <repo>/reviews/
+caffeinate -i python3 <auditor.py> <week flag> <YYYY-WW> <output flag> <repo>/reviews/
 ```
 
-`<YYYY-WW>` es la semana cerrada que se revisa (lunes a domingo, ISO); un lunes es la anterior, no la que empieza. `<repo>` es la raíz de este repo (absoluta). Deja `reviews/correcciones-YYYY-WW.md` y `.json`; la tendencia sale de los `.json` de semanas anteriores en `reviews/`. Si sale ≠ 0, no inventes la sección: escribí la review sin ella y decí que la auditoría falló, con el error.
+`<YYYY-WW>` is the closed week under review (Monday to Sunday, ISO); on a Monday it is the previous one, not the one starting. `<repo>` is the root of this repo (absolute). It leaves a `.md` and a `.json` for the week in `reviews/` (`corrections-YYYY-WW`, or the name the auditor uses); the trend comes from the `.json` files of earlier weeks in `reviews/`. If it exits ≠ 0, don't make the section up: write the review without it and say that the audit failed, with the error.
 
-En `reviews/YYYY-WW.md` sumá la sección `## Correcciones de la semana`, copiada del `.md` de la auditoría, sin reescribir los números:
+In `reviews/YYYY-WW.md` add the section `## Corrections of the week`, copied from the audit's `.md`, without rewriting the numbers:
 
-- Los conteos por tema y por skill con la tendencia contra las semanas anteriores.
-- Las repetidas pese a estar escritas (candidatas a guarda), con el archivo y renglón donde ya estaba la regla.
-- Los parches propuestos (`skills/<x>/SKILL.md:NN` y el texto nuevo); los marcados con ⚠ van como «a revisar».
-- Las lecciones nuevas propuestas (archivo y regla).
-- El enlace al completo: `[correcciones-YYYY-WW](correcciones-YYYY-WW.md)`.
+- The counts by topic and by skill, with the trend against earlier weeks.
+- The ones repeated although already written down (candidates for a guard), with the file and line where the rule already was.
+- The proposed patches (`skills/<x>/SKILL.md:NN` and the new text); the ones marked with ⚠ go in as "to review".
+- The new lessons proposed (file and rule).
+- The link to the full audit: `[corrections-YYYY-WW](corrections-YYYY-WW.md)`, with the name of the file it left.
 
 ## Output
 
-Usá frontmatter `tipo: review`, `capa: fecha`, período ISO, hallazgos cuantificados con sus límites y sugerencias accionables. Wikilinks sólo a módulos/temas/goals existentes; nunca a tasks o fechas. Footer: `**Módulos tocados:**` con módulos únicos derivados de planes/logs vinculados.
+Use the frontmatter `kind: review`, `layer: date`, the ISO period, quantified findings with their limits and actionable suggestions. Wikilinks only to existing modules/topics/goals; never to tasks or dates. Footer: `**Modules touched:**` with unique modules derived from linked plans/logs.
 
-No edites goals ni tasks desde esta skill. Ejecutá `./scripts/drive-sync.sh push` después de escribir la review.
+Don't edit goals or tasks from this skill. Run `./scripts/drive-sync.sh push` after writing the review.
 
-Al cerrar, ofrecele al usuario registrar las lecciones nuevas en `~/second-brain/Brain/Lessons/` (las escribís sólo con su OK) y aclarale que los parches a skills son propuestas: los aplica otra tarea con el OK del usuario, no esta review.
+When you finish, offer to record the new lessons in `~/second-brain/Brain/Lessons/` (you write them only with the user's OK) and make clear that the patches to skills are proposals: another task applies them with the user's OK, not this review.

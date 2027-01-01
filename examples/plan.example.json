@@ -2,7 +2,7 @@
   "date": "2026-11-04",
   "generated_at": "2026-11-04T07:15:00-03:00",
   "categories": {
-    "carrera": "#f59e0b",
+    "career": "#f59e0b",
     "personal": "#a78bfa",
     "calendar": "#94a3b8",
     "buffer": "#e5e7eb"
@@ -13,8 +13,8 @@
       "end": "13:00",
       "type": "calendar",
       "category": "calendar",
-      "title": "Turno en el mostrador",
-      "id": "calendar-mostrador",
+      "title": "Shift at the counter",
+      "id": "calendar-counter",
       "attention": "passive",
       "source": "context.md"
     },
@@ -23,34 +23,34 @@
       "end": "13:30",
       "type": "buffer",
       "category": "buffer",
-      "title": "Buffer / almuerzo",
+      "title": "Buffer / lunch",
       "source": "context.md"
     }
   ],
   "must_dos": [
     {
-      "title": "Arreglar el sistema que duplica tickets",
-      "task_id": "ferr-ventas-pos",
-      "module": "ferr-ventas",
+      "title": "Fix the system that duplicates receipts",
+      "task_id": "store-sales-pos",
+      "module": "store-sales",
       "deadline": "2026-11-06",
-      "why": "Próxima acción del milestone Corregir los tickets duplicados (ms-tickets), tengo que activo; vence en 2 días. La acción y el vencimiento se muestran una sola vez."
+      "why": "Next action of the milestone Fix the duplicate receipts (ms-receipts), an active must; due in 2 days. The action and the due date are shown only once."
     },
     {
-      "title": "[Hábito] Revisar el mail del local",
-      "why": "Hábito diario de context.md"
+      "title": "[Habit] Check the store's email",
+      "why": "Daily habit from context.md"
     }
   ],
-  "carriles": [],
-  "alertas": [
+  "lanes": [],
+  "alerts": [
     {
-      "kind": "bloqueador",
-      "text": "Renovar la habilitación (ms-habilitacion), tengo que: esperando a la gestoría (comprobante del trámite) desde 2026-10-15; venció 2026-11-03. Reclamar el comprobante a la gestoría para destrabar la presentación."
+      "kind": "blocker",
+      "text": "Renew the permit (ms-permit), must: waiting on the permit agency (proof of filing) since 2026-10-15; was due 2026-11-03. Chase the agency for the proof to unblock the filing."
     }
   ],
-  "proximos_anclas": [],
+  "upcoming": [],
   "deferred": [],
   "strategic_recommendations": [],
   "calibration_notes": [
-    "Sin pares estimado/real observados suficientes; no se aplica factor."
+    "Not enough observed estimate/actual pairs; no factor is applied."
   ]
 }

@@ -1,85 +1,85 @@
-# Contexto
+# Context
 
-## Calendarios
+## Calendars
 
-Los que lee el planner, con su nombre exacto en Google Calendar:
+The ones the planner reads, with their exact name in Google Calendar:
 
-- `vos@example.com`: propio.
-- `Local`: propio (turnos y proveedores).
-- `Equipo`: de equipo. Un evento es tuyo sólo si figurás como invitado.
+- `you@example.com`: your own.
+- `Store`: your own (shifts and suppliers).
+- `Team`: a team's. An event is yours only if you are listed as a guest.
 
-## Lugar y zona horaria
+## Place and time zone
 
-- Montevideo, America/Montevideo. La semana se muestra con esta hora.
+- Montevideo, America/Montevideo. The week is shown in this time.
 
-## Herramientas propias
+## Own tools
 
-- _ninguna_
+- _none_
 
-## Recurrentes (clases / reuniones / no negociables)
+## Recurring (classes / meetings / non-negotiables)
 
-Anotá `(attention: full | partial | passive)` después del título si querés que el planner pueda meter tareas concurrentes:
-- **full** (default): atención total, no concurrente.
-- **partial**: podés hacer admin/shallow al mismo tiempo.
-- **passive**: podés hacer cualquier cosa al mismo tiempo (incluso deep work).
+Write `(attention: full | partial | passive)` after the title if you want the planner to be able to add concurrent tasks:
+- **full** (default): full attention, nothing concurrent.
+- **partial**: you can do admin/shallow work at the same time.
+- **passive**: you can do anything at the same time (even deep work).
 
-- Lunes 11:00–13:00: Turno en el mostrador de la ferretería (attention: passive)
-- Miércoles 11:00–13:00: Turno en el mostrador de la ferretería (attention: passive)
-- Martes 18:00–19:00: Clase de spinning que doy (attention: full)
-- Jueves 18:00–19:00: Clase de spinning que doy (attention: full)
-- Viernes 09:00–10:00: Reunión con proveedores (attention: partial)
+- Monday 11:00–13:00: Shift at the hardware store's counter (attention: passive)
+- Wednesday 11:00–13:00: Shift at the hardware store's counter (attention: passive)
+- Tuesday 18:00–19:00: Spinning class I teach (attention: full)
+- Thursday 18:00–19:00: Spinning class I teach (attention: full)
+- Friday 09:00–10:00: Meeting with suppliers (attention: partial)
 
-## Hábitos diarios
+## Daily habits
 
-- Revisar el mail del local.
+- Check the store's email.
 
-Estos ítems aparecen todos los días en MUST-DO como hábitos, sin convertirse en tareas ni consumir el tope de milestones.
+These items show up every day in MUST-DO as habits, without becoming tasks or counting toward the cap of milestones.
 
-## Ventanas de energía
+## Energy windows
 
-- **Mañanas (08:00–11:00)**: alta energía, ideal para deep work / código complejo / estudio.
-- **Mediodía (13:00–14:00)**: comida, evitar agendar.
-- **Tarde (14:00–17:00)**: energía media. Ok para shallow work, code review, escritura.
-- **Tarde-noche (17:00–20:00)**: energía baja. Admin, lectura, planning.
-- **Noche (20:00+)**: descanso. Nada de trabajo si se puede evitar.
+- **Mornings (08:00–11:00)**: high energy, ideal for deep work / complex code / studying.
+- **Midday (13:00–14:00)**: lunch, avoid scheduling.
+- **Afternoon (14:00–17:00)**: medium energy. Fine for shallow work, code review, writing.
+- **Early evening (17:00–20:00)**: low energy. Admin, reading, planning.
+- **Night (20:00+)**: rest. No work if it can be avoided.
 
-## Calibración
+## Calibration
 
-Cuánto se estira o se achica lo estimado, por tipo de trabajo. Es la guía mientras `scripts/calibration.js` no tenga datos suficientes:
+How much an estimate stretches or shrinks, by type of work. It is the guide until `scripts/calibration.js` has enough data:
 
-- Cosas del local que ya hice mil veces: ~0.8x.
-- Lo que hago por primera vez: ~2x.
-- Trámites: ~1.5x.
+- Store things I've done a thousand times: ~0.8x.
+- What I do for the first time: ~2x.
+- Paperwork: ~1.5x.
 
-## Panorama
+## Overview
 
-Lo que la skill `panorama` tiene que saber de vos:
+What the `overview` skill has to know about you:
 
-- No se abre ni se cuenta: el grupo de la familia y las cuentas del local.
-- Los turnos del mostrador son fijos: van en una línea, no uno por día.
+- Not opened or reported: the family group and the store's accounts.
+- The counter shifts are fixed: they go in one line, not one per day.
 
-## Entrada
+## Intake
 
-Lo que la skill `entrada` tiene que saber de vos:
+What the `intake` skill has to know about you:
 
-- Mail: `vos@example.com`, por el conector de Gmail.
-- No se guardan los pedidos de clientes del mostrador: se llevan en el cuaderno del local.
+- Mail: `you@example.com`, through the Gmail connector.
+- Customer orders at the counter aren't saved: they go in the store's notebook.
 
-## Reuniones
+## Meetings
 
-Lo que la skill `yogurt-os` tiene que saber de vos:
+What the `yogurt-os` skill has to know about you:
 
-- Carpetas en la app: Proveedores, Clases.
-- La transcripción escribe mal: «Mar y Sol» es la distribuidora Marisol.
+- Folders in the app: Suppliers, Classes.
+- The transcription gets it wrong: "Mary Sol" is the distributor Marisol.
 
-## Días cortos
+## Short days
 
-- Sábados: el local cierra a las 13:00, tarde libre.
-- Domingos: solo planning + revisión semanal, no trabajo deep.
+- Saturdays: the store closes at 13:00, free afternoon.
+- Sundays: only planning + weekly review, no deep work.
 
-## Otros
+## Other
 
-- Horas disponibles efectivas por día: ~5h (descontando clases, transición, comidas).
-- Buffer mínimo entre bloques: 15min.
-- Ningún bloque > 3h sin pausa.
-- Si un día no alcanza: lo que no vence pasa al día siguiente.
+- Effective hours available per day: ~5h (not counting classes, transitions, meals).
+- Minimum buffer between blocks: 15min.
+- No block > 3h without a break.
+- If a day isn't enough: what isn't due moves to the next day.

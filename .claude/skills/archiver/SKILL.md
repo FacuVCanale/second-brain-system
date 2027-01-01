@@ -1,57 +1,57 @@
 ---
-name: archivador
-description: Archiva tareas y milestones cerrados y resuelve estados partial/deferred del planner. Usá al ejecutar /archivar o como preparación de /plan-hoy.
+name: archiver
+description: Archives closed tasks and milestones and resolves the planner's partial/deferred states. Use when running /archive, when the user says "archive what's done" or "archivá lo que ya hice", or as preparation for /plan-today.
 ---
 
-# Archivador
+# Archiver
 
-Mantené milestones y tareas vigentes según [docs/PROYECTOS.md](../../../docs/PROYECTOS.md). Archivá lo cerrado, conservá lo pausado como trabajo vivo y no resucites tareas que el usuario declaró hechas.
+Keep the current milestones and tasks as [docs/PROJECTS.md](../../../docs/PROJECTS.md) says. Archive what is closed, keep what is paused as live work, and don't bring back tasks the user declared done.
 
-## Alcance
+## Scope
 
-- Lee `state/tasks.md`, `state/tasks-archive.md`, `state/tasks-pausadas.md` y el log de ayer.
-- Escribe sólo esos archivos de tasks y las secciones derivadas `## Tasks activas`/`status` de las notas del vault afectadas.
-- Nunca modifica `log/*.json` ni `Brain/Conventions/`.
-- En el flujo operacional, `./scripts/drive-sync.sh pull` va antes de leer y `push` después de terminar.
+- Reads `state/tasks.md`, `state/tasks-archive.md`, `state/tasks-paused.md` and yesterday's log.
+- Writes only those task files and the derived `## Active tasks`/`status` sections of the vault notes affected.
+- Never changes `log/*.json` or `Brain/Conventions/`.
+- In the operational flow, `./scripts/drive-sync.sh pull` goes before reading and `push` after finishing.
 
-## Reconciliación
+## Reconciliation
 
-La actualización más nueva y explícita del usuario prevalece. Una task `[x]` o una confirmación explícita del usuario habilitan su archivo. También la habilita la evidencia de que se entregó, en su fuente (el archivo entregado o el commit en el repo, el `## Cierre` de la nota, el mail enviado), citada en el reporte; un `done` del log solo sigue siendo discrepancia. Un log `done` sobre una task todavía `[ ]` es una discrepancia a resolver; un evento de Calendar prueba un compromiso, no que una tarea se hizo. Si el usuario dice que algo ya está hecho, no crees una task de “verificarlo” ni lo devuelvas al backlog.
+The user's newest, most explicit update wins. A `[x]` task or an explicit confirmation from the user allows archiving it. So does evidence that it was delivered, in its source (the file delivered or the commit in the repo, the note's `## Closing`, the email sent), cited in the report; a `done` in the log alone is still a discrepancy. A `done` log entry on a task that is still `[ ]` is a discrepancy to resolve; a Calendar event proves a commitment, not that a task got done. If the user says something is already done, don't create a task to "check it" or put it back in the backlog.
 
-Toda edición es un delta: preservá tasks y secciones no mencionadas. Sólo retires una task activa si está cerrada, el usuario decide dropearla o autoriza pausarla.
+Every edit is a delta: keep the tasks and sections it doesn't mention. Only remove an active task if it is closed, the user decides to drop it or authorizes pausing it.
 
-## Modo silent
+## Silent mode
 
-Si el usuario pasa `silent` o ya configuró no interrumpir el prepaso del planner, archivá sólo cierres ya autorizados (`[x]`, confirmación explícita vigente, evidencia de entrega en su fuente, o un milestone sin tareas abiertas que cumplió su `cierra cuando:`). No preguntes ni decidas sobre discrepancias log/tasks o partial/deferred: conservalas y reportalas pendientes. Sin esa elección, usá el flujo completo.
+If the user passes `silent` or has already set the planner's preparation step not to interrupt, archive only closings that are already authorized (`[x]`, an explicit confirmation that still holds, evidence of delivery in its source, or a milestone with no open tasks that met its `closes when:`). Don't ask or decide about log/tasks discrepancies or partial/deferred: leave them as they are and report them as pending. Without that choice, use the full flow.
 
-## Flujo
+## Flow
 
-1. Archivá las tasks ya `[x]`. Si el usuario confirmó inequívocamente un cierre por ID, podés marcarlo `[x]` y archivarlo sin reconfirmar, respetando cualquier reapertura más reciente. Si sólo el log dice `done` y tasks sigue `[ ]`, pedí una decisión antes de marcar o archivar; mientras esté pendiente, excluí esa discrepancia de las recomendaciones de trabajo para no resucitarla.
-2. Append a `state/tasks-archive.md` bajo `## Archivado YYYY-MM-DD`, conservando cada línea completa e identificando proyecto y milestone (ID, metadata y `nota:`) para resolver su pertenencia histórica.
-3. Quitá únicamente esas líneas de `tasks.md`. Si la tarea hecha era la `próxima:`, resolvé la siguiente acción con el usuario; no dejes una próxima ya cumplida. Si no hay tareas abiertas y se cumplió su `cierra cuando:` («rendí el examen»), archivá el milestone sin preguntar y contalo en una línea. Si se cumplió pero le quedan tareas abiertas, proponé el cierre con la evidencia. Si no está claro que se cumplió, preguntá si se cierra o tiene una próxima acción nueva. Si elige continuar, escribí la próxima y su tarea abierta; si confirma cierre, archivá el milestone entero con encabezado, metadata (`estado: cerrado`) y tareas restantes. No archives el milestone sólo porque se quedó sin tareas. En modo silent, si no está claro que se cumplió o le quedan tareas abiertas, conservá el milestone y reportá esa decisión pendiente.
-4. Revisá el log de ayer. Para cada `partial`/`deferred` que todavía exista activa, pedí una sola decisión: mantener, cambiar deadline, dividir o dropear. No preguntes por ad-hoc o tasks ya archivadas.
-5. Regenerá entera `## Tasks activas` de cada nota afectada desde todos los milestones de `tasks.md` cuya `nota:` apunta a su slug: nombre, prioridad y estado por milestone, con sus tareas abiertas debajo. Si falta el vínculo (`nota: —`), no inventes una nota ni un mapping.
-6. La nota sigue `active` mientras tenga milestones vivos asociados. Sin ellos, `status: cerrado` requiere todos cerrados (por cumplir su `cierra cuando:` o por el usuario) y todo `## Cierre` completo; en otro caso `status: dormido`. El checklist de la nota no bloquea un archivo de milestone que el usuario confirmó. Conservá las notas y los encabezados de proyectos vacíos.
+1. Archive the tasks already marked `[x]`. If the user unambiguously confirmed a closing by ID, you can mark it `[x]` and archive it without confirming again, respecting any more recent reopening. If only the log says `done` and tasks still has `[ ]`, ask for a decision before marking or archiving; while it is pending, leave that discrepancy out of the work recommendations so as not to bring it back.
+2. Append to `state/tasks-archive.md` under `## Archived YYYY-MM-DD`, keeping each line complete and identifying the project and milestone (ID, metadata and `note:`) so its historical home can be resolved.
+3. Remove only those lines from `tasks.md`. If the finished task was the `next:`, settle the following action with the user; don't leave a next action that is already done. If there are no open tasks and its `closes when:` was met ("I took the exam"), archive the milestone without asking and report it in one line. If it was met but still has open tasks, propose the closing with the evidence. If it isn't clear that it was met, ask whether it is closed or has a new next action. If the user chooses to continue, write the next action and its open task; if they confirm the closing, archive the whole milestone with its heading, metadata (`status: closed`) and remaining tasks. Don't archive the milestone just because it ran out of tasks. In silent mode, if it isn't clear that it was met or it still has open tasks, keep the milestone and report that decision as pending.
+4. Go over yesterday's log. For each `partial`/`deferred` that is still active, ask for a single decision: keep, change the deadline, split or drop. Don't ask about ad-hoc work or tasks already archived.
+5. Regenerate the whole `## Active tasks` of each affected note from all the milestones in `tasks.md` whose `note:` points to its slug: name, priority and status per milestone, with its open tasks below. If the link is missing (`note: —`), don't make up a note or a mapping.
+6. The note stays `active` while it has live milestones associated. Without them, `status: closed` requires all of them closed (by meeting their `closes when:` or by the user) and the whole `## Closing` complete; otherwise `status: dormant`. The note's checklist doesn't block archiving a milestone the user confirmed. Keep the notes and the headings of empty projects.
 
-Al resolver una transición a espera, escribí en metadata `estado: esperando a <quién> (<qué>) desde YYYY-MM-DD` con la fecha local de la transición. Conservá la fecha de una espera que continúa; si falta su inicio histórico, no lo inventes y reportá `desde: sin dato`. La espera de una sola tarea va en su línea, y `cierra cuando:` se conserva al archivar o pausar, según `PROYECTOS.md`.
+When something moves to waiting, write `status: waiting on <who> (<what>) since YYYY-MM-DD` in the metadata, with the local date of that change. Keep the date of a wait that continues; if its historical start is missing, don't make it up and report `since: unknown`. A wait that belongs to a single task goes on its line, and `closes when:` is kept when archiving or pausing, as `PROJECTS.md` says.
 
-Al dropear, archivá como `[DROP]` con fecha ISO y motivo del usuario. Si una nota del vault no existe, reportala pero no la crees desde esta skill.
+When dropping, archive as `[DROP]` with an ISO date and the user's reason. If a vault note doesn't exist, report it but don't create it from this skill.
 
-## Tasks pausadas
+## Paused tasks
 
-`state/tasks-pausadas.md` guarda milestones completos en `estado: pausado`. Pausar y despausar requiere pedido o confirmación explícita del usuario.
+`state/tasks-paused.md` holds whole milestones with `status: paused`. Pausing and unpausing requires an explicit request or confirmation from the user.
 
-- Al pausar, mové encabezado, metadata, próxima acción y tareas bajo su proyecto, conservando IDs, prioridad y `nota:`. Registrá motivo, fecha y condición de reactivación en la nota del vault mediante captura si requiere escritura fuera de este alcance; no alargues las tareas con historia.
-- Al despausar, devolvé el milestone entero a su proyecto con estado activo o espera confirmada, reordenado por prioridad/fecha. Si volvería como `tengo que`, revalidá el tope de 6 y preguntá cuál baja si no hay lugar.
-- El planner diario no usa este archivo como backlog.
-- Si una condición parece cumplida, avisá; no muevas la task solo.
+- When pausing, move the heading, metadata, next action and tasks under their project, keeping IDs, priority and `note:`. Record the reason, date and condition for reactivating it in the vault note, through a capture if it requires writing outside this scope; don't lengthen the tasks with history.
+- When unpausing, return the whole milestone to its project with an active status or a confirmed wait, reordered by priority/date. If it would come back as `must`, check the cap of 6 again and ask which one comes down if there is no room.
+- The daily planner doesn't use this file as a backlog.
+- If a condition seems to be met, say so; don't move the task on your own.
 
-## Invariantes
+## Invariants
 
-- `tasks-archive.md` es append-only. Un ID duplicado se agrega y se reporta; no se reescribe historia.
-- Una task activa nunca se borra sin decisión del usuario.
-- Una dependencia abierta no impide archivar una task marcada `[x]`.
-- Para una partial con sesiones anteriores, sumá el contexto temporal al preguntar.
-- Usá fecha local America/Argentina/Buenos_Aires y formato ISO.
+- `tasks-archive.md` is append-only. A duplicate ID is added and reported; history isn't rewritten.
+- An active task is never deleted without a decision from the user.
+- An open dependency doesn't prevent archiving a task marked `[x]`.
+- For a partial with earlier sessions, add the time context when asking.
+- Use the local date in America/Argentina/Buenos_Aires and ISO format.
 
-Reportá IDs archivados, decisiones sobre partial/deferred, módulos actualizados y cualquier nota del vault faltante.
+Report the IDs archived, the decisions on partial/deferred, the modules updated and any missing vault note.

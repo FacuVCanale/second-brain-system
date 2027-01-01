@@ -1,16 +1,18 @@
-// vault-extractor.js — lee el ESTADO DE CONOCIMIENTO desde el vault (~/second-brain/Projects).
+// vault-extractor.js: reads the STATE OF KNOWLEDGE from the vault (~/second-brain/Projects).
 //
-// Es el "extractor de salida" del hub: dado un `module` slug, devuelve el estado del proyecto
-// (## Estado actual, ## Cierre como checklist, ## Aprendizajes) + relaciones del frontmatter.
-// Lo consumen planner-diario, revisor-*, y cualquier app (viewer, etc.). Funciones puras, sin estado,
-// al estilo de viewer/log-utils.js. El vault es la fuente de verdad; el planner sólo lee acá.
+// It is the hub's "output extractor": given a `module` slug, it returns the state of the project
+// (## Current state, ## Closing as a checklist, ## Learnings) + the relations in the frontmatter.
+// The headings, the status and the context can be in any of the words vocabulary.json accepts; they come out in English.
+// Used by daily-planner, the reviewers, and any app (viewer, etc.). Pure functions, no state,
+// in the style of viewer/log-utils.js. The vault is the source of truth; the planner only reads here.
 //
-// CLI:  node viewer/vault-extractor.js <moduleSlug>   -> JSON del módulo
-//       node viewer/vault-extractor.js                -> lista de proyectos activos
+// CLI:  node viewer/vault-extractor.js <moduleSlug>   -> JSON of the module
+//       node viewer/vault-extractor.js                -> list of active projects
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { canon } = require('./vocabulary');
 
 const VAULT = process.env.VAULT_DIR || path.join(os.homedir(), 'second-brain');
 const PROJECTS = path.join(VAULT, 'Projects');
@@ -26,9 +28,9 @@ function walk(dir) {
   return out;
 }
 
-// Parser de frontmatter YAML simple. Soporta escalares, listas inline [a, b], listas
-// multilínea (formato "Properties" de Obsidian: `key:` seguido de `  - item`) y block
-// scalars (`key: >-` / `|`, que Obsidian genera al envolver un summary largo).
+// Simple YAML frontmatter parser. Supports scalars, inline lists [a, b], multiline
+// lists (Obsidian's "Properties" format: `key:` followed by `  - item`) and block
+// scalars (`key: >-` / `|`, which Obsidian generates when it wraps a long summary).
 const unquote = (s) => s.trim().replace(/^["']|["']$/g, '');
 function parseNote(file) {
   const raw = fs.readFileSync(file, 'utf8');
@@ -38,10 +40,10 @@ function parseNote(file) {
   if (m) {
     body = m[2];
     let curKey = null;
-    let block = null;   // { key, fold } mientras se acumula un block scalar
+    let block = null;   // { key, fold } while a block scalar is being collected
     for (const line of m[1].split('\n')) {
       if (block) {
-        // El bloque sigue mientras la línea esté indentada o vacía.
+        // The block goes on while the line is indented or empty.
         if (line.trim() === '' || /^\s/.test(line)) { block.lines.push(line.trim()); continue; }
         fm[block.key] = block.fold ? block.lines.join(' ').trim() : block.lines.join('\n').trim();
         block = null;
@@ -53,23 +55,23 @@ function parseNote(file) {
       const key = kv[1];
       const v = kv[2].trim();
       if (/^[>|][-+]?$/.test(v)) { block = { key, fold: v[0] === '>', lines: [] }; curKey = null; }  // block scalar
-      else if (v === '') { fm[key] = []; curKey = key; }      // posible lista multilínea
-      else if (v.startsWith('[') && v.endsWith(']')) {        // lista inline
+      else if (v === '') { fm[key] = []; curKey = key; }      // possible multiline list
+      else if (v.startsWith('[') && v.endsWith(']')) {        // inline list
         fm[key] = v.slice(1, -1).split(',').map(unquote).filter(Boolean); curKey = null;
-      } else { fm[key] = unquote(v); curKey = null; }         // escalar
+      } else { fm[key] = unquote(v); curKey = null; }         // scalar
     }
     if (block) fm[block.key] = block.fold ? block.lines.join(' ').trim() : block.lines.join('\n').trim();
   }
   return { fm, body };
 }
 
-// Devuelve { 'Estado actual': '...', 'Cierre': '...', ... } a partir de los `## headings`.
+// Returns { 'Current state': '...', 'Closing': '...', ... } from the `## headings`.
 function sections(body) {
   const out = {};
   const re = /^##\s+(.+)$/gm;
   const marks = [];
   let m;
-  while ((m = re.exec(body))) marks.push({ title: m[1].trim(), start: m.index, contentStart: m.index + m[0].length });
+  while ((m = re.exec(body))) marks.push({ title: canon('vault', m[1].trim()), start: m.index, contentStart: m.index + m[0].length });
   for (let i = 0; i < marks.length; i++) {
     const end = i + 1 < marks.length ? marks[i + 1].start : body.length;
     out[marks[i].title] = body.slice(marks[i].contentStart, end).trim();
@@ -84,43 +86,47 @@ function parseChecklist(text) {
     .map(l => ({ done: /^\s*- \[[xX]\]/.test(l), text: l.replace(/^\s*- \[[ xX]\]\s*/, '').trim() }));
 }
 
-// Localiza la nota-proyecto por su `module` slug (robusto al nombre de la carpeta de contexto).
+// Finds the project note by its `module` slug (whatever the context folder is called).
 function findProjectNote(moduleSlug) {
   return walk(PROJECTS).find(f => path.basename(f, '.md') === moduleSlug) || null;
 }
 
-// Estado completo de un módulo, listo para que el planner decida.
+// The closed lists of the frontmatter, in English. A note can have several contexts.
+const statusOf = (fm) => canon('vault', fm.status || 'active');
+const contextOf = (fm) => (Array.isArray(fm.context) ? fm.context.map((c) => canon('vault_context', c)) : canon('vault_context', fm.context || ''));
+
+// Full state of a module, ready for the planner to decide.
 function extractModuleState(moduleSlug) {
   const file = findProjectNote(moduleSlug);
   if (!file) return null;
   const { fm, body } = parseNote(file);
   const sec = sections(body);
-  const cierre = parseChecklist(sec['Cierre']);
+  const closing = parseChecklist(sec['Closing']);
   return {
     module: moduleSlug,
     file: path.relative(VAULT, file),
-    status: fm.status || 'active',
-    context: fm.context || '',
+    status: statusOf(fm),
+    context: contextOf(fm),
     summary: fm.summary || '',
     people: fm.people || [],
     companies: fm.companies || [],
     repos: fm.repos || [],
-    estado_actual: sec['Estado actual'] || '',
-    cierre: cierre,
-    cierre_pendiente: cierre.filter(i => !i.done).length,
-    cierre_total: cierre.length,
-    aprendizajes: sec['Aprendizajes'] || '',
+    current_state: sec['Current state'] || '',
+    closing: closing,
+    closing_pending: closing.filter(i => !i.done).length,
+    closing_total: closing.length,
+    learnings: sec['Learnings'] || '',
   };
 }
 
-// Lista de proyectos (para "¿qué está activo?"). filter: {status, context}.
+// List of projects (for "what is active?"). filter: {status, context}.
 function listProjects(filter = {}) {
   return walk(PROJECTS).map(f => {
     const { fm } = parseNote(f);
     return {
       module: path.basename(f, '.md'),
-      status: fm.status || 'active',
-      context: fm.context || '',
+      status: statusOf(fm),
+      context: contextOf(fm),
       summary: fm.summary || '',
       file: path.relative(VAULT, f),
     };

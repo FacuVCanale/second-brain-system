@@ -1,4 +1,4 @@
-<%* /* Empresa / institución (type: company). Entidad global. */ -%>
+<%* /* Company / institution (type: company). Global entity. */ -%>
 ---
 type: company
 aliases: []
@@ -14,15 +14,15 @@ tags: [company]
 ---
 # <% tp.file.title %>
 
-## Contexto
+## Context
 - 
 
-## Personas
+## People
 ```dataview
 LIST FROM "People" WHERE contains(company, this.file.link)
 ```
 
-## Proyectos
+## Projects
 ```dataview
 LIST FROM "Projects" WHERE contains(companies, this.file.link)
 ```

@@ -1,97 +1,98 @@
-# Reglas para Codex — second-brain-system
+# Rules for Codex: second-brain-system
 
-Este archivo adapta `CLAUDE.md` a Codex. Las referencias a slash commands corresponden a las skills de `.claude/skills/`, enlazadas en Codex con el prefijo `life-planner-` (un symlink por skill: `~/.codex/skills/life-planner-<skill>` a `.claude/skills/<skill>`).
+This file adapts `CLAUDE.md` to Codex. References to slash commands correspond to the skills in `.claude/skills/`, linked in Codex with the prefix `life-planner-` (one symlink per skill: `~/.codex/skills/life-planner-<skill>` to `.claude/skills/<skill>`).
 
-## Idioma, fechas y estado
+## Language, dates and state
 
-- Español rioplatense, voseo y tono directo.
-- Archivos: fechas ISO `YYYY-MM-DD`; zona de usuario America/Argentina/Buenos_Aires (UTC-3), aunque la máquina esté en otra zona.
-- La actualización más nueva y explícita del usuario prevalece. No resucites tareas declaradas hechas ni conviertas “verificar algo ya hecho” en una task nueva.
-- Una edición parcial es un delta: conservá ítems no mencionados. Si una incompatibilidad obliga a retirar algo, explicalo en una línea. Una variante no sobrescribe el artefacto vigente.
-- Separá hechos cumplidos, trabajo en curso y planes. Calendar prueba un compromiso, no por sí solo que una tarea se completó.
+- Answer in the language the user writes in, in a direct tone.
+- Write in the words the file already uses. A new file is in English; one that already says `prioridad:` or `## Estado actual` stays in Spanish, and the scripts read both (`vocabulary.json`; the rule is in [docs/PROJECTS.md](docs/PROJECTS.md)).
+- Files: ISO dates `YYYY-MM-DD`; the user's time zone is America/Argentina/Buenos_Aires (UTC-3), even if the machine is in another one.
+- The user's newest, most explicit update wins. Don't bring back tasks declared done or turn "check something already done" into a new task.
+- A partial edit is a delta: keep the items it doesn't mention. If an incompatibility forces you to remove something, explain it in one line. A variant doesn't overwrite the current artifact.
+- Keep facts accomplished, work in progress and plans apart. Calendar proves a commitment, not by itself that a task was completed.
 
-## Data operacional y Drive
+## Operational data and Drive
 
-`state/`, `plans/`, `log/` y `reviews/` no están en git; sincronizan por Google Drive (sin Drive, `"drive": false` en `state/config.json` y el script no hace nada).
+`state/`, `plans/`, `log/` and `reviews/` are not in git; they sync through Google Drive (without Drive, `"drive": false` in `state/config.json` and the script does nothing).
 
-Todo workflow que lea o escriba esa data ejecuta:
+Every workflow that reads or writes that data runs:
 
 1. `./scripts/drive-sync.sh pull`
-2. operación completa
+2. the whole operation
 3. `./scripts/drive-sync.sh push`
 
-No omitas el push después de una escritura. Para ver el planner en Obsidian, `~/second-brain/life-planner` apunta a este repo.
+Don't skip the push after a write. To see the planner in Obsidian, `~/second-brain/life-planner` points to this repo.
 
-## Lo que es del usuario no va en el repo
+## What belongs to the user doesn't go in the repo
 
-El repo es público. Nombres propios, proyectos, clientes, calendarios, lugares, rutas y comercios van en `state/`:
+The repo is public. Proper names, projects, clients, calendars, places, paths and shops go in `state/`:
 
-- `state/context.md`, lo que leen las skills: `## Calendarios`, `## Lugar y zona horaria`, `## Hábitos diarios`,
-  `## Herramientas propias`, `## Panorama`, `## Entrada`, `## Reuniones`.
-- `state/config.json`, lo que leen los scripts: categorías por módulo, si se usa Drive y zona de la limpieza semanal. Formato en
+- `state/context.md`, what the skills read: `## Calendars`, `## Place and time zone`, `## Daily habits`,
+  `## Own tools`, `## Overview`, `## Intake`, `## Meetings`.
+- `state/config.json`, what the scripts read: categories by module, whether Drive is used and the time zone of the weekly cleanup. Format in
   `examples/config.example.json`.
-- `state/chats.txt`: los chats que `entrada` y `panorama` pueden abrir, uno por línea (`JID | nombre`). Opcional.
-- `state/repo-map.json`: repos, módulos y mails de autor para el logueo desde git. Formato en `examples/repo-map.example.json`.
+- `state/chats.txt`: the chats that `intake` and `overview` may open, one per line (`JID | name`). Optional.
+- `state/repo-map.json`: repos, modules and author emails for logging from git. Format in `examples/repo-map.example.json`.
 
-En código, skills, docs y tests, los ejemplos usan un elenco inventado (Aurora, Faro, Acme Corp, Ana Pérez; en `examples/`, alguien con una ferretería). Un commit
-en `main` es una publicación: antes de commitear se relee el diff buscando datos reales.
+In code, skills, docs and tests, the examples use an invented cast (Aurora, Faro, Acme Corp, Ana Pérez; in `examples/`, someone with a hardware store). A commit
+on `main` is a publication: before committing, reread the diff looking for real data.
 
-## Write-set por workflow
+## Write-set per workflow
 
-| Skill | Lee | Escribe |
+| Skill | Reads | Writes |
 |---|---|---|
-| onboarding | `state/*.md` | `state/context.md`, `goals.md`, `tasks.md`, `config.json`, `repo-map.json`, `chats.txt`; el vault de arranque y `~/.claude`, con `scripts/setup.py` y el sí del usuario |
-| archivador | tasks, archive, pausadas, log de ayer | tasks/archive/pausadas; `## Tasks activas` y status de notas del vault afectadas |
-| planner-diario | state, logs recientes, Calendar, notas del vault relevantes, repos relevantes | los dos `plans/YYYY-MM-DD.*` |
-| entrada | todas las fuentes de `input/`, Calendar, mail, tasks y vault | `state/entrada.json`; tasks vía `capturador` y `archivador`; notas del vault, según su taxonomía |
-| second-brain | todo el vault, Calendar y transcripts si faltan nombres | notas del vault según su taxonomía; `Brain/Conventions/` sólo con el sí del usuario |
-| yogurt-os | la base de Yogurt, vault, tasks | la nota y el transcript en `Inbox/yogurt/` del vault; tasks vía `capturador` y `archivador` |
-| panorama | tasks, Calendar, vault, chats de `state/chats.txt`, agentes y PRs abiertas, reuniones | nada propio; lo evidente en tasks vía `archivador` y `capturador`, y una decisión sin anotar en su nota del vault |
-| capturador | tasks, pausadas, archive, goals, notas del vault | tasks o goals; notas del vault afectadas |
-| logueador | plan/log del día; scanner git en ese modo | los dos `log/YYYY-MM-DD.*`; estado/cierre/aprendizajes de notas del vault si cambió |
-| revisor-semanal | semana, goals/tasks, Bandeja, esperas, cierres | `reviews/YYYY-WW.md`; propone cambios sin editar tasks |
-| limpieza-semanal | tasks, PRs, issues y commits de los repos, `.omx/evidence/`, vault, logs y planes | `reviews/limpieza-semanal-YYYY-MM-DD.md` (la escribe `scripts/limpieza-semanal.sh`); al aplicarla, tasks vía `archivador` y `capturador`: lo ya hecho según su fuente sin preguntar, el resto con el sí del usuario |
-| revisor-objetivos | goals, 30–90d, cierres | propone edits; modifica `goals.md` sólo con confirmación |
+| onboarding | `state/*.md` | `state/context.md`, `goals.md`, `tasks.md`, `config.json`, `repo-map.json`, `chats.txt`; the starter vault and `~/.claude`, with `scripts/setup.py` and the user's yes |
+| archiver | tasks, archive, paused, yesterday's log | tasks/archive/paused; `## Active tasks` and status of the vault notes affected |
+| daily-planner | state, recent logs, Calendar, relevant vault notes, relevant repos | the two `plans/YYYY-MM-DD.*` |
+| intake | every source in `input/`, Calendar, mail, tasks and vault | `state/intake.json`; tasks through `capturer` and `archiver`; vault notes, following its taxonomy |
+| second-brain | the whole vault, Calendar and transcripts if names are missing | vault notes, following its taxonomy; `Brain/Conventions/` only with the user's yes |
+| yogurt-os | Yogurt's database, vault, tasks | the note and the transcript in the vault's `Inbox/yogurt/`; tasks through `capturer` and `archiver` |
+| overview | tasks, Calendar, vault, chats in `state/chats.txt`, agents and open PRs, meetings | nothing of its own; what is evident in tasks through `archiver` and `capturer`, and a decision nobody wrote down, in its vault note |
+| capturer | tasks, paused, archive, goals, vault notes | tasks or goals; vault notes affected |
+| logger | the day's plan/log; the git scanner in that mode | the two `log/YYYY-MM-DD.*`; state/closing/learnings of vault notes if they changed |
+| weekly-reviewer | the week, goals/tasks, Unsorted, waits, closings | `reviews/YYYY-WW.md`; proposes changes without editing tasks |
+| weekly-cleanup | tasks, PRs, issues and commits of the repos, `.omx/evidence/`, vault, logs and plans | `reviews/weekly-cleanup-YYYY-MM-DD.md` (written by `scripts/weekly-cleanup.sh`); when applied, tasks through `archiver` and `capturer`: what is already done according to its source without asking, the rest with the user's yes |
+| goals-reviewer | goals, 30–90d, closings | proposes edits; changes `goals.md` only with confirmation |
 
-Si una skill necesita escribir fuera de su fila, requiere confirmación explícita.
+If a skill needs to write outside its row, it requires explicit confirmation.
 
 ## Sources of truth
 
-- [docs/PROYECTOS.md](docs/PROYECTOS.md) define el modelo y el formato canónico: proyectos (`##`), milestones (`###`, id `ms-<slug>`), metadata, próxima acción y tareas breves. No hay tareas sueltas: lo que falta ubicar queda en `## Bandeja` al final de `state/tasks.md`.
-- `state/tasks.md`: única fuente de milestones activos o en espera, prioridades, próximas acciones y tareas abiertas. Tope de 6 milestones `tengo que`; el usuario confirma prioridades propuestas y decide cuál baja para hacer lugar.
-- `state/tasks-archive.md`: historia append-only de tareas hechas y milestones cerrados completos. El detalle y la historia de trabajo van en la nota del vault.
-- `state/tasks-pausadas.md`: milestones pausados completos; sólo se mueven con confirmación. El planner diario no lo lee.
-- `state/entrada.json`: hasta dónde se procesó cada fuente. Lo escribe sólo `input/entrada.py`.
-- `log/YYYY-MM-DD.json`: source of truth del log. El Markdown se regenera con `viewer/log-utils.js` (`upsertEntry`, `regenLogMd`).
-- `plans/YYYY-MM-DD.json`: source of truth para el viewer; el Markdown es la vista humana equivalente.
-- `~/second-brain`: conocimiento durable. Los días crudos permanecen en el planner.
+- [docs/PROJECTS.md](docs/PROJECTS.md) defines the model and the canonical format: projects (`##`), milestones (`###`, id `ms-<slug>`), metadata, next action and short tasks. There are no loose tasks: what still has to be placed stays in `## Unsorted` at the end of `state/tasks.md`.
+- `state/tasks.md`: the only source for active or waiting milestones, priorities, next actions and open tasks. Cap of 6 `must` milestones; the user confirms proposed priorities and decides which one comes down to make room.
+- `state/tasks-archive.md`: append-only history of finished tasks and whole closed milestones. The detail and the history of the work go in the vault note.
+- `state/tasks-paused.md`: whole paused milestones; they only move with confirmation. The daily planner doesn't read it.
+- `state/intake.json`: how far each source has been processed. Only `input/intake.py` writes it.
+- `log/YYYY-MM-DD.json`: source of truth for the log. The Markdown is regenerated with `viewer/log-utils.js` (`upsertEntry`, `regenLogMd`).
+- `plans/YYYY-MM-DD.json`: source of truth for the viewer; the Markdown is the equivalent human view.
+- `~/second-brain`: durable knowledge. The raw days stay in the planner.
 
-## Vault y Projects
+## Vault and Projects
 
-Los proyectos son las carpetas de `~/second-brain/Projects/`. Dentro viven notas del vault (`<Proyecto>/<module>.md`, como `aurora-app.md` o `faro.md`) con `type: project`; un milestone del planner las referencia mediante `nota:`. Localizalas por slug con `viewer/vault-extractor.js`; no hardcodees la carpeta ni confundas nota, proyecto y milestone.
+The projects are the folders in `~/second-brain/Projects/`. Inside live vault notes (`<Project>/<module>.md`, such as `aurora-app.md` or `faro.md`) with `type: project`; a planner milestone refers to them through `note:`. Find them by slug with `viewer/vault-extractor.js`; don't hardcode the folder or confuse note, project and milestone.
 
-Orden del cuerpo: `## Estado actual`, `## Cierre` si aplica, `## Aprendizajes`, `## Conocimiento (Brain)`, `## Tasks activas`. Regenerá `Tasks activas` desde todos los milestones de `tasks.md` cuya `nota:` apunta al slug de esa nota: un renglón por milestone (nombre, prioridad, estado) y sus tareas abiertas debajo. El campo `module` de planes/logs identifica ese slug; no se infiere del id del milestone. `task-module-map.json` es un artefacto histórico; las skills resuelven la relación por `nota:`.
+Order of the body: `## Current state`, `## Closing` if it applies, `## Learnings`, `## Knowledge (Brain)`, `## Active tasks`. Regenerate `Active tasks` from all the milestones in `tasks.md` whose `note:` points to that note's slug: one line per milestone (name, priority, status) with its open tasks below. The `module` field of plans/logs identifies that slug; it isn't inferred from the milestone's id. `task-module-map.json` is a historical artifact; the skills resolve the relation through `note:`.
 
-El frontmatter sigue `~/second-brain/_meta/taxonomy.md`: `type: project`, `status: active|dormido|cerrado|archived`, `context`, `module`, `repos`, `people`, `companies`, `decisions`, `summary`, `tags`.
+The frontmatter follows `~/second-brain/_meta/taxonomy.md`: `type: project`, `status: active|dormant|closed|archived`, `context`, `module`, `repos`, `people`, `companies`, `decisions`, `summary`, `tags`.
 
-Links Planner→Brain son one-way. Ninguna skill edita `Brain/Conventions/` sin confirmación explícita. Un milestone sin tareas abiertas que cumplió su `cierra cuando:` se archiva sin preguntar y se cuenta en una línea; si lo cumplió y le quedan tareas abiertas, se le propone el cierre al usuario; si no lo cumplió, se pregunta si se cierra o tiene una próxima acción nueva. Una nota puede recibir varios milestones: `status: cerrado` requiere todos cerrados (por cumplir su `cierra cuando:` o por el usuario) y checklist completo; de otro modo queda `active` si tiene trabajo vivo, o `dormido`. Nunca borres la nota.
+Planner→Brain links are one-way. No skill edits `Brain/Conventions/` without explicit confirmation. A milestone with no open tasks that met its `closes when:` is archived without asking and reported in one line; if it met it and still has open tasks, the closing is proposed to the user; if it didn't meet it, ask whether it is closed or has a new next action. One note can receive several milestones: `status: closed` requires all of them closed (by meeting their `closes when:` or by the user) and a complete checklist; otherwise it stays `active` if it has live work, or `dormant`. Never delete the note.
 
-## Plan diario
+## Daily plan
 
-El plan es un tablero:
+The plan is a board:
 
-- `blocks[]`: sólo Calendar/buffers con `start`/`end`.
-- `must_dos[]`: próximas acciones de milestones `tengo que` activos y tareas/milestones con fecha dura en los próximos 7 días o atrasada, de cualquier prioridad, ordenados por fecha y sin duplicados; también incluye los hábitos diarios de contexto. Una acción en espera/bloqueada lleva sólo alerta accionable.
-- `carriles[]`: sólo ante pedido explícito de adelantar; `debería` primero y luego `puedo adelantar`, sin repetir MUST-DO. En el plan por defecto queda vacío.
-- `alertas[]`: riesgos/bloqueos, vencidos y una línea por milestone `tengo que` en espera. El estado guarda `esperando a <quién> (<qué>) desde YYYY-MM-DD`; capturador/archivador escriben la fecha al entrar en espera. Si falta, la vista dice `desde: sin dato`, sin inferirla.
-- `proximos_anclas[]`: compromisos futuros con fecha.
+- `blocks[]`: only Calendar/buffers with `start`/`end`.
+- `must_dos[]`: next actions of active `must` milestones and tasks/milestones with a hard date in the next 7 days or overdue, of any priority, ordered by date and without duplicates; it also includes the daily habits from the context. An action that is waiting/blocked gets only an actionable alert.
+- `lanes[]`: only on an explicit request to get ahead; `should` first and then `could`, without repeating MUST-DO. In the default plan it is empty.
+- `alerts[]`: risks/blockers, overdue items and one line per waiting `must` milestone. The status holds `waiting on <who> (<what>) since YYYY-MM-DD`; the capturer/archiver write the date when the wait starts. If it's missing, the view says `since: unknown`, without inferring it.
+- `upcoming[]`: future commitments with a date.
 
-El Markdown lleva las cinco secciones y footer de módulos; wikilinks sólo en Markdown. El schema detallado está en `.claude/skills/planner-diario/references/plan-schema.md` y el ejemplo canónico en `examples/plan.example.json`.
+The Markdown has the five sections and the modules footer; wikilinks only in Markdown. The detailed schema is in `.claude/skills/daily-planner/references/plan-schema.md` and the canonical example in `examples/plan.example.json`.
 
-`/plan-hoy` contesta «¿qué tengo que hacer?» sin completar con prioridades menores. `/plan-hoy adelantar` agrega la respuesta a «¿qué puedo adelantar?». Todos los hábitos de `## Hábitos diarios` de `state/context.md` entran cada día como ítems fijos de MUST-DO en ambos modos, incluso sin milestones obligatorios. Se marcan `[Hábito]` en el título y no llevan hora, `task_id` ni `module`: no son tareas ni milestones, no se archivan ni consumen el tope de 6.
+`/plan-today` answers "what do I have to do?" without filling up with lower priorities. `/plan-today ahead` adds the answer to "what can I get ahead on?". Every habit in `## Daily habits` of `state/context.md` goes in every day as a fixed MUST-DO item in both modes, even with no mandatory milestones. They are marked `[Habit]` in the title and have no time, `task_id` or `module`: they aren't tasks or milestones, aren't archived and don't count toward the cap of 6.
 
-Repo scouts sólo para tareas candidatas de código cuyo estado pueda cambiar la decisión. Los scouts aportan estado/táctica. Un deadline duro requiere evidencia explícita del usuario, tasks, Calendar o un compromiso documentado en la nota del vault; no se infiere de actividad o menciones vagas.
+Repo scouts only for candidate code tasks whose state could change the decision. Scouts contribute state/tactics. A hard deadline requires explicit evidence from the user, tasks, Calendar or a commitment documented in the vault note; it isn't inferred from activity or vague mentions.
 
-## Privacidad
+## Privacy
 
-`state/`, `plans/`, `log/` y `reviews/` están en `.gitignore`. Nunca los commitees ni los dejes staged. El vault tiene su propio git.
+`state/`, `plans/`, `log/` and `reviews/` are in `.gitignore`. Never commit them or leave them staged. The vault has its own git.

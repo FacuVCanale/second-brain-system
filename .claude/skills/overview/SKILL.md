@@ -1,108 +1,110 @@
 ---
-name: panorama
-description: Contarle al usuario cómo viene todo, de cualquier proyecto y no sólo del planner - lo que quedó sin resolver de los días pasados, lo de hoy y lo de los próximos días (7 si no dice otra cosa), con tareas, reuniones, viajes, esperas, promesas y cosas que quedaron colgadas en un chat. Usar cuando dice «contame hoy y los próximos días», «cómo vengo», «cómo viene la semana», «qué tengo pendiente», «qué quedó colgado», «qué me falta», «poneme al día», «qué pasa estos días», o vuelve después de unos días sin mirar. Para armar el día con horas, decidir qué hacer ahora o escribir el tablero, va `planner-diario`.
+name: overview
+description: Tell the user how everything is going, across every project and not just the planner - what was left unresolved from past days, what is on today and what is on in the coming days (7 unless they say otherwise), with tasks, meetings, trips, waits, promises and things left hanging in a chat. Use when they say "tell me about today and the next few days", "how am I doing", "how is the week looking", "what do I have pending", "what was left hanging", "what am I missing", "catch me up", "what's on these days", "cómo vengo", "qué tengo pendiente", "poneme al día", or come back after a few days without looking. To plan the day with times, decide what to do now or write the board, use `daily-planner`.
 ---
 
-# Panorama
+# Overview
 
-Contesta tres preguntas, en este orden: **qué quedó sin resolver, qué pasa hoy, qué viene.** Cuenta; no agenda. No escribe `plans/`, no cambia prioridades y no manda nada.
+It answers three questions, in this order: **what was left unresolved, what is on today, what is coming.** It reports; it doesn't schedule. It doesn't write `plans/`, change priorities or send anything.
 
-El planner es una fuente más. Lo que más sirve suele no estar ahí: una reunión que se canceló con tres temas adentro, algo que el usuario prometió en un chat, un resultado que otro le debe.
+The planner is one more source. What helps most usually isn't there: a meeting that was canceled with three topics in it, something the user promised in a chat, a result someone else owes them.
 
-Todos los comandos y las rutas de `state/` son desde la raíz de este repo, aunque la sesión esté en otra carpeta: tres niveles arriba de esta skill (resolviendo el enlace, si está enlazada). Antes de empezar, leé `state/context.md`: `## Panorama` (fuentes propias, qué no se abre, qué se lleva en otro lado), `## Calendarios` y `## Lugar y zona horaria`. Lo que diga ahí manda sobre esta skill.
+All the commands and the `state/` paths are from the root of this repo, even if the session is in another folder: three levels above this skill (resolving the link, if it is linked). Before you start, read `state/context.md`: `## Overview` (the user's own sources, what isn't opened, what is kept somewhere else), `## Calendars` and `## Place and time zone`. What it says there overrides this skill.
 
-## 1. La ventana y la zona
+Answer in the user's language, headings included, and write in the words the file or the vault already uses: section names and values come from the vault's own `_meta/taxonomy.md`, and `vocabulary.json`, at the root of this repo, says which words count as the same (`## Overview` can be `## Panorama`).
 
-- **Adelante:** 7 días contando desde hoy, o lo que diga («este mes», «hasta que vuelva»). Una fecha dura que cae justo después (hasta una semana más) va en una línea al final.
-- **Atrás:** 7 días, o desde la última vez que lo pidió si fue antes. Lo vencido y lo que espera a otro entra sin importar la antigüedad.
-- **La hora es la del lugar donde está el usuario**, no la de la máquina ni la de Buenos Aires. Sale de `## Lugar y zona horaria`, del alojamiento y de los pasajes del calendario. Se dice una vez arriba.
+## 1. The window and the time zone
 
-## 2. Juntar
+- **Ahead:** 7 days counting from today, or whatever they say ("this month", "until I'm back"). A hard date that falls just after (up to one more week) goes in one line at the end.
+- **Back:** 7 days, or since the last time they asked if that was earlier. What is overdue and what waits on someone else goes in no matter how old it is.
+- **The time is that of the place where the user is**, not the machine's or Buenos Aires'. It comes from `## Place and time zone`, and from the lodging and the tickets in the calendar. It is stated once, at the top.
 
-Si `python3 input/entrada.py estado` muestra que el último lote completo es de hace más de un día, corré antes la skill `entrada`: el panorama sale de tareas y notas al día. Si el usuario está apurado, seguí y decilo en la última línea. Sin vault no la corras: seguí con lo que hay y decilo ahí también. Una cuenta de mail que quedó más atrás que las demás se dice en una línea: es una casilla que no abrió, y correr la entrada otra vez no la abre.
+## 2. Gather
 
-`juntar.py` está en la carpeta de esta skill:
+If `python3 input/intake.py status` shows that the last full batch is more than a day old, run the `intake` skill first: the overview comes from tasks and notes that are up to date. If the user is in a hurry, go on and say so in the last line. Without a vault, don't run it: go on with what there is and say that there too. A mail account that fell further behind than the others is mentioned in one line: it is a mailbox that didn't open, and running the intake again doesn't open it.
+
+`gather.py` is in this skill's folder:
 
 ```bash
-python3 .claude/skills/panorama/juntar.py --atras 7 --adelante 7 --salida <carpeta temporal>/panorama.md
+python3 .claude/skills/overview/gather.py --back 7 --ahead 7 --out <temporary folder>/overview.md
 ```
 
-Tarda uno o dos minutos y sólo lee (la única escritura es el `pull` del planner y el del vault). Deja en un archivo: las tareas vencidas, las que vencen, las esperas con sus días, la próxima de cada `tengo que`, el control de tareas, los cambios del vault, los chats, los agentes vivos y las PRs abiertas. Leelo entero. Lo que una fuente no pudo dar queda escrito como `NO SE PUDO`; la que no está instalada o configurada va en «Sin configurar» y no es un error.
+It takes one or two minutes and only reads (the only writing is the planner's `pull` and the vault's). It leaves in one file: the overdue tasks, the ones coming due, the waits with their days, the next action of each `must`, the task check, the changes in the vault, the chats, the live agents and the open PRs. Read the whole file. What a source couldn't give is written down as `COULD NOT`; one that isn't installed or set up goes in "Not set up" and isn't an error.
 
-Fuentes opcionales:
+Optional sources:
 
-- **WhatsApp**, con [`wacli`](https://github.com/openclaw/wacli): lee sólo los chats de `state/chats.txt`, uno por línea, `JID | nombre`. De los demás dice que tuvieron movimiento, sin abrirlos.
-- **Vault y agentes**: `panorama.vault` (default `~/second-brain`) y `panorama.agentes` (un comando que los lista) en `state/config.json`.
+- **WhatsApp**, with [`wacli`](https://github.com/openclaw/wacli): it reads only the chats in `state/chats.txt`, one per line, `JID | name`. Of the others it says there was activity, without opening them.
+- **Vault and agents**: `overview.vault` (default `~/second-brain`) and `overview.agents` (a command that lists them) in `state/config.json`.
 
-Aparte, con los conectores y en la misma tanda:
+Separately, with the connectors and in the same go:
 
-| Fuente | Qué se mira |
+| Source | What to look at |
 |---|---|
-| Google Calendar | Los de `## Calendarios`, toda la ventana. Si uno sólo da libre u ocupado, va «<calendario>, ocupado», sin adivinar el título |
-| La app de reuniones, si hay | Reuniones de la ventana de atrás sin nota en el vault |
-| Vault | `## Estado actual` de cada nota que cambió o que tiene algo en la ventana, y la nota del viaje si está viajando |
-| Audios | Los que el archivo marca `[audio]` en un chat donde se espera una respuesta: se transcriben, si hay con qué |
+| Google Calendar | The ones in `## Calendars`, the whole window. If one only gives free or busy, it goes as "<calendar>, busy", without guessing the title |
+| The meetings app, if there is one | Meetings in the window back with no note in the vault |
+| Vault | `## Current state` of each note that changed or has something in the window, and the trip's note if they are traveling |
+| Audio | The ones the file marks `[audio]` in a chat where an answer is expected: they are transcribed, if there is something to do it with |
 
-**Lo que no se abre:** un chat que no está en `state/chats.txt`, y datos de plata o de salud de otra persona. Si un chat de trabajo, viaje o plan nuevo aparece en «con movimiento, sin abrir», proponé agregarlo.
+**What isn't opened:** a chat that isn't in `state/chats.txt`, and data about another person's money or health. If a chat about work, a trip or a new plan shows up in "With activity, not opened", propose adding it.
 
-## 3. Buscar lo que quedó sin resolver
+## 3. Look for what was left unresolved
 
-Es la parte que no sale de ninguna lista. Se recorre entera:
+This is the part that doesn't come from any list. Go through all of it:
 
-1. **Lo vencido**, y si todavía tiene sentido.
-2. **Reuniones que no se hicieron.** Los temas que iban ahí siguen abiertos aunque la fecha haya pasado. Se busca «cancelamos», «lo dejamos para» y la tarea que decía «en la reunión del…».
-3. **Lo que el usuario dijo que iba a hacer** en un chat y no aparece hecho. También las listas que se escribe él mismo.
-4. **Lo que otro le debe:** quién, qué y desde cuándo. Un resultado prometido «cuando vuelvo a casa» cuenta.
-5. **Lo que se decidió hablando y no quedó anotado:** contradice a una tarea o a una nota vieja.
-6. **Lo que quedó prendido:** máquinas alquiladas, suscripciones y pruebas que cobran solas, agentes trabados.
-7. **Lo que no está en el planner:** un proyecto nuevo con alguien, una promesa suelta.
+1. **What is overdue**, and whether it still makes sense.
+2. **Meetings that didn't happen.** The topics meant for them are still open even if the date has passed. Look for "we're canceling", "let's leave it for" and the task that said "at the meeting on the…", in the language of the chat.
+3. **What the user said they were going to do** in a chat and doesn't show up as done. Also the lists they write to themselves.
+4. **What someone else owes them:** who, what and since when. A result promised "when I get back home" counts.
+5. **What was decided in conversation and never written down:** it contradicts a task or an old note.
+6. **What was left running:** rented machines, subscriptions and trials that charge on their own, stuck agents.
+7. **What isn't in the planner:** a new project with someone, a loose promise.
 
-Lo que el usuario dijo que se espera hasta una fecha no va en «Sin resolver» antes de esa fecha: va una línea en «Esperando a otros», o en su día.
+What the user said waits until a date doesn't go in "Unresolved" before that date: it goes in one line in "Waiting on others", or on its day.
 
-Cada cosa se verifica abierta en su fuente antes de nombrarla (chat, repo, nota, archivo). Lo que ya está hecho no se cuenta como pendiente: se cierra. Si dos fuentes se contradicen, manda la más nueva, y lo que dijo el usuario manda sobre todas.
+Each thing is checked to be open in its source before naming it (chat, repo, note, file). What is already done isn't reported as pending: it gets closed. If two sources contradict each other, the newest one holds, and what the user said holds over all of them.
 
-Con el calendario, dos trampas: los eventos que crea Gmail quedan aunque el pasaje se haya cancelado (se cruza con la nota del viaje), y los recurrentes de otra etapa (juntadas de otra ciudad) no son planes.
+With the calendar, two traps: the events Gmail creates stay even if the ticket was canceled (check them against the trip's note), and the recurring ones from another stage of life (get-togethers in another city) aren't plans.
 
-## 4. Dejarlo al día
+## 4. Leave it up to date
 
-- Lo evidente se actualiza sin preguntar, con las reglas de `archivador` y `capturador`: se archiva lo hecho, se corrige una `próxima:` que quedó vieja, se anota la espera nueva. Justo antes de editar, `./scripts/drive-sync.sh pull`; al terminar, `push`. Otra sesión puede estar editando el mismo archivo.
-- Una decisión que no estaba en el vault va a la nota del proyecto, con commit y push.
-- Una fecha nueva para algo vencido no se inventa: queda vencido y se dice qué lo destraba.
-- Una tarea nueva se crea sólo si el usuario la dijo como cosa a hacer. Lo demás se cuenta.
+- What is evident is updated without asking, by the rules of `archiver` and `capturer`: archive what is done, correct a `next:` that went stale, write down the new wait. Right before editing, `./scripts/drive-sync.sh pull`; when you finish, `push`. Another session may be editing the same file.
+- A decision that wasn't in the vault goes to the project's note, with commit and push.
+- A new date for something overdue isn't made up: it stays overdue and you say what would unblock it.
+- A new task is created only if the user named it as something to do. The rest is reported.
 
-## 5. Contarlo
+## 5. Report it
 
-Corto, en criollo, sin ids, ramas, siglas ni nombres de skills. Entra en una pantalla y media.
+Short, in everyday words, without ids, branches, acronyms or skill names. It fits in a screen and a half.
 
 ```markdown
-**<día y hora, ciudad>.** <Lo más importante, en una o dos frases: qué necesita su mano y para cuándo.>
+**<day and time, city>.** <The most important thing, in one or two sentences: what needs their hand and by when.>
 
-## Sin resolver
-<De más a menos urgente. Cada una: qué es, por qué sigue abierta y qué la destraba. Máximo 7.>
+## Unresolved
+<From most to least urgent. Each one: what it is, why it is still open and what would unblock it. 7 at most.>
 
-## Hoy
-<Sólo lo que queda del día desde ahora.>
+## Today
+<Only what is left of the day from now on.>
 
-## Próximos 7 días
-<Tabla: día · qué pasa · qué hay que hacer. Todos los días, también los vacíos.>
+## Next 7 days
+<Table: day · what is on · what has to be done. Every day, the empty ones too.>
 
-## Esperando a otros
-<Una línea por persona: qué y desde cuándo. Sin acción del usuario.>
+## Waiting on others
+<One line per person: what and since when. No action by the user.>
 
-<Última línea: qué actualicé y qué no pude mirar.>
+<Last line: what I updated and what I couldn't look at.>
 ```
 
-- **Cada cosa aparece una sola vez.** Si tiene día, va en su día; si no, en «Sin resolver».
-- **Lo que hace el usuario y lo que hace otro van separados.** Un agente trabajando no es un pendiente suyo.
-- Si está de viaje, el traslado manda: hora de salida, de dónde sale y qué choca con una reunión.
-- La fecha dura que cae después de la ventana, en una línea.
-- Sin preguntas al final y sin ofrecer un menú. Si algo sólo lo puede hacer el usuario, está dicho arriba.
+- **Each thing appears only once.** If it has a day, it goes on its day; if not, in "Unresolved".
+- **What the user does and what someone else does go apart.** An agent at work isn't something pending for them.
+- If they are traveling, the journey comes first: what time it leaves, where from and what clashes with a meeting.
+- The hard date that falls after the window, in one line.
+- No questions at the end and no menu of options. If something can only be done by the user, it has already been said above.
 
-## Antes de mostrarlo
+## Before showing it
 
-- ¿Miré la hora recién, y nada de «Hoy» ya pasó?
-- ¿Aparece cada milestone activo de `state/tasks.md`, aunque sea en una línea «También abierto»? Uno sin fecha o sin apuro igual se nombra.
-- ¿Cada pendiente lo vi abierto en su fuente, o digo que no pude verificarlo?
-- ¿Recorrí los siete puntos de la sección 3, y no sólo las tareas?
-- ¿Cada hora está en la zona de la ciudad donde está ese día?
-- ¿Hay algo de lo que `## Panorama` pide no contar, o de salud o plata ajena? Se saca.
+- Did I check the time just now, and has nothing in "Today" already happened?
+- Does every active milestone in `state/tasks.md` appear, even if only in an "Also open" line? One with no date or no rush gets named all the same.
+- Did I see each pending thing open in its source, or do I say that I couldn't check it?
+- Did I go through the seven points in section 3, and not only the tasks?
+- Is each time in the zone of the city where they are that day?
+- Is there anything that `## Overview` asks not to report, or about someone else's health or money? It comes out.

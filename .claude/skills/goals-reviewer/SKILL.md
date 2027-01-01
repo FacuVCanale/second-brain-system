@@ -1,38 +1,38 @@
 ---
-name: revisor-objetivos
-description: Revisa objetivos mensuales o trimestrales del planner y propone mantenerlos, ajustarlos o cerrarlos.
+name: goals-reviewer
+description: Reviews the planner's monthly or quarterly goals and proposes keeping, adjusting or closing them. Use with /review-goals and when the user says "review my goals", "how are my goals going" or "revisá los objetivos".
 ---
 
-# Revisor de objetivos
+# Goals reviewer
 
-Contrastá `state/goals.md` con tasks, logs y estado de milestone. Separá hechos, inferencias y planes futuros.
+Compare `state/goals.md` with tasks, logs and milestone status. Keep facts, inferences and future plans apart.
 
-Leé [docs/PROYECTOS.md](../../../docs/PROYECTOS.md): relacioná goals con milestones (resultado, prioridad, estado y próxima acción) y sus tareas. Localizá notas por `nota:`; para IDs archivados, consultá su milestone en `state/tasks-archive.md`. Señalá esperas y fechas duras sin cambiar prioridades ni el tope de 6 `tengo que`.
+Read [docs/PROJECTS.md](../../../docs/PROJECTS.md): relate goals to milestones (result, priority, status and next action) and their tasks. Find notes through `note:`; for archived IDs, look up their milestone in `state/tasks-archive.md`. Point out waits and hard dates without changing priorities or the cap of 6 `must`.
 
-## Operación
+## Operation
 
-Ejecutá `./scripts/drive-sync.sh pull`. Leé goals, tasks, 30–90 días de logs/planes, reviews recientes y `## Cierre` de los módulos relacionados mediante `viewer/vault-extractor.js`.
+Run `./scripts/drive-sync.sh pull`. Read goals, tasks, 30–90 days of logs/plans, recent reviews and the `## Closing` of the related modules through `viewer/vault-extractor.js`.
 
-Para cada goal informá, sólo con cobertura verificable:
+For each goal report, only with verifiable coverage:
 
-- tiempo invertido y última actividad;
-- tasks activas asociadas;
-- deadline y días restantes;
-- progreso del checklist de cierre.
+- time spent and last activity;
+- active tasks associated with it;
+- deadline and days left;
+- progress of the closing checklist.
 
-El matching goal↔task es heurístico. Cuando no haya vínculo suficiente, reportá cobertura incompleta en lugar de asignar horas por similitud débil. Calendar demuestra un compromiso, no ejecución.
+The goal↔task matching is heuristic. When there isn't enough of a link, report incomplete coverage instead of assigning hours on weak similarity. Calendar shows a commitment, not execution.
 
 ## Verdicts
 
-- `muerto`: sin actividad y deadline pasado.
-- `dormido`: sin actividad y sin urgencia.
-- `en riesgo` / `vencido`: deadline próximo o pasado sin cierre.
-- `progreso lento` / `acelerado` / `ok`: sólo cuando los datos permiten comparar.
-- `cerca-de-cierre`: queda poco del mínimo funcional.
-- `scope-creep`: actividad fuera del mínimo mientras falta cierre.
+- `dead`: no activity and a past deadline.
+- `dormant`: no activity and no urgency.
+- `at risk` / `overdue`: deadline near or past without closing.
+- `slow progress` / `ahead` / `ok`: only when the data allow a comparison.
+- `near-closing`: little of the functional minimum is left.
+- `scope-creep`: activity outside the minimum while the closing is still missing.
 
-Una corrección nueva del usuario prevalece; no conviertas algo planificado en logrado ni resucites un goal/task que declaró cerrado.
+A new correction from the user wins; don't turn something planned into something achieved or bring back a goal/task they declared closed.
 
-## Resultado
+## Result
 
-Presentá el reporte por horizonte y una lista concreta de edits propuestos a `goals.md`. Editar `goals.md` requiere confirmación explícita; la revisión no agrega goals nuevos. Tras cualquier escritura operacional, ejecutá `./scripts/drive-sync.sh push`.
+Present the report by horizon and a concrete list of proposed edits to `goals.md`. Editing `goals.md` requires explicit confirmation; the review doesn't add new goals. After any operational write, run `./scripts/drive-sync.sh push`.

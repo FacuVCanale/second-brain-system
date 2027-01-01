@@ -1,9 +1,9 @@
 # Vault
 
-Notas en Markdown, una por cosa y enlazadas entre sí. Se abre con [Obsidian](https://obsidian.md) o con cualquier editor.
+Notes in Markdown, one per thing and linked to each other. Open it with [Obsidian](https://obsidian.md) or with any editor.
 
-- Empezá por [Home](Home.md).
-- Las reglas de qué va dónde y con qué campos están en [_meta/taxonomy.md](_meta/taxonomy.md). Adaptá las listas a tu vida y mantenelas cerradas.
-- El sistema que lo mantiene: [second-brain-system](https://github.com/FacuVCanale/second-brain-system).
+- Start at [Home](Home.md).
+- The rules for what goes where, and with which fields, are in [_meta/taxonomy.md](_meta/taxonomy.md). Adapt the lists to your life and keep them closed.
+- The system that maintains it: [second-brain-system](https://github.com/FacuVCanale/second-brain-system).
 
-Este repo tiene datos tuyos y de otra gente: va privado.
+This repo holds data about you and about other people: keep it private.

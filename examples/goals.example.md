@@ -1,18 +1,18 @@
-# Objetivos
+# Goals
 
-## Corto plazo (semana / mes)
+## Short term (week / month)
 
-- Renovar la habilitación municipal antes que venza (deadline: 2026-05-30)
-- Lanzar el menú de otoño en la cocina (deadline: 2026-05-22)
-- Dejar el sistema de ventas de la ferretería sin bugs (deadline: 2026-05-25)
+- Renew the city permit before it expires (deadline: 2026-05-30)
+- Launch the fall menu in the kitchen (deadline: 2026-05-22)
+- Get the hardware store's sales system free of bugs (deadline: 2026-05-25)
 
-## Mediano plazo (semestre)
+## Medium term (semester)
 
-- Armar el servicio de catering para eventos (deadline: 2026-07-01)
-- Llegar a 50 clientes activos en el gimnasio (deadline: 2026-07-15)
-- Estabilizar el control de stock de la ferretería (sin deadline)
+- Set up the catering service for events (deadline: 2026-07-01)
+- Reach 50 active clients at the gym (deadline: 2026-07-15)
+- Get the hardware store's stock control stable (no deadline)
 
-## Largo plazo (año+)
+## Long term (year+)
 
-- Abrir una segunda sucursal de la ferretería (sin deadline)
-- Franquiciar el gimnasio (deadline: 2027-03-01)
+- Open a second branch of the hardware store (no deadline)
+- Franchise the gym (deadline: 2027-03-01)

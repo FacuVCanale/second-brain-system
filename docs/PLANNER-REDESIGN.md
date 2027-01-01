@@ -1,75 +1,77 @@
-# Rediseño del planner — spec de implementación
+# Planner redesign: implementation spec
 
-El tablero acompaña el trabajo real (multitasking, trabajo emergente y milestones que se expanden). [PROYECTOS.md](PROYECTOS.md) define la organización en proyectos/milestones, las prioridades y la selección de acciones; este documento describe las superficies técnicas del tablero y del viewer.
+The board follows real work (multitasking, work that comes up and milestones that expand). [PROJECTS.md](PROJECTS.md) defines the organization into projects/milestones, the priorities and the selection of actions; this document describes the technical surfaces of the board and the viewer.
 
-## Principio de no-ruptura
+## Don't-break-it principle
 
-El viewer (`viewer/viewer.js`), `serve.js:computeStats`, `stats.js`, `revisor-semanal` y `scripts/backfill-grafo.js` dependen de `plan.blocks[]` con `start`/`end`. **Todos los cambios de schema son ADITIVOS**: se mantienen `blocks` (anclas con hora) y se agregan arrays nuevos top-level. El viewer ignora claves desconocidas → no rompe. Render nuevo = cambio aditivo.
+The viewer (`viewer/viewer.js`), `serve.js:computeStats`, `stats.js`, `weekly-reviewer` and `scripts/backfill-graph.js` depend on `plan.blocks[]` with `start`/`end`. **Every schema change is ADDITIVE**: `blocks` stays (anchors with a time) and new top-level arrays are added. The viewer ignores keys it doesn't know → nothing breaks. New rendering = additive change.
 
 ---
 
-## Feature 1 — Logueo auto desde git  ✅ (base)
+## Feature 1: Automatic logging from git  ✅ (base)
 
-**Qué:** un modo nuevo del `/log` que lee los commits del día en los repos y propone las entries (task_id, ventana horaria real estimada del span de commits, notas desde los mensajes). El usuario confirma/edita → upsert.
+**What:** a new mode of `/log` that reads the day's commits in the repos and proposes the entries (task_id, real time window estimated from the span of the commits, notes from the messages). The user confirms/edits → upsert.
 
-**Artefactos:**
-- `viewer/log-utils.js` — extrae `upsertEntry` + `regenLogMd` de `serve.js` (mata la duplicación; `serve.js` lo `require`a). Contrato byte-idéntico se preserva.
-- `scripts/git-day-scan.js` — `node scripts/git-day-scan.js YYYY-MM-DD` → JSON `{date, generated_at, proposals:[{repo, task_id, module, commits, first, last, time_spent_min, status, notes, estimated, github?}]}`. Tiempo = sesiones de commits (se corta si pasan más de 90 min) más un costo fijo por evento de GitHub, siempre marcado como estimado.
-- `state/repo-map.json` — mapeo `repo → {task_id|task_id_template, module}`. Editable. Un repo sin entrada usa `default_template`.
-- `logueador/SKILL.md` — 4º modo de invocación: `git`. Comportamiento = como `/log` (sí cura el brain).
+**Artifacts:**
+- `viewer/log-utils.js`: takes `upsertEntry` + `regenLogMd` out of `serve.js` (kills the duplication; `serve.js` `require`s it). The byte-identical contract is preserved.
+- `scripts/git-day-scan.js`: `node scripts/git-day-scan.js YYYY-MM-DD` → JSON `{date, generated_at, proposals:[{repo, task_id, module, commits, first, last, time_spent_min, status, notes, estimated, github?}]}`. Time = commit sessions (split when more than 90 min go by) plus a fixed cost per GitHub event, always marked as estimated.
+- `state/repo-map.json`: mapping `repo → {task_id|task_id_template, module}`. Editable. A repo without an entry uses `default_template`.
+- `logger/SKILL.md`: 4th invocation mode: `git`. Behavior = like `/log` (it does curate the brain).
 
-**Mapeo repo→task_id (`state/repo-map.json`, privado).** Ejemplo:
+**Mapping repo→task_id (`state/repo-map.json`, private).** Example:
 
 ```json
 {
-  "author_emails": ["vos@example.com"],
+  "author_emails": ["you@example.com"],
   "repos": {
-    "aurora-backend": { "task_id_template": "ad-hoc-backend-<fecha>", "module": "aurora-backend" },
-    "faro": { "task_id": "faro-lanzamiento", "module": "faro" }
+    "aurora-backend": { "task_id_template": "ad-hoc-backend-<date>", "module": "aurora-backend" },
+    "faro": { "task_id": "faro-launch", "module": "faro" }
   },
-  "default_template": "ad-hoc-<repo>-<fecha>"
+  "default_template": "ad-hoc-<repo>-<date>"
 }
 ```
 
-## Feature 2 — Plan = tablero de decisión híbrido
+## Feature 2: Plan = hybrid decision board
 
-**Qué:** tablero con `⏰ FIJO` (Calendar con hora) · `🎯 MUST-DO` (próximas acciones de `tengo que` activos y fechas duras en hoy + 6 días o vencidas) · `🚦 CARRILES` (sólo pedido explícito de adelantar: `debería`, luego `puedo adelantar`) · `⚠️ ALERTAS` · `🔭 PRÓXIMOS ANCLAS`. Las acciones en espera/bloqueadas van a alertas accionables; cada `tengo que` en espera muestra quién/qué y desde cuándo según metadata. Los repo scouts aportan táctica sólo cuando el estado de un repo candidato puede cambiar la decisión.
+**What:** a board with `⏰ FIXED` (Calendar with a time) · `🎯 MUST-DO` (next actions of active `must` milestones and hard dates in today + 6 days or overdue) · `🚦 LANES` (only on an explicit request to get ahead: `should`, then `could`) · `⚠️ ALERTS` · `🔭 UPCOMING`. Actions that are waiting/blocked go to actionable alerts; each waiting `must` shows who/what and since when according to its metadata. Repo scouts contribute tactics only when the state of a candidate repo can change the decision.
 
-**Schema aditivo de `plans/*.json`:**
-- `blocks[]` — **sólo anclas FIJOS** (calendar con hora) + buffers. Mantiene `start`/`end` → viewer/stats no rompen.
-- `must_dos[]` — `{title, task_id?, module?, deadline?, why, tactical?}` (sin hora).
-- `carriles[]` — `{lane, title, task_id?, module?, concurrent_with?, note}` (sin hora).
-- `alertas[]` — `{kind: deadline|cabo-suelto|scope-creep|bloqueador, text}`.
-- `proximos_anclas[]` — `{date, text}`.
-- `repo_scouts[]` (opcional, debug) — resumen por repo.
+**Additive schema of `plans/*.json`:**
+- `blocks[]`: **only FIXED anchors** (calendar with a time) + buffers. Keeps `start`/`end` → viewer/stats don't break.
+- `must_dos[]`: `{title, task_id?, module?, deadline?, why, tactical?}` (no time).
+- `lanes[]`: `{lane, title, task_id?, module?, concurrent_with?, note}` (no time).
+- `alerts[]`: `{kind: deadline|loose-end|scope-creep|blocker, text}`.
+- `upcoming[]`: `{date, text}`.
+- `repo_scouts[]` (optional, debug): summary per repo.
 
-**Superficies:** `planner-diario/SKILL.md`, `references/plan-schema.md`, `viewer/viewer.js`, `styles.css`, `examples/plan.example.json` y CLAUDE.md. Los deadlines duros requieren evidencia explícita de tasks, Calendar, usuario o compromiso documentado en la nota; los scouts aportan contexto y táctica.
+Plans from before the repo was in English use `carriles`, `alertas`, `proximos_anclas`, `cabo-suelto` and `bloqueador`; whoever reads a plan normalizes it with `vocabulary.json`.
 
-## Feature 3 — Tracking de cierre de milestones abiertos
+**Surfaces:** `daily-planner/SKILL.md`, `references/plan-schema.md`, `viewer/viewer.js`, `styles.css`, `examples/plan.example.json` and CLAUDE.md. Hard deadlines require explicit evidence from tasks, Calendar, the user or a commitment documented in the note; scouts contribute context and tactics.
 
-**Qué:** nueva sección `## Cierre` en las notas-módulo de milestones abiertos. Separa el **mínimo funcional para cerrar** (criterios curados, estables) del scope creep.
+## Feature 3: Tracking the closing of open milestones
 
-**Anatomía nueva de nota-módulo** (orden): `## Estado actual` → **`## Cierre`** → `## Aprendizajes` → `## Conocimiento (Brain)` → `## Tasks activas`.
-- `## Cierre` contiene: "**Mínimo funcional:**" (qué define cerrado) + checklist `- [ ]/[x]` de progreso. Frontmatter gana `status: cerrado` (además de `active`/`dormido`).
-- **Quién mantiene:** define el mínimo → capturador/onboarding. Progreso → logueador. `status: cerrado` → archivador/logueador con todos los milestones asociados cerrados (por cumplir su `cierra cuando:` o por el usuario) y checklist completo. `## Tasks activas` se regenera desde los milestones cuya `nota:` apunta a esa nota: nombre, prioridad y estado, con sus tareas abiertas debajo.
+**What:** a new `## Closing` section in the module notes of open milestones. It separates the **functional minimum to close** (curated, stable criteria) from scope creep.
 
-**Cambios en skills:**
-- `capturador` + `onboarding`: sumar `## Cierre` al template de nota-módulo nueva.
-- `logueador`: actualizar checklist de `## Cierre` junto a `## Estado actual`.
-- `planner-diario`: leer `## Cierre` para orientar la táctica de las acciones seleccionadas por prioridad/fecha y alertar scope creep.
-- `revisor-objetivos`: verdict `cerca-de-cierre` / `scope-creep`.
-- `archivador`: distinguir `cerrado` (mínimo alcanzado) de `dormido` (0 tasks por inactividad).
-- `revisor-semanal`: reportar avance-hacia-cierre.
+**New anatomy of a module note** (order): `## Current state` → **`## Closing`** → `## Learnings` → `## Knowledge (Brain)` → `## Active tasks`.
+- `## Closing` contains: "**Functional minimum:**" (what defines closed) + a `- [ ]/[x]` progress checklist. The frontmatter gains `status: closed` (besides `active`/`dormant`).
+- **Who maintains it:** defines the minimum → capturer/onboarding. Progress → logger. `status: closed` → archiver/logger with all the associated milestones closed (by meeting their `closes when:` or by the user) and a complete checklist. `## Active tasks` is regenerated from the milestones whose `note:` points to that note: name, priority and status, with their open tasks below.
+
+**Changes in skills:**
+- `capturer` + `onboarding`: add `## Closing` to the template of a new module note.
+- `logger`: update the `## Closing` checklist along with `## Current state`.
+- `daily-planner`: read `## Closing` to guide the tactics of the actions selected by priority/date and to alert on scope creep.
+- `goals-reviewer`: `near-closing` / `scope-creep` verdict.
+- `archiver`: tell `closed` (minimum reached) from `dormant` (0 tasks through inactivity).
+- `weekly-reviewer`: report progress toward closing.
 
 ---
 
-## Diseño del viewer — BRIEF editorial (mantener, no volver a "dashboard")
+## Viewer design: editorial BRIEF (keep it, don't go back to a "dashboard")
 
-El usuario rechazó el look dashboard (cards de colores, badges, grid con huecos). El viewer es **lo que un asistente te da para el día**: un brief editorial. Reglas firmes:
-- **Una sola columna** (~720px, tipo documento), monocromo slate, 1px dividers, sin cards de colores, tipografía protagonista, mucho aire.
-- **Orden:** encabezado (fecha grande + síntesis del día) → **Tu día** (agenda) → **Lo que importa** (must-do) → **En paralelo** (carriles) → **Ojo con** (alertas) → **Lo que viene** → **Notas**.
-- **Labels humanos** (no "MUST-DO/CARRILES"), sin emojis. Números en mono/tabular.
-- **Descripción al abrir:** items de "Lo que importa" y "En paralelo" colapsados = solo título + meta + toggle `+/−`; al click abren la descripción + el form de logueo (`.loggable[data-task-id]`).
-- **Alertas:** punto por severidad (no chips). **Lane de carril por proyecto.**
+The user rejected the dashboard look (colored cards, badges, a grid with gaps). The viewer is **what an assistant hands you for the day**: an editorial brief. Firm rules:
+- **A single column** (~720px, like a document), monochrome slate, 1px dividers, no colored cards, typography in the lead, plenty of air.
+- **Order:** header (large date + summary of the day) → **Your day** (agenda) → **What matters** (must-do) → **In parallel** (lanes) → **Watch out for** (alerts) → **Coming up** → **Notes**.
+- **Human labels** (not "MUST-DO/LANES"), no emojis. Numbers in mono/tabular.
+- **Description on open:** items in "What matters" and "In parallel" collapsed = only title + meta + a `+/−` toggle; on click they open the description + the logging form (`.loggable[data-task-id]`).
+- **Alerts:** a dot by severity (no chips). **Lane per project.**
 - Zero-dep (vanilla).
-- **`/plan-hoy` abre el viewer solo** → `scripts/open-viewer.sh`.
+- **`/plan-today` opens the viewer by itself** → `scripts/open-viewer.sh`.

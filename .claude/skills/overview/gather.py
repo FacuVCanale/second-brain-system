@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Junta en un archivo lo que hace falta para el panorama. Sólo lee, salvo el pull del planner.
+"""Gathers into one file what the overview needs. It only reads, except for the planner's pull.
 
-    juntar.py [--atras 7] [--adelante 7] --salida ARCHIVO
+    gather.py [--back 7] [--ahead 7] --out FILE
 
-Las fuentes lentas corren a la vez. La que falla queda escrita como `NO SE PUDO`, sin frenar al resto; la que
-no está instalada o configurada va en «Sin configurar». Las opcionales se prenden en state/ (ver SKILL.md).
-El calendario, las reuniones y los audios no están acá: van por sus conectores.
+The slow sources run at the same time. One that fails is written down as `COULD NOT`, without stopping the rest; one
+that isn't installed or set up goes in "Not set up". The optional ones are turned on in state/ (see SKILL.md).
+The calendar, the meetings and the audio aren't here: they go through their connectors.
 """
 from __future__ import annotations
 
@@ -21,176 +21,178 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 PLANNER = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(PLANNER / "input"))
-from fuentes import CHATS, correr, leer_chats, leer_config, renglon, sincronizar_whatsapp  # noqa: E402
+sys.path[:0] = [str(PLANNER / "input"), str(PLANNER / "scripts")]
+from sources import CHATS, message_line, read_chats, read_config, run, sync_whatsapp  # noqa: E402
+from vocabulary import alt, canon  # noqa: E402
 
-FECHA = r"(\d{4}-\d{2}-\d{2})"
+DATE = r"(\d{4}-\d{2}-\d{2})"
 
 
 # --- planner -----------------------------------------------------------------
 
-def leer_tareas(texto: str) -> list[dict]:
-    """Milestones y tareas de primer nivel de tasks.md, en orden."""
-    salida: list[dict] = []
+def read_tasks(text: str) -> list[dict]:
+    """Milestones and top-level tasks of tasks.md, in order."""
+    out: list[dict] = []
     ms: dict = {}
-    for linea in texto.splitlines():
-        if linea.startswith("## "):
+    for line in text.splitlines():
+        if line.startswith("## "):
             ms = {}
-        elif m := re.match(r"### (.+?) \(id: ([\w-]+)\)", linea):
-            ms = {"tipo": "milestone", "titulo": m[1], "id": m[2], "hecha": False}
-            salida.append(ms)
-        elif linea.startswith("prioridad:") and ms:
-            ms["prioridad"] = linea.split("·")[0].removeprefix("prioridad:").strip()
-            ms.update(_fechas(linea))
-        elif linea.startswith("próxima:") and ms:
-            ms["proxima"] = linea.removeprefix("próxima:").strip()
-        elif m := re.match(r"- \[(.)\] (.+)", linea):
+        elif m := re.match(r"### (.+?) \(id: ([\w-]+)\)", line):
+            ms = {"kind": "milestone", "title": m[1], "id": m[2], "done": False}
+            out.append(ms)
+        elif (m := re.match(alt("tasks", "priority") + r":([^·]*)", line)) and ms:
+            ms["priority"] = canon("tasks", m[1].strip())
+            ms.update(_dates(line))
+        elif (m := re.match(alt("tasks", "next") + r":(.*)", line)) and ms:
+            ms["next"] = m[1].strip()
+        elif m := re.match(r"- \[(.)\] (.+)", line):
             i = re.search(r"\(id: ([\w-]+)\)", m[2])
-            salida.append({"tipo": "tarea", "titulo": m[2].split(" (id:")[0].split(" — esperando a")[0],
-                           "id": i[1] if i else "", "hecha": m[1] == "x", "ms": ms.get("titulo", ""),
-                           **_fechas(m[2])})
-    return salida
+            out.append({"kind": "task", "title": re.split(" — " + alt("tasks", "waiting on"), m[2].split(" (id:")[0])[0],
+                        "id": i[1] if i else "", "done": m[1] == "x", "ms": ms.get("title", ""),
+                        **_dates(m[2])})
+    return out
 
 
-def _fechas(linea: str) -> dict:
+def _dates(line: str) -> dict:
     d: dict = {}
-    if m := re.search(r"vence:? " + FECHA, linea):
-        d["vence"] = date.fromisoformat(m[1])
-    if m := re.search(r"esperando a(l)? (.+?) desde " + FECHA, linea):
-        d["espera"], d["desde"] = ("el " if m[1] else "") + m[2], date.fromisoformat(m[3])
+    if m := re.search(rf"\b{alt('tasks', 'due')}:? " + DATE, line):
+        d["due"] = date.fromisoformat(m[1])
+    if m := re.search(rf"({alt('tasks', 'waiting on')}) (.+?) {alt('tasks', 'since')} " + DATE, line):
+        # In Spanish "al" is "a" + "el": the article belongs to the name.
+        d["waiting"], d["since"] = "el " * m[1].endswith(" al") + m[2], date.fromisoformat(m[3])
     return d
 
 
-def planner(hoy: date, adelante: int) -> str:
-    aviso = ""
+def planner(today: date, ahead: int) -> str:
+    warning = ""
     try:
-        correr(["./scripts/drive-sync.sh", "pull"], 60, PLANNER)
-    except Exception as e:  # el archivo local igual sirve
-        aviso = f"NO SE PUDO sincronizar con Drive, va lo local: {e}\n\n"
-    filas = leer_tareas((PLANNER / "state/tasks.md").read_text())
-    abiertas = sorted((f for f in filas if not f["hecha"]), key=lambda f: f.get("vence") or date.max)
-    hasta = hoy + timedelta(days=adelante - 1)
-    def nombre(f):
-        return f"{f['titulo'][:230]} ({f.get('ms') or 'milestone'}, {f['id']})"
-    partes = {
-        "Vencidas": [f"{f['vence']} {nombre(f)}" for f in abiertas if f.get("vence") and f["vence"] < hoy],
-        "Vencen en la ventana": [f"{f['vence']} {nombre(f)}" for f in abiertas
-                                 if f.get("vence") and hoy <= f["vence"] <= hasta],
-        "Vencen en la semana siguiente": [f"{f['vence']} {nombre(f)}" for f in abiertas
-                                          if f.get("vence") and hasta < f["vence"] <= hasta + timedelta(days=8)],
-        "Esperas": [f"{(hoy - f['desde']).days} días, {f['espera'][:200]}: {nombre(f)}"
-                    for f in abiertas if f.get("espera")],
-        "Próxima de cada «tengo que»": [f"{f['titulo']}: {f.get('proxima', 'sin próxima')}" for f in abiertas
-                                        if f["tipo"] == "milestone" and f.get("prioridad") == "tengo que"],
-        "Marcadas hechas, sin archivar": [nombre(f) for f in filas if f["hecha"]],
+        run(["./scripts/drive-sync.sh", "pull"], 60, PLANNER)
+    except Exception as e:  # the local file is still useful
+        warning = f"COULD NOT sync with Drive, this is the local copy: {e}\n\n"
+    rows = read_tasks((PLANNER / "state/tasks.md").read_text())
+    still_open = sorted((f for f in rows if not f["done"]), key=lambda f: f.get("due") or date.max)
+    until = today + timedelta(days=ahead - 1)
+    def name(f):
+        return f"{f['title'][:230]} ({f.get('ms') or 'milestone'}, {f['id']})"
+    parts = {
+        "Overdue": [f"{f['due']} {name(f)}" for f in still_open if f.get("due") and f["due"] < today],
+        "Due in the window": [f"{f['due']} {name(f)}" for f in still_open
+                              if f.get("due") and today <= f["due"] <= until],
+        "Due the week after": [f"{f['due']} {name(f)}" for f in still_open
+                               if f.get("due") and until < f["due"] <= until + timedelta(days=8)],
+        "Waiting": [f"{(today - f['since']).days} days, {f['waiting'][:200]}: {name(f)}"
+                    for f in still_open if f.get("waiting")],
+        "Next action of each `must`": [f"{f['title']}: {f.get('next', 'no next action')}" for f in still_open
+                                       if f["kind"] == "milestone" and f.get("priority") == "must"],
+        "Marked done, not archived": [name(f) for f in rows if f["done"]],
     }
-    return aviso + "\n\n".join(
-        f"### {t}\n" + ("\n".join(f"- {x}" for x in xs) or "- nada") for t, xs in partes.items())
+    return warning + "\n\n".join(
+        f"### {t}\n" + ("\n".join(f"- {x}" for x in xs) or "- nothing") for t, xs in parts.items())
 
 
 # --- WhatsApp ----------------------------------------------------------------
 
-def un_chat(jid: str, nombre: str, desde: date, zona) -> str:
+def one_chat(jid: str, name: str, since: date, zone) -> str:
     try:
-        crudo = correr(["wacli", "messages", "list", "--chat", jid, "--after", desde.isoformat(),
-                        "--limit", "120", "--json", "--read-only"])
-        filas = [r for m in reversed(json.loads(crudo)["data"]["messages"] or []) if (r := renglon(m, zona))]
+        raw = run(["wacli", "messages", "list", "--chat", jid, "--after", since.isoformat(),
+                   "--limit", "120", "--json", "--read-only"])
+        rows = [r for m in reversed(json.loads(raw)["data"]["messages"] or []) if (r := message_line(m, zone))]
     except Exception as e:
-        return f"### {nombre}\nNO SE PUDO: {e}"
-    return f"### {nombre} ({jid})\n" + "\n".join(filas) if filas else ""
+        return f"### {name}\nCOULD NOT: {e}"
+    return f"### {name} ({jid})\n" + "\n".join(rows) if rows else ""
 
 
-def whatsapp(desde: date, zona) -> str:
-    aviso = ""
-    if not sincronizar_whatsapp():
-        aviso = "NO SE PUDO confirmar que WhatsApp quedó al día: puede faltar lo último.\n\n"
-    chats = leer_chats(CHATS.read_text())
+def whatsapp(since: date, zone) -> str:
+    warning = ""
+    if not sync_whatsapp():
+        warning = "COULD NOT confirm that WhatsApp is up to date: the latest may be missing.\n\n"
+    chats = read_chats(CHATS.read_text())
     with ThreadPoolExecutor(4) as ex:
-        bloques = [b for b in ex.map(lambda c: un_chat(*c, desde, zona), chats) if b]
-    abiertos = {jid for jid, _ in chats}
-    otros = []
-    for c in json.loads(correr(["wacli", "chats", "list", "--no-archived", "--no-muted", "--limit", "60",
-                                "--json", "--read-only"]))["data"] or []:
+        blocks = [b for b in ex.map(lambda c: one_chat(*c, since, zone), chats) if b]
+    opened = {jid for jid, _ in chats}
+    others = []
+    for c in json.loads(run(["wacli", "chats", "list", "--no-archived", "--no-muted", "--limit", "60",
+                             "--json", "--read-only"]))["data"] or []:
         jid = c.get("jid") or c.get("JID") or ""
-        ultimo = str(c.get("last_message_ts") or c.get("LastMessageTS") or "")[:10]
+        last = str(c.get("last_message_ts") or c.get("LastMessageTS") or "")[:10]
         if jid.endswith("@call"):
             continue
-        if jid not in abiertos and ultimo >= desde.isoformat():
-            otros.append(c.get("name") or c.get("Name") or jid)
-    return aviso + "\n\n".join(bloques) + "\n\n### Con movimiento, sin abrir\n" + (", ".join(otros) or "ninguno")
+        if jid not in opened and last >= since.isoformat():
+            others.append(c.get("name") or c.get("Name") or jid)
+    return warning + "\n\n".join(blocks) + "\n\n### With activity, not opened\n" + (", ".join(others) or "none")
 
 
-# --- lo demás ----------------------------------------------------------------
+# --- the rest ----------------------------------------------------------------
 
-def vault(desde: date, carpeta: Path) -> str:
-    aviso = ""
+def vault(since: date, folder: Path) -> str:
+    warning = ""
     try:
-        if correr(["git", "remote"], cwd=carpeta):  # la copia en GitHub es opcional
-            correr(["git", "pull", "-q", "--ff-only"], 40, carpeta)
-    except Exception as e:  # lo local igual sirve
-        aviso = f"NO SE PUDO actualizar el vault, va lo local: {e}\n\n"
-    notas = correr(["git", "-c", "core.quotepath=off", "log", f"--since={desde}", "--name-only", "--pretty="],
-                   cwd=carpeta)
-    cuenta: dict[str, int] = {}
-    for n in notas.splitlines():
+        if run(["git", "remote"], cwd=folder):  # the copy on GitHub is optional
+            run(["git", "pull", "-q", "--ff-only"], 40, folder)
+    except Exception as e:  # the local copy is still useful
+        warning = f"COULD NOT update the vault, this is the local copy: {e}\n\n"
+    notes = run(["git", "-c", "core.quotepath=off", "log", f"--since={since}", "--name-only", "--pretty="],
+                cwd=folder)
+    count: dict[str, int] = {}
+    for n in notes.splitlines():
         if n.endswith(".md"):
-            cuenta[n] = cuenta.get(n, 0) + 1
-    log = correr(["git", "log", f"--since={desde}", "--pretty=%ad %s", "--date=format:%d/%m %H:%M", "-70"],
-                 cwd=carpeta)
-    top = sorted(cuenta.items(), key=lambda x: -x[1])[:25]
-    return aviso + "### Notas tocadas\n" + "\n".join(f"- {v}× {k}" for k, v in top) + "\n\n### Commits\n" + log
+            count[n] = count.get(n, 0) + 1
+    log = run(["git", "log", f"--since={since}", "--pretty=%ad %s", "--date=format:%Y-%m-%d %H:%M", "-70"],
+              cwd=folder)
+    top = sorted(count.items(), key=lambda x: -x[1])[:25]
+    return warning + "### Notes touched\n" + "\n".join(f"- {v}× {k}" for k, v in top) + "\n\n### Commits\n" + log
 
 
-def prs(desde: date) -> str:
-    return correr(["gh", "search", "prs", "--author", "@me", "--state", "open", f"--updated=>={desde}",
-                   "--limit", "30", "--json", "repository,number,title,updatedAt", "--jq",
-                   '.[] | "- \\(.repository.nameWithOwner)#\\(.number) \\(.title) (\\(.updatedAt[:10]))"']) or "ninguna"
+def prs(since: date) -> str:
+    return run(["gh", "search", "prs", "--author", "@me", "--state", "open", f"--updated=>={since}",
+                "--limit", "30", "--json", "repository,number,title,updatedAt", "--jq",
+                '.[] | "- \\(.repository.nameWithOwner)#\\(.number) \\(.title) (\\(.updatedAt[:10]))"']) or "none"
 
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--atras", type=int, default=7)
-    p.add_argument("--adelante", type=int, default=7)
-    p.add_argument("--salida", type=Path, required=True)
+    p.add_argument("--back", type=int, default=7)
+    p.add_argument("--ahead", type=int, default=7)
+    p.add_argument("--out", type=Path, required=True)
     a = p.parse_args()
-    ahora = datetime.now().astimezone()
-    hoy, zona = ahora.date(), ahora.tzinfo
-    desde = hoy - timedelta(days=a.atras)
-    archivo = PLANNER / "state/config.json"
-    config = leer_config(archivo.read_text() if archivo.exists() else "{}")
-    fuentes = {
-        "Planner": lambda: planner(hoy, a.adelante),
-        "Control de tareas": lambda: correr([sys.executable, "scripts/control-tareas.py"], 90, PLANNER),
-        "Agentes": lambda: correr(config["agentes"]),
-        "PRs abiertas": lambda: prs(desde),
-        "Vault": lambda: vault(desde, config["vault"]),
-        "WhatsApp": lambda: whatsapp(desde, zona),
+    now = datetime.now().astimezone()
+    today, zone = now.date(), now.tzinfo
+    since = today - timedelta(days=a.back)
+    file = PLANNER / "state/config.json"
+    config = read_config(file.read_text() if file.exists() else "{}")
+    sources = {
+        "Planner": lambda: planner(today, a.ahead),
+        "Task check": lambda: run([sys.executable, "scripts/check-tasks.py"], 90, PLANNER),
+        "Agents": lambda: run(config["agents"]),
+        "Open PRs": lambda: prs(since),
+        "Vault": lambda: vault(since, config["vault"]),
+        "WhatsApp": lambda: whatsapp(since, zone),
     }
-    disponible = {
-        "Agentes": bool(config["agentes"]),
-        "PRs abiertas": bool(shutil.which("gh")) and subprocess.run(["gh", "auth", "token"], capture_output=True).returncode == 0,
+    available = {
+        "Agents": bool(config["agents"]),
+        "Open PRs": bool(shutil.which("gh")) and subprocess.run(["gh", "auth", "token"], capture_output=True).returncode == 0,
         "Vault": (config["vault"] / ".git").exists(),
         "WhatsApp": bool(shutil.which("wacli")) and CHATS.exists(),
     }
-    faltan = [n for n in fuentes if not disponible.get(n, True)]
-    for n in faltan:
-        del fuentes[n]
-    ba = ahora.astimezone(ZoneInfo("America/Argentina/Buenos_Aires"))
-    partes = [f"# Panorama crudo\n\nEsta máquina: {ahora:%a %d/%m/%Y %H:%M %Z}. Buenos Aires: {ba:%a %d/%m %H:%M}. "
-              f"Atrás desde {desde}; adelante hasta {hoy + timedelta(days=a.adelante - 1)}."]
-    if faltan:
-        partes.append(f"Sin configurar: {', '.join(faltan)}.")
-    fallaron = []
-    with ThreadPoolExecutor(len(fuentes)) as ex:
-        tareas = {n: ex.submit(f) for n, f in fuentes.items()}
-        for n, t in tareas.items():
+    absent = [n for n in sources if not available.get(n, True)]
+    for n in absent:
+        del sources[n]
+    ba = now.astimezone(ZoneInfo("America/Argentina/Buenos_Aires"))
+    parts = [f"# Raw overview\n\nThis machine: {now:%a %Y-%m-%d %H:%M %Z}. Buenos Aires: {ba:%a %Y-%m-%d %H:%M}. "
+             f"Back to {since}; ahead to {today + timedelta(days=a.ahead - 1)}."]
+    if absent:
+        parts.append(f"Not set up: {', '.join(absent)}.")
+    failed = []
+    with ThreadPoolExecutor(len(sources)) as ex:
+        jobs = {n: ex.submit(f) for n, f in sources.items()}
+        for n, t in jobs.items():
             try:
-                cuerpo = t.result()
+                body = t.result()
             except Exception as e:
-                cuerpo, _ = f"NO SE PUDO: {e}", fallaron.append(n)
-            partes.append(f"## {n}\n\n{cuerpo}")
-    a.salida.write_text("\n\n".join(partes) + "\n")
-    print(f"{a.salida} ({a.salida.stat().st_size // 1024} KB)" + (f". NO SE PUDO: {', '.join(fallaron)}" if fallaron else ""))
+                body, _ = f"COULD NOT: {e}", failed.append(n)
+            parts.append(f"## {n}\n\n{body}")
+    a.out.write_text("\n\n".join(parts) + "\n")
+    print(f"{a.out} ({a.out.stat().st_size // 1024} KB)" + (f". COULD NOT: {', '.join(failed)}" if failed else ""))
     return 0
 
 

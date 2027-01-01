@@ -1,8 +1,8 @@
 ---
-description: Revisión semanal — avance vs goals, sugerencias para la semana siguiente
-argument-hint: "[YYYY-WW opcional, default la última semana cerrada]"
+description: Weekly review - progress vs goals, suggestions for the next week
+argument-hint: "[YYYY-WW optional, default the last closed week]"
 ---
 
-Cargá y seguí `.claude/skills/revisor-semanal/SKILL.md` con esta entrada: $ARGUMENTS.
+Load and follow `.claude/skills/weekly-reviewer/SKILL.md` with this input: $ARGUMENTS.
 
-La skill define fuentes, sincronización, archivos autorizados, confirmaciones y criterio de cierre. No dupliques ese flujo en el command.
+The skill defines sources, sync, authorized files, confirmations and the closing criterion. Don't duplicate that flow in the command.

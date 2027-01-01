@@ -1,6 +1,6 @@
 ---
-description: Vacía el Inbox del vault - cada captura pasa a su persona, empresa, proyecto o reunión
-argument-hint: "[una captura, si querés sólo esa]"
+description: Empties the vault's Inbox - each capture goes to its person, company, project or meeting
+argument-hint: "[one capture, if you want only that one]"
 ---
 
-Cargá y seguí `.claude/skills/second-brain/SKILL.md`, sección «Procesar el Inbox». Alcance pedido: $ARGUMENTS (vacío = todo el Inbox).
+Load and follow `.claude/skills/second-brain/SKILL.md`, section "Process the Inbox". Requested scope: $ARGUMENTS (empty = the whole Inbox).

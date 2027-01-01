@@ -1,22 +1,22 @@
 ---
 type: moc
-context: trabajo
-summary: "Mapa del contexto Trabajo: proyectos, clientes y gente."
+context: work
+summary: "Map of the Work context: projects, clients and people."
 tags: [moc]
 ---
-# 🗂️ Trabajo
+# 🗂️ Work
 
-## Proyectos
+## Projects
 ```dataview
-TABLE status, summary FROM "Projects" WHERE type = "project" AND contains(context, "trabajo") SORT status
+TABLE status, summary FROM "Projects" WHERE type = "project" AND contains(context, "work") SORT status
 ```
 
-## Empresas e instituciones
+## Companies and institutions
 ```dataview
-TABLE relationship, status, summary FROM "Companies" WHERE contains(context, "trabajo") SORT relationship
+TABLE relationship, status, summary FROM "Companies" WHERE contains(context, "work") SORT relationship
 ```
 
-## Personas
+## People
 ```dataview
-TABLE company, roles, last-contact FROM "People" WHERE contains(context, "trabajo")
+TABLE company, roles, last-contact FROM "People" WHERE contains(context, "work")
 ```

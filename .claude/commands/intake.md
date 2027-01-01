@@ -1,8 +1,8 @@
 ---
-description: Procesa lo nuevo de todas las fuentes y lo manda al vault o al planner
-argument-hint: "[una fuente, si querés sólo esa]"
+description: Processes what is new in every source and sends it to the vault or the planner
+argument-hint: "[one source, if you want only that one]"
 ---
 
-Cargá y seguí `.claude/skills/entrada/SKILL.md`. Alcance pedido: $ARGUMENTS (vacío = todas las fuentes; si nombra alguna, `juntar --solo <fuente>`: así no se marca nada de las demás).
+Load and follow `.claude/skills/intake/SKILL.md`. Requested scope: $ARGUMENTS (empty = every source; if it names one, `gather --only <source>`: that way nothing from the others gets marked).
 
-La skill define qué se lee, adónde va cada cosa y cuándo se marca como procesada. No dupliques ese flujo en el command.
+The skill defines what is read, where each thing goes and when it is marked as processed. Don't duplicate that flow in the command.

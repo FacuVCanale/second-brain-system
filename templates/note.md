@@ -1,4 +1,4 @@
-<%* /* Nota de conocimiento atómica (type: note): concepto, clase, idea. */ -%>
+<%* /* Atomic knowledge note (type: note): concept, class, idea. */ -%>
 ---
 type: note
 context: 
@@ -8,7 +8,7 @@ tags: [note]
 ---
 # <% tp.file.title %>
 
-<!-- Una idea, en tus palabras. -->
+<!-- One idea, in your own words. -->
 
-## Conexiones
+## Connections
 - [[ ]]

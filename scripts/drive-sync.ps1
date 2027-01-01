@@ -1,42 +1,44 @@
 #!/usr/bin/env pwsh
-# cc-life-planner - sync de data personal con Google Drive via rclone BISYNC (Windows).
+# second-brain-system - syncs your personal data with Google Drive via rclone BISYNC (Windows).
 #
-# La data personal (state/, plans/, log/, reviews/) NO viaja con el repo (esta
-# .gitignored). Este script la reconcilia (bidireccional) contra una carpeta
-# privada en tu Drive.
+# Your personal data (state/, plans/, log/, reviews/) does NOT travel with the repo
+# (it's gitignored). This script reconciles it (both ways) against a private folder
+# in your Drive.
 #
-# Uso:
-#   .\scripts\drive-sync.ps1 pull      # reconcilia local <-> Drive (gana lo que cambio cada lado)
-#   .\scripts\drive-sync.ps1 push      # idem: con bisync ambos reconcilian en ambos sentidos
-#   .\scripts\drive-sync.ps1 sync      # alias explicito de la reconciliacion
-#   .\scripts\drive-sync.ps1 resync    # PRIMERA VEZ / recuperacion: reconstruye el baseline
-#   .\scripts\drive-sync.ps1 conflicts # lista archivos en conflicto sin sincronizar
+# Usage:
+#   .\scripts\drive-sync.ps1 pull      # reconciles local <-> Drive (what changed on each side wins)
+#   .\scripts\drive-sync.ps1 push      # same: with bisync both reconcile in both directions
+#   .\scripts\drive-sync.ps1 sync      # explicit alias for the reconciliation
+#   .\scripts\drive-sync.ps1 resync    # FIRST TIME / recovery: rebuilds the baseline
+#   .\scripts\drive-sync.ps1 conflicts # lists the files in conflict, without syncing
 #
-# Por que bisync (y no `rclone sync`):
-#   `rclone sync` espeja CIEGO src->dst: un `pull` pisaba tu local con el Drive
-#   AUNQUE el local fuera mas nuevo (data loss recurrente). bisync es bidireccional
-#   real: detecta los cambios de cada lado desde el ultimo baseline y los propaga.
+# Why bisync (and not `rclone sync`):
+#   `rclone sync` mirrors src->dst BLINDLY: a `pull` overwrote your local copy with the
+#   Drive one EVEN IF the local one was newer (recurring data loss). bisync is truly
+#   bidirectional: it detects the changes on each side since the last baseline and
+#   propagates them.
 #
-# Manejo de conflictos (--conflict-resolve none, el default):
-#   Un "conflicto" = el MISMO archivo cambio en AMBOS lados desde el ultimo sync.
-#   bisync deja LAS DOS versiones renombradas y copiadas a ambos lados:
-#       tasks.md.conflict-local   (Path1 = esta maquina)
+# Conflict handling (--conflict-resolve none, the default):
+#   A "conflict" = the SAME file changed on BOTH sides since the last sync.
+#   bisync leaves BOTH versions renamed and copied to both sides:
+#       tasks.md.conflict-local   (Path1 = this machine)
 #       tasks.md.conflict-drive   (Path2 = Drive)
-#   ...y el archivo plano deja de existir hasta resolver. La idea: el LLM que corre
-#   el sync los MERGEA, reescribe el base, borra los .conflict-*, y push. Si corres
-#   a mano sin LLM, este script AVISA y sale con codigo 2 (no quedas roto en silencio).
+#   ...and the plain file no longer exists until it's resolved. The idea: the LLM
+#   running the sync MERGES them, rewrites the base, deletes the .conflict-*, and
+#   pushes. If you run it by hand with no LLM, this script WARNS you and exits with
+#   code 2 (you aren't left silently broken).
 #
-# Primera vez en ESTA maquina (o tras cambiar settings / recuperar de un error):
+# First time on THIS machine (or after changing settings / recovering from an error):
 #   .\scripts\drive-sync.ps1 resync
-#   (bisync mantiene un baseline POR MAQUINA. Cada dispositivo necesita su propio
-#    resync la primera vez. El resync hace UNION sin borrar y en conflicto gana el
-#    mas nuevo: --resync-mode newer.)
+#   (bisync keeps a baseline PER MACHINE. Each device needs its own resync the first
+#    time. The resync makes a UNION without deleting and on conflict the newest wins:
+#    --resync-mode newer.)
 #
-# Red de seguridad: lo pisado/borrado se archiva con timestamp
-#   - lado local : <repo>\.drive-backups\<stamp>\
-#   - lado Drive : gdrive:life-planner/.backups/<stamp>/
+# Safety net: whatever is overwritten/deleted is archived with a timestamp
+#   - local side : <repo>\.drive-backups\<stamp>\
+#   - Drive side : gdrive:life-planner/.backups/<stamp>/
 #
-# Requiere un remote de rclone llamado 'gdrive' (ver docs/SYNC.md).
+# Needs an rclone remote called 'gdrive' (see docs/SYNC.md).
 
 param(
   [Parameter(Mandatory)][ValidateSet("pull", "push", "sync", "resync", "conflicts")][string]$Mode,
@@ -61,37 +63,37 @@ function Get-Conflicts {
   return $found
 }
 
-# Subcomando 'conflicts': solo lista (local, no toca la red) y sale.
+# 'conflicts' subcommand: only lists (local, doesn't touch the network) and exits.
 if ($Mode -eq "conflicts") {
   $confs = Get-Conflicts
   if ($confs.Count -eq 0) {
-    Write-Host "Sin conflictos pendientes." -ForegroundColor Green
+    Write-Host "No conflicts pending." -ForegroundColor Green
   }
   else {
-    Write-Host "Conflictos pendientes de merge ($($confs.Count)):" -ForegroundColor Yellow
+    Write-Host "Conflicts waiting to be merged ($($confs.Count)):" -ForegroundColor Yellow
     $confs | ForEach-Object { Write-Host "  $($_.FullName)" }
     Write-Host ""
-    Write-Host "Resolvelos: mergea cada par .conflict-local + .conflict-drive en el archivo base,"
-    Write-Host "borra los dos .conflict-*, y corre un push para propagar."
+    Write-Host "To resolve them: merge each .conflict-local + .conflict-drive pair into the base file,"
+    Write-Host "delete the two .conflict-*, and run a push to propagate."
   }
   exit 0
 }
 
-# Sanity: el remote existe?
+# Sanity: does the remote exist?
 $ConfigFile = Join-Path $RepoRoot "state/config.json"
 if ((Test-Path $ConfigFile) -and ((Get-Content $ConfigFile -Raw) -match '"drive"\s*:\s*false')) {
-  Write-Host 'Drive desactivado ("drive": false en state/config.json): no se sincroniza nada.'
+  Write-Host 'Drive is off ("drive": false in state/config.json): nothing is synced.'
   exit 0
 }
 
 $remotes = rclone listremotes 2>$null
 if ($remotes -notcontains "${Remote}:") {
-  Write-Host "No existe el remote '${Remote}:' en rclone." -ForegroundColor Red
-  Write-Host "Se conecta una sola vez: paso 2 de docs/SYNC.md." -ForegroundColor Yellow
+  Write-Host "There is no '${Remote}:' remote in rclone." -ForegroundColor Red
+  Write-Host "You connect it only once: step 2 of docs/SYNC.md." -ForegroundColor Yellow
   exit 1
 }
 
-# Flags comunes de robustez (recomendados por la doc de bisync).
+# Common robustness flags (recommended by the bisync docs).
 $Common = @(
   "--create-empty-src-dirs",
   "--conflict-resolve", "none",
@@ -111,10 +113,10 @@ foreach ($f in $Folders) {
   $resyncFlags = @()
   if ($Mode -eq "resync") {
     $resyncFlags = @("--resync", "--resync-mode", "newer")
-    Write-Host "[resync] $f  (baseline; union sin borrar, gana el mas nuevo)" -ForegroundColor Cyan
+    Write-Host "[resync] $f  (baseline; union without deleting, the newest wins)" -ForegroundColor Cyan
   }
   else {
-    Write-Host "[$Mode] $f  (reconcilia bidireccional)" -ForegroundColor Cyan
+    Write-Host "[$Mode] $f  (reconciles both ways)" -ForegroundColor Cyan
   }
 
   $backup1 = Join-Path $RepoRoot ".drive-backups\$Stamp\$f"
@@ -122,37 +124,37 @@ foreach ($f in $Folders) {
 
   rclone bisync $local $remotePath @Common @resyncFlags --backup-dir1 $backup1 --backup-dir2 $backup2
   if ($LASTEXITCODE -ne 0) {
-    Write-Host "  ! bisync fallo en '$f'." -ForegroundColor Red
+    Write-Host "  ! bisync failed on '$f'." -ForegroundColor Red
     if ($Mode -ne "resync") {
-      Write-Host "    Si es la primera vez en esta maquina (o cambiaste settings), corre:" -ForegroundColor Yellow
+      Write-Host "    If it's the first time on this machine (or you changed settings), run:" -ForegroundColor Yellow
       Write-Host "      .\scripts\drive-sync.ps1 resync" -ForegroundColor Yellow
     }
     $rc = 1
   }
 }
 
-# Post-run: quedaron conflictos sin resolver?
+# Post-run: any conflicts left unresolved?
 $confs = Get-Conflicts
 if ($confs.Count -gt 0) {
   Write-Host ""
   Write-Host "################################################################" -ForegroundColor Yellow
-  Write-Host "#  CONFLICTOS: $($confs.Count) archivo(s) cambiaron en AMBOS lados." -ForegroundColor Yellow
-  Write-Host "#  bisync dejo las dos versiones (.conflict-local / .conflict-drive)." -ForegroundColor Yellow
-  Write-Host "#  HAY QUE MERGEARLOS (idealmente con el LLM que corre el sync):" -ForegroundColor Yellow
+  Write-Host "#  CONFLICTS: $($confs.Count) file(s) changed on BOTH sides." -ForegroundColor Yellow
+  Write-Host "#  bisync left the two versions (.conflict-local / .conflict-drive)." -ForegroundColor Yellow
+  Write-Host "#  THEY HAVE TO BE MERGED (ideally by the LLM running the sync):" -ForegroundColor Yellow
   $confs | ForEach-Object { Write-Host "#    $($_.FullName)" -ForegroundColor Yellow }
-  Write-Host "#  Mergea cada par en el archivo base, borra los .conflict-*, y push." -ForegroundColor Yellow
+  Write-Host "#  Merge each pair into the base file, delete the .conflict-*, and push." -ForegroundColor Yellow
   Write-Host "################################################################" -ForegroundColor Yellow
   if ($rc -eq 0) { $rc = 2 }
 }
 
 Write-Host ""
 if ($rc -eq 0) {
-  Write-Host "Listo ($Mode) - sin conflictos." -ForegroundColor Green
+  Write-Host "Done ($Mode) - no conflicts." -ForegroundColor Green
 }
 elseif ($rc -eq 2) {
-  Write-Host "Listo ($Mode) PERO con conflictos a resolver (ver arriba)." -ForegroundColor Yellow
+  Write-Host "Done ($Mode) BUT with conflicts to resolve (see above)." -ForegroundColor Yellow
 }
 else {
-  Write-Host "Termino con errores ($Mode). Ver mensajes arriba." -ForegroundColor Red
+  Write-Host "Finished with errors ($Mode). See the messages above." -ForegroundColor Red
 }
 exit $rc

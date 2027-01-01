@@ -1,8 +1,8 @@
 ---
-description: Registra avance del día en log/YYYY-MM-DD.json
-argument-hint: "[texto libre describiendo qué hiciste, opcional]"
+description: Records the day's progress in log/YYYY-MM-DD.json
+argument-hint: "[free text describing what you did, optional]"
 ---
 
-Cargá y seguí `.claude/skills/logueador/SKILL.md` con esta entrada: $ARGUMENTS.
+Load and follow `.claude/skills/logger/SKILL.md` with this input: $ARGUMENTS.
 
-La skill define fuentes, sincronización, archivos autorizados, confirmaciones y criterio de cierre. No dupliques ese flujo en el command.
+The skill defines sources, sync, authorized files, confirmations and the closing criterion. Don't duplicate that flow in the command.

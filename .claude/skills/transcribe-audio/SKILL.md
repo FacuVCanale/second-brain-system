@@ -1,30 +1,32 @@
 ---
-name: escuchar-audios
-description: Transcribir archivos locales de audio o video a texto, sin mandar nada a la nube. Usar cuando el usuario pide escuchar o pasar a texto uno o más archivos, y cuando otra skill necesita entender un audio (una nota de voz de un chat, un tramo dudoso de una reunión).
+name: transcribe-audio
+description: Transcribe local audio or video files to text, without sending anything to the cloud. Use when the user asks to listen to one or more files or turn them into text ("transcribe this", "what does this voice note say", "escuchá este audio", "pasalo a texto"), and when another skill needs to understand an audio (a voice note from a chat, an unclear stretch of a meeting).
 ---
 
-# Escuchar audios (transcripción local)
+# Transcribe audio (local transcription)
 
-Convierte audio a texto en la máquina del usuario. Motor por defecto: **faster-whisper `large-v3`** en CPU. En una Mac con Apple Silicon hay otro, mucho más rápido: **Parakeet** (`--engine parakeet`), que detecta el idioma solo y con un audio en rioplatense se puede ir al inglés.
+Turns audio into text on the user's machine. Default engine: **faster-whisper `large-v3`** on CPU. On a Mac with Apple Silicon there is another one, much faster: **Parakeet** (`--engine parakeet`), which detects the language itself and may drift into English with audio in Rioplatense Spanish.
 
-Necesita `uv` y `ffmpeg`. Las dependencias las baja `uv` y no tocan el Python del sistema. La primera vez baja el modelo (unos 3 GB) y tarda.
+It needs `uv` and `ffmpeg`. `uv` downloads the dependencies and they don't touch the system's Python. The first time it downloads the model (about 3 GB) and takes a while.
 
 ```bash
-S=.claude/skills/escuchar-audios/transcribe.py          # desde la raíz del repo; enlazada: ~/.claude/skills/escuchar-audios/transcribe.py
-caffeinate -i uv run $S "audio 1.opus" b.m4a            # uno o varios archivos
-caffeinate -i uv run $S --dir ~/Downloads --last 2      # los 2 más nuevos de una carpeta
-caffeinate -i uv run $S --json a.opus                   # texto, duración e idioma, para otro script
+S=.claude/skills/transcribe-audio/transcribe.py         # from the root of the repo; linked: ~/.claude/skills/transcribe-audio/transcribe.py
+caffeinate -i uv run $S "audio 1.opus" b.m4a            # one or several files
+caffeinate -i uv run $S --dir ~/Downloads --last 2      # the 2 newest in a folder
+caffeinate -i uv run $S --json a.opus                   # text, duration and language, for another script
 ```
 
-`caffeinate -i` evita que la Mac se duerma a la mitad: en CPU tarda más o menos lo que dura el audio. En Linux va sin eso.
+`caffeinate -i` keeps the Mac from falling asleep halfway: on CPU it takes about as long as the audio lasts. On Linux, leave it out.
 
-- `--lang en`: idioma del audio para Whisper (default `es`).
-- `--model medium`: un modelo más chico y más rápido.
-- `--no-vad`: no recorta silencios. Con el filtro puesto, Whisper repite menos en notas largas.
-- `--bench`: corre los dos motores sobre los mismos archivos y los compara (`--help`).
+- `--lang en`: language of the audio for Whisper (default `es`).
+- `--model medium`: a smaller, faster model.
+- `--no-vad`: doesn't trim silences. With the filter on, Whisper repeats itself less in long notes.
+- `--bench`: runs the two engines on the same files and compares them (`--help`).
 
-El progreso sale por stderr y la transcripción por stdout, con un encabezado por audio. Sale con 1 sólo si no pudo transcribir ninguno; si falló alguno, ese audio figura con `(ERROR)`.
+Progress goes to stderr and the transcript to stdout, with a heading per file. It exits with 1 only if it couldn't transcribe any; if some failed, those files appear with `(ERROR)`.
 
-**Una nota de voz de WhatsApp:** si `## Herramientas propias` de `state/context.md` (en la raíz de este repo, resolviendo el enlace) nombra una skill para WhatsApp, va por ésa. Si no, se baja con `wacli media download --chat <JID> --id <MsgID> --output <archivo>.ogg`, sólo de los chats de `state/chats.txt`. Las viejas pueden dar 404: WhatsApp las borra de su servidor.
+**A WhatsApp voice note:** if `## Own tools` in `state/context.md` (at the root of this repo, resolving the link) names a skill for WhatsApp, use that one. If not, download it with `wacli media download --chat <JID> --id <MsgID> --output <file>.ogg`, only from the chats in `state/chats.txt`. Old ones may give a 404: WhatsApp deletes them from its server.
 
-Después de transcribir, el texto se atribuye por archivo. Para una nota de voz suele alcanzar un resumen, y el texto completo si lo piden. Lo que haya que guardar va al vault con la skill `second-brain`, un párrafo por línea, sin cortar renglones a mano.
+After transcribing, attribute the text file by file. For a voice note a summary is usually enough, and the full text if they ask for it. Whatever has to be kept goes to the vault with the `second-brain` skill, one paragraph per line, without breaking lines by hand.
+
+Answer in the user's language and leave the transcript in the language it was spoken in; what you write down goes in the words the file or the vault already uses (section names and values come from its `_meta/taxonomy.md`; `## Own tools` can be `## Herramientas propias`).

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Busca wikilinks rotos o ambiguos en el vault.
+"""Looks for broken or ambiguous wikilinks in the vault.
 
     python3 _meta/scripts/check-links.py [--vault ~/second-brain]
 
-Un link sin ruta se resuelve por nombre de archivo, como Obsidian; con ruta, desde la raíz del vault. No mira los
-bloques de código, los comentarios ni las plantillas. Sale con 1 si hay alguno roto; un ambiguo (dos notas con el mismo nombre) se avisa.
+A link without a path resolves by file name, like in Obsidian; with a path, from the vault's root. It doesn't look at code
+blocks, comments or templates. Exits with 1 if any is broken; an ambiguous one (two notes with the same name) is only reported.
 """
 import argparse
 import os
@@ -14,57 +14,57 @@ import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
-FUERA = {".git", ".obsidian", ".trash", "node_modules", "life-planner"}
-SIN_REVISAR = {"Templates"}  # traen links de ejemplo
+OUTSIDE = {".git", ".obsidian", ".trash", "node_modules", "life-planner"}
+NOT_CHECKED = {"Templates"}  # they hold example links
 LINK = re.compile(r"!?\[\[([^\]\n]+?)\]\]")
-CERCO = re.compile(r"^\s*(```|~~~)")
-COMENTARIO = re.compile(r"<!--.*?-->", re.S)
+FENCE = re.compile(r"^\s*(```|~~~)")
+COMMENT = re.compile(r"<!--.*?-->", re.S)
 
 
-def clave_de(texto):
-    """Sin mayúsculas y con las tildes escritas de una sola forma: un disco de Mac puede guardarlas de dos."""
-    return unicodedata.normalize("NFC", str(texto)).lower()
+def key_of(text):
+    """Lowercase, and with accents written one way only: a Mac disk can store them in two."""
+    return unicodedata.normalize("NFC", str(text)).lower()
 
 
-def archivos(vault):
-    for carpeta, subs, nombres in os.walk(vault):
-        subs[:] = [s for s in subs if s not in FUERA]
-        for n in nombres:
-            if Path(carpeta, n).exists():  # un enlace roto no es una nota
-                yield Path(carpeta, n).relative_to(vault)
+def files(vault):
+    for folder, subs, names in os.walk(vault):
+        subs[:] = [s for s in subs if s not in OUTSIDE]
+        for n in names:
+            if Path(folder, n).exists():  # a broken link isn't a note
+                yield Path(folder, n).relative_to(vault)
 
 
-def revisar(vault):
-    rutas, por_nombre = set(), defaultdict(list)
-    for r in archivos(vault):
-        nota = r.suffix == ".md"
-        rutas.add(clave_de((r.with_suffix("") if nota else r).as_posix()))
-        por_nombre[clave_de(r.stem if nota else r.name)].append(r)
-    rotos, ambiguos = [], []
-    for r in sorted(x for lista in por_nombre.values() for x in lista if x.suffix == ".md"):
-        if r.parts[0] in SIN_REVISAR:
+def check(vault):
+    paths, by_name = set(), defaultdict(list)
+    for r in files(vault):
+        note = r.suffix == ".md"
+        paths.add(key_of((r.with_suffix("") if note else r).as_posix()))
+        by_name[key_of(r.stem if note else r.name)].append(r)
+    broken, ambiguous = [], []
+    for r in sorted(x for found in by_name.values() for x in found if x.suffix == ".md"):
+        if r.parts[0] in NOT_CHECKED:
             continue
-        en_codigo = False
-        texto = COMENTARIO.sub(lambda m: "\n" * m[0].count("\n"), (vault / r).read_text(encoding="utf-8", errors="replace"))
-        for n, linea in enumerate(texto.splitlines(), 1):
-            if CERCO.match(linea):
-                en_codigo = not en_codigo
-            if en_codigo:
+        in_code = False
+        text = COMMENT.sub(lambda m: "\n" * m[0].count("\n"), (vault / r).read_text(encoding="utf-8", errors="replace"))
+        for n, line in enumerate(text.splitlines(), 1):
+            if FENCE.match(line):
+                in_code = not in_code
+            if in_code:
                 continue
-            for m in LINK.finditer(re.sub(r"`[^`]*`", "", linea)):
-                # en una tabla el alias se escribe [[nota\|alias]]
-                destino = re.split(r"[|#]", m[1])[0].strip().rstrip("\\").strip()
-                clave = clave_de(re.sub(r"\.md$", "", destino))
-                if not clave and "#" in m[1]:
-                    continue  # [[#sección]] de la misma nota
-                if "/" in clave:
-                    if clave not in rutas:
-                        rotos.append((r, n, destino))
-                elif not por_nombre.get(clave):
-                    rotos.append((r, n, destino))
-                elif len(por_nombre[clave]) > 1:
-                    ambiguos.append((r, n, destino))
-    return rotos, ambiguos
+            for m in LINK.finditer(re.sub(r"`[^`]*`", "", line)):
+                # in a table the alias is written [[note\|alias]]
+                target = re.split(r"[|#]", m[1])[0].strip().rstrip("\\").strip()
+                key = key_of(re.sub(r"\.md$", "", target))
+                if not key and "#" in m[1]:
+                    continue  # [[#section]] of the same note
+                if "/" in key:
+                    if key not in paths:
+                        broken.append((r, n, target))
+                elif not by_name.get(key):
+                    broken.append((r, n, target))
+                elif len(by_name[key]) > 1:
+                    ambiguous.append((r, n, target))
+    return broken, ambiguous
 
 
 def main():
@@ -72,14 +72,14 @@ def main():
     ap.add_argument("--vault", type=Path, default=Path(__file__).resolve().parents[2])
     vault = ap.parse_args().vault.expanduser().resolve()
     if not vault.is_dir():
-        ap.error(f"no existe {vault}")
-    rotos, ambiguos = revisar(vault)
-    for r, n, d in rotos:
+        ap.error(f"{vault} doesn't exist")
+    broken, ambiguous = check(vault)
+    for r, n, d in broken:
         print(f"{r}:{n} -> [[{d}]]")
-    for r, n, d in ambiguos:
-        print(f"AMBIGUO {r}:{n} -> [[{d}]]")
-    print(f"rotos: {len(rotos)} | ambiguos: {len(ambiguos)}")
-    return 1 if rotos else 0
+    for r, n, d in ambiguous:
+        print(f"AMBIGUOUS {r}:{n} -> [[{d}]]")
+    print(f"broken: {len(broken)} | ambiguous: {len(ambiguous)}")
+    return 1 if broken else 0
 
 
 if __name__ == "__main__":

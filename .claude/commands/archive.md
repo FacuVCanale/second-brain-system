@@ -1,8 +1,8 @@
 ---
-description: Archiva de tasks.md a tasks-archive.md las tareas hechas y los milestones que cumplieron su cierre, y revisa partial/deferred del log de ayer
-argument-hint: "[opcional: 'silent' para archivar sólo lo que no necesita preguntar]"
+description: Archives finished tasks and milestones that met their closing condition from tasks.md to tasks-archive.md, and goes over the partial/deferred ones in yesterday's log
+argument-hint: "[optional: 'silent' to archive only what doesn't need a question]"
 ---
 
-Cargá y seguí `.claude/skills/archivador/SKILL.md` con esta entrada: $ARGUMENTS.
+Load and follow `.claude/skills/archiver/SKILL.md` with this input: $ARGUMENTS.
 
-La skill define fuentes, sincronización, archivos autorizados, confirmaciones y criterio de cierre. No dupliques ese flujo en el command.
+The skill defines sources, sync, authorized files, confirmations and the closing criterion. Don't duplicate that flow in the command.

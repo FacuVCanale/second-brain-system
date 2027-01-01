@@ -1,1 +1,0 @@
-- [ ] Vieja (id: vieja-dos) — PAUSADA 2026-11-01

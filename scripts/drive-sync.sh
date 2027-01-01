@@ -1,51 +1,52 @@
 #!/usr/bin/env bash
-# cc-life-planner - sync de data personal con Google Drive via rclone BISYNC (Mac/Linux).
+# second-brain-system - syncs your personal data with Google Drive via rclone BISYNC (Mac/Linux).
 #
-# La data personal (state/, plans/, log/, reviews/) NO viaja con el repo (esta
-# .gitignored). Este script la reconcilia (bidireccional) contra una carpeta
-# privada en tu Drive.
+# Your personal data (state/, plans/, log/, reviews/) does NOT travel with the repo
+# (it's gitignored). This script reconciles it (both ways) against a private folder
+# in your Drive.
 #
-# Uso:
-#   ./scripts/drive-sync.sh pull      # reconcilia local <-> Drive (gana lo que cambio cada lado)
-#   ./scripts/drive-sync.sh push      # idem: con bisync ambos reconcilian en ambos sentidos
-#   ./scripts/drive-sync.sh sync      # alias explicito de la reconciliacion
-#   ./scripts/drive-sync.sh resync    # PRIMERA VEZ / recuperacion: reconstruye el baseline
-#   ./scripts/drive-sync.sh conflicts # lista archivos en conflicto sin sincronizar
+# Usage:
+#   ./scripts/drive-sync.sh pull      # reconciles local <-> Drive (what changed on each side wins)
+#   ./scripts/drive-sync.sh push      # same: with bisync both reconcile in both directions
+#   ./scripts/drive-sync.sh sync      # explicit alias for the reconciliation
+#   ./scripts/drive-sync.sh resync    # FIRST TIME / recovery: rebuilds the baseline
+#   ./scripts/drive-sync.sh conflicts # lists the files in conflict, without syncing
 #
-# Por que bisync (y no `rclone sync`):
-#   `rclone sync` espeja CIEGO src->dst: un `pull` pisaba tu local con el Drive
-#   AUNQUE el local fuera mas nuevo (data loss recurrente). bisync es bidireccional
-#   real: detecta los cambios de cada lado desde el ultimo baseline y los propaga.
-#   pull/push quedan como el mismo reconcile (se conserva el flujo "pull al empezar
-#   / push al terminar"), pero ya no se pisa lo nuevo de ningun lado.
+# Why bisync (and not `rclone sync`):
+#   `rclone sync` mirrors src->dst BLINDLY: a `pull` overwrote your local copy with the
+#   Drive one EVEN IF the local one was newer (recurring data loss). bisync is truly
+#   bidirectional: it detects the changes on each side since the last baseline and
+#   propagates them. pull/push are now the same reconcile (the "pull when you start /
+#   push when you finish" flow stays), but what's new on either side is no longer
+#   overwritten.
 #
-# Manejo de conflictos (--conflict-resolve none, el default):
-#   Un "conflicto" = el MISMO archivo cambio en AMBOS lados desde el ultimo sync.
-#   En vez de elegir un ganador a ciegas (que perderia los cambios del otro lado),
-#   bisync deja LAS DOS versiones renombradas y copiadas a ambos lados:
-#       tasks.md.conflict-local   (la version de esta maquina / Path1)
-#       tasks.md.conflict-drive   (la version del Drive / Path2)
-#   ...y el `tasks.md` plano deja de existir hasta que se resuelve. La idea es que
-#   el LLM que corre el sync los MERGEE semanticamente (juntar los cambios de ambos),
-#   reescriba `tasks.md`, y borre los .conflict-* en ambos lados (un push posterior
-#   propaga el merge y las bajas). Si corres el sync a mano sin LLM, este script te
-#   AVISA fuerte y sale con codigo 2 para que no quedes roto en silencio.
+# Conflict handling (--conflict-resolve none, the default):
+#   A "conflict" = the SAME file changed on BOTH sides since the last sync.
+#   Instead of blindly picking a winner (which would lose the other side's changes),
+#   bisync leaves BOTH versions renamed and copied to both sides:
+#       tasks.md.conflict-local   (this machine's version / Path1)
+#       tasks.md.conflict-drive   (Drive's version / Path2)
+#   ...and the plain `tasks.md` no longer exists until it's resolved. The idea is that
+#   the LLM running the sync MERGES them by meaning (joins the changes of both),
+#   rewrites `tasks.md`, and deletes the .conflict-* on both sides (a later push
+#   propagates the merge and the deletions). If you run the sync by hand with no LLM,
+#   this script WARNS you loudly and exits with code 2 so you aren't left silently broken.
 #
-# Primera vez en ESTA maquina (o tras cambiar settings / recuperar de un error):
+# First time on THIS machine (or after changing settings / recovering from an error):
 #   ./scripts/drive-sync.sh resync
-#   (bisync mantiene un baseline POR MAQUINA en el cache-dir de rclone:
+#   (bisync keeps a baseline PER MACHINE in rclone's cache-dir:
 #    macOS  -> ~/Library/Caches/rclone/bisync/
 #    Linux  -> ~/.cache/rclone/bisync/
-#    (confirmá el tuyo con `rclone config paths`). Cada dispositivo necesita su
-#    propio `resync` la primera vez. El resync hace UNION sin borrar nada y, en
-#    conflicto, gana el mas nuevo: --resync-mode newer.)
+#    (check yours with `rclone config paths`). Each device needs its own `resync`
+#    the first time. The resync makes a UNION without deleting anything and, on
+#    conflict, the newest wins: --resync-mode newer.)
 #
-# Red de seguridad: lo que se sobreescribe/borra se archiva con timestamp
-#   - lado local : <repo>/.drive-backups/<stamp>/   (gitignored)
-#   - lado Drive : gdrive:life-planner/.backups/<stamp>/
+# Safety net: whatever is overwritten/deleted is archived with a timestamp
+#   - local side : <repo>/.drive-backups/<stamp>/   (gitignored)
+#   - Drive side : gdrive:life-planner/.backups/<stamp>/
 #
-# Requiere un remote de rclone llamado 'gdrive' (ver docs/SYNC.md).
-# Compatible con bash 3.2 (el default de macOS): sin mapfile ni arrays opcionales.
+# Needs an rclone remote called 'gdrive' (see docs/SYNC.md).
+# Works with bash 3.2 (the macOS default): no mapfile or optional arrays.
 
 set -uo pipefail
 
@@ -56,10 +57,10 @@ REMOTE_DIR="${RCLONE_REMOTE_DIR:-life-planner}"
 case "$MODE" in
   pull|push|sync|resync|conflicts) ;;
   *)
-    echo "uso: ./scripts/drive-sync.sh pull|push|sync|resync|conflicts" >&2
-    echo "  pull|push|sync : reconcilia local <-> Drive (bidireccional)" >&2
-    echo "  resync         : primera vez en esta maquina o recuperacion (reconstruye baseline)" >&2
-    echo "  conflicts      : lista archivos en conflicto pendientes de merge" >&2
+    echo "usage: ./scripts/drive-sync.sh pull|push|sync|resync|conflicts" >&2
+    echo "  pull|push|sync : reconciles local <-> Drive (both ways)" >&2
+    echo "  resync         : first time on this machine or recovery (rebuilds the baseline)" >&2
+    echo "  conflicts      : lists the files in conflict waiting to be merged" >&2
     exit 1
     ;;
 esac
@@ -68,49 +69,49 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FOLDERS="state plans log reviews"
 STAMP="$(date +%Y-%m-%d_%H%M%S)"
 
-# Imprime (uno por linea) los archivos en conflicto que dejo bisync. Vacio si no hay.
+# Prints (one per line) the files in conflict that bisync left. Empty if there are none.
 scan_conflicts() {
   for f in $FOLDERS; do
     find "$REPO_ROOT/$f" -type f \( -name '*.conflict-local' -o -name '*.conflict-drive' \) 2>/dev/null
   done
 }
 
-# Subcomando 'conflicts': solo lista (local, no toca la red) y sale.
+# 'conflicts' subcommand: only lists (local, doesn't touch the network) and exits.
 if [ "$MODE" = "conflicts" ]; then
   confs="$(scan_conflicts)"
   if [ -z "$confs" ]; then
-    echo "Sin conflictos pendientes."
+    echo "No conflicts pending."
   else
     n="$(printf '%s\n' "$confs" | grep -c .)"
-    echo "Conflictos pendientes de merge ($n):"
+    echo "Conflicts waiting to be merged ($n):"
     printf '%s\n' "$confs" | while IFS= read -r p; do [ -n "$p" ] && echo "  $p"; done
     echo ""
-    echo "Resolvelos: mergea cada par .conflict-local + .conflict-drive en el archivo"
-    echo "base, borra los dos .conflict-*, y corre un push para propagar."
+    echo "To resolve them: merge each .conflict-local + .conflict-drive pair into the base"
+    echo "file, delete the two .conflict-*, and run a push to propagate."
   fi
   exit 0
 fi
 
-# Sin Drive: `"drive": false` en state/config.json. La data queda sólo en esta maquina.
+# Without Drive: `"drive": false` in state/config.json. The data stays only on this machine.
 if grep -Eq '"drive"[[:space:]]*:[[:space:]]*false' "$REPO_ROOT/state/config.json" 2>/dev/null; then
-  echo 'Drive desactivado ("drive": false en state/config.json): no se sincroniza nada.'
+  echo 'Drive is off ("drive": false in state/config.json): nothing is synced.'
   exit 0
 fi
 
-# Sanity: el remote existe?
+# Sanity: does the remote exist?
 if ! rclone listremotes | grep -qx "${REMOTE}:"; then
-  echo "No existe el remote '${REMOTE}:' en rclone." >&2
-  echo "Se conecta una sola vez: paso 2 de docs/SYNC.md." >&2
-  echo 'O, si no vas a usar Drive, poné "drive": false en state/config.json.' >&2
+  echo "There is no '${REMOTE}:' remote in rclone." >&2
+  echo "You connect it only once: step 2 of docs/SYNC.md." >&2
+  echo 'Or, if you are not going to use Drive, set "drive": false in state/config.json.' >&2
   exit 1
 fi
 
-# Flags comunes de robustez (recomendados por la doc de bisync):
-#   --conflict-resolve none  : NO elige ganador; deja ambas versiones renombradas (ver header)
-#   --conflict-loser pathname + --conflict-suffix : sufijos parlantes .conflict-local / .conflict-drive
-#   --resilient --recover    : se recupera solo de interrupciones / corridas abortadas
-#   --max-lock 2m            : refresca el lock para que una corrida colgada no bloquee la proxima
-#   --tpslimit 10            : afloja la presion sobre el quota del API de Drive (evita 403 rate-limit)
+# Common robustness flags (recommended by the bisync docs):
+#   --conflict-resolve none  : does NOT pick a winner; leaves both versions renamed (see header)
+#   --conflict-loser pathname + --conflict-suffix : telling suffixes .conflict-local / .conflict-drive
+#   --resilient --recover    : recovers by itself from interruptions / aborted runs
+#   --max-lock 2m            : refreshes the lock so a hung run doesn't block the next one
+#   --tpslimit 10            : eases the pressure on the Drive API quota (avoids 403 rate-limit)
 COMMON="--create-empty-src-dirs \
   --conflict-resolve none --conflict-loser pathname \
   --conflict-suffix conflict-local,conflict-drive \
@@ -118,55 +119,55 @@ COMMON="--create-empty-src-dirs \
 
 rc=0
 for f in $FOLDERS; do
-  local_path="$REPO_ROOT/$f"                 # Path1 = local  -> sufijo .conflict-local
-  remote_path="${REMOTE}:${REMOTE_DIR}/$f"   # Path2 = Drive  -> sufijo .conflict-drive
+  local_path="$REPO_ROOT/$f"                 # Path1 = local  -> suffix .conflict-local
+  remote_path="${REMOTE}:${REMOTE_DIR}/$f"   # Path2 = Drive  -> suffix .conflict-drive
   mkdir -p "$local_path"
 
   resync_flags=""
   if [ "$MODE" = "resync" ]; then
-    # --resync-mode newer: al reconstruir el baseline, en conflicto gana el mas nuevo
-    # (el default seria 'path1' = local siempre; 'newer' no pierde data fresca del Drive).
+    # --resync-mode newer: when rebuilding the baseline, on conflict the newest wins
+    # (the default would be 'path1' = always local; 'newer' doesn't lose fresh data from Drive).
     resync_flags="--resync --resync-mode newer"
-    echo "[resync] $f  (baseline; union sin borrar, gana el mas nuevo)"
+    echo "[resync] $f  (baseline; union without deleting, the newest wins)"
   else
-    echo "[$MODE] $f  (reconcilia bidireccional)"
+    echo "[$MODE] $f  (reconciles both ways)"
   fi
 
-  # COMMON / resync_flags no llevan espacios en sus valores -> word-splitting intencional.
+  # COMMON / resync_flags have no spaces in their values -> the word splitting is intentional.
   # shellcheck disable=SC2086
   if ! rclone bisync "$local_path" "$remote_path" $COMMON $resync_flags \
         --backup-dir1 "$REPO_ROOT/.drive-backups/$STAMP/$f" \
         --backup-dir2 "${REMOTE}:${REMOTE_DIR}/.backups/$STAMP/$f"; then
-    echo "  ! bisync fallo en '$f'." >&2
+    echo "  ! bisync failed on '$f'." >&2
     if [ "$MODE" != "resync" ]; then
-      echo "    Si es la primera vez en esta maquina (o cambiaste settings), corre:" >&2
+      echo "    If it's the first time on this machine (or you changed settings), run:" >&2
       echo "      ./scripts/drive-sync.sh resync" >&2
     fi
     rc=1
   fi
 done
 
-# Post-run: quedaron conflictos sin resolver?
+# Post-run: any conflicts left unresolved?
 confs="$(scan_conflicts)"
 if [ -n "$confs" ]; then
   n="$(printf '%s\n' "$confs" | grep -c .)"
   echo ""
   echo "################################################################"
-  echo "#  CONFLICTOS: $n archivo(s) cambiaron en AMBOS lados."
-  echo "#  bisync dejo las dos versiones (.conflict-local / .conflict-drive)."
-  echo "#  HAY QUE MERGEARLOS (idealmente con el LLM que corre el sync):"
+  echo "#  CONFLICTS: $n file(s) changed on BOTH sides."
+  echo "#  bisync left the two versions (.conflict-local / .conflict-drive)."
+  echo "#  THEY HAVE TO BE MERGED (ideally by the LLM running the sync):"
   printf '%s\n' "$confs" | while IFS= read -r p; do [ -n "$p" ] && echo "#    $p"; done
-  echo "#  Mergea cada par en el archivo base, borra los .conflict-*, y push."
+  echo "#  Merge each pair into the base file, delete the .conflict-*, and push."
   echo "################################################################"
   [ "$rc" = "0" ] && rc=2
 fi
 
 echo ""
 if [ "$rc" = "0" ]; then
-  echo "Listo ($MODE) - sin conflictos."
+  echo "Done ($MODE) - no conflicts."
 elif [ "$rc" = "2" ]; then
-  echo "Listo ($MODE) PERO con conflictos a resolver (ver arriba)."
+  echo "Done ($MODE) BUT with conflicts to resolve (see above)."
 else
-  echo "Termino con errores ($MODE). Ver mensajes arriba."
+  echo "Finished with errors ($MODE). See the messages above."
 fi
 exit $rc

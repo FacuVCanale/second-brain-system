@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Qué hay instalado del sistema, qué falta, y las partes que se arman solas.
+"""What is installed of the system, what is missing, and the parts that set themselves up.
 
-    python3 scripts/setup.py             qué hay y qué falta; sólo mira
-    python3 scripts/setup.py vault       arma el vault en ~/second-brain; lo que ya existe no se toca
-    python3 scripts/setup.py agente      conecta Claude Code con el vault, para todas las carpetas
-    ... --dry-run                        dice qué haría, sin escribir nada
+    python3 scripts/setup.py             what is there and what is missing; it only looks
+    python3 scripts/setup.py vault       builds the vault in ~/second-brain; what already exists is left alone
+    python3 scripts/setup.py agent       connects Claude Code to the vault, for every folder
+    ... --dry-run                        says what it would do, without writing anything
 
-`agente` toca cinco cosas de la configuración de Claude Code, y cada una se saltea con `--sin <cual>`: `skills` (cinco enlaces a este repo),
-`hooks` (dos entradas en settings.json, con copia antes), `mail` (ahí mismo, las reglas que no dejan mandar ni borrar por el
-conector de Gmail), `mcp` (el servidor que lee y escribe el vault) y `claude-md` (una sección al final de CLAUDE.md, con copia antes). Guía completa: docs/setup.es.md. Sólo stdlib.
+`agent` touches five things in Claude Code's configuration, and each one can be skipped with `--skip <which>`: `skills` (five links to
+this repo), `hooks` (two entries in settings.json, with a copy first), `mail` (in that same file, the rules that keep the Gmail
+connector from sending or deleting), `mcp` (the server that reads and writes the vault) and `claude-md` (a section at the end of CLAUDE.md, with a copy first). Full guide: docs/setup.en.md. Stdlib only.
 """
 import argparse
 import json
@@ -25,675 +25,709 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-CASA = Path.home()
-VAULT = CASA / "second-brain"
-CLAUDE = Path(os.environ.get("CLAUDE_CONFIG_DIR") or CASA / ".claude").expanduser()
-CLAUDE_JSON = (CLAUDE if os.environ.get("CLAUDE_CONFIG_DIR") else CASA) / ".claude.json"
+sys.path.insert(0, str(REPO / "scripts"))
+from vocabulary import WORDS  # noqa: E402
+
+HOME = Path.home()
+VAULT = HOME / "second-brain"
+CLAUDE = Path(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude").expanduser()
+CLAUDE_JSON = (CLAUDE if os.environ.get("CLAUDE_CONFIG_DIR") else HOME) / ".claude.json"
 MAC = sys.platform == "darwin"
 
-SKILLS = ("entrada", "panorama", "second-brain", "yogurt-os", "escuchar-audios")
+SKILLS = ("intake", "overview", "second-brain", "yogurt-os", "transcribe-audio")
 PLUGINS = {"dataview": "Dataview", "templater-obsidian": "Templater", "obsidian-tasks-plugin": "Tasks", "obsidian-git": "Git"}
-CARPETAS = ("People", "Companies", "Projects", "Meetings", "Notes", "Inbox", "Archive", "Library/Models", "Library/Papers",
-            "Library/Datasets", "Library/Concepts", "Brain/Decisions", "Brain/Stack", "_meta/Attachments")
-CLAVES = (".env", ".env.*", "**/.obsidian/plugins/*/data.json", "**/.claude/settings.local.json")  # lo que suele guardar alguna, en cualquier carpeta
-MARCA = "<!-- second-brain-system -->"
-# El asterisco de «Gmail*» es por las otras cuentas: cada una llega como un conector más, «Gmail» y unas letras. Un filtro sigue escondiendo mails después de la sesión.
-# «sensitive» es apply_sensitive_*_label, que sólo pone papelera o spam. label_* no descarta esas dos, y etiqueta también lo que
-# llegue después al hilo; para etiquetar queda update_message_labels. update_label y update_draft cambian lo que el usuario ya tenía.
+FOLDERS = ("People", "Companies", "Projects", "Meetings", "Notes", "Inbox", "Archive", "Library/Models", "Library/Papers",
+           "Library/Datasets", "Library/Concepts", "Brain/Decisions", "Brain/Stack", "_meta/Attachments")
+SECRETS = (".env", ".env.*", "**/.obsidian/plugins/*/data.json", "**/.claude/settings.local.json")  # what usually holds one, in any folder
+MARK = "<!-- second-brain-system -->"
+# The asterisk in "Gmail*" is for the other accounts: each one arrives as one more connector, "Gmail" and a few letters. A filter keeps hiding mail after the session.
+# "sensitive" is apply_sensitive_*_label, which only sets trash or spam. label_* doesn't rule those two out, and it also labels what
+# reaches the thread later; update_message_labels is left for labelling. update_label and update_draft change what the user already had.
 MAIL = tuple(f"mcp__claude_ai_Gmail*__{x}" for x in ("*send*", "*reply*", "*forward*", "*create_filter*", "*delete*", "*trash*", "*spam*", "*sensitive*", "label_*", "update_label", "update_draft"))
 MCP = ("npx", "-y", "@bitbonsai/mcpvault@latest")
 
-PRIMER_COMMIT = tuple(("git", "-C", str(VAULT), *a) for a in (("init",), ("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "-A", "."), ("commit", "-m", "Vault inicial")))
+FIRST_COMMIT = tuple(("git", "-C", str(VAULT), *a) for a in (("init",), ("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "-A", "."), ("commit", "-m", "Initial vault")))
 
-SI, NO, OPCIONAL, INFO = "✓", "✗", "–", "?"
+YES, NO, OPTIONAL, INFO = "✓", "✗", "–", "?"
 
 
-# --- Mirar ------------------------------------------------------------------------------------------
+# --- Looking ----------------------------------------------------------------------------------------
 
-def correr(*cmd, espera=20):
-    """(salió bien, stdout). Un programa que no está, o que se cuelga, es «no»."""
-    entorno = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+def run(*cmd, timeout=20):
+    """(it went well, stdout). A program that isn't there, or that hangs, is a 'no'."""
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=espera, env=entorno, stdin=subprocess.DEVNULL)
+        r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout, env=env, stdin=subprocess.DEVNULL)
         return r.returncode == 0, r.stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return False, ""
 
 
-def leer_json(ruta):
+def read_json(path):
     try:
-        d = json.loads(ruta.read_text(encoding="utf-8"))
+        d = json.loads(path.read_text(encoding="utf-8"))
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
-def hay(ruta):
-    """También si es un enlace roto: es del usuario y no se pisa."""
-    return ruta.exists() or ruta.is_symlink()
+def present(path):
+    """Also if it is a broken link: it's the user's and it isn't overwritten."""
+    return path.exists() or path.is_symlink()
 
 
-def leer_plist(ruta):
+def read_plist(path):
     try:
-        d = plistlib.loads(ruta.read_bytes())
+        d = plistlib.loads(path.read_bytes())
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError, plistlib.InvalidFileException):
         return {}
 
 
-def roto(enlace):
-    return enlace.is_symlink() and not enlace.exists()
+def broken(link):
+    return link.is_symlink() and not link.exists()
 
 
-def de_verdad(archivo):
-    """El archivo al que lleva un enlace: se escribe ese y el enlace queda."""
+def real_file(file):
+    """The file a link leads to: that one is written and the link stays."""
     try:
-        real = archivo.resolve()
+        real = file.resolve()
     except RuntimeError as e:
         raise OSError(e)
     if real.is_symlink():
-        raise OSError(f"{archivo} es un enlace que da vueltas")
+        raise OSError(f"{file} is a link that goes in circles")
     return real
 
 
+def old_names(name):
+    """What something of this repo was called before: whoever installed it back then still has it under that name."""
+    return WORDS["setup"].get(name, [])
+
+
 def brew(formula):
-    return f"brew install {formula}" if MAC else "con el gestor de paquetes de tu sistema"
+    return f"brew install {formula}" if MAC else "with your system's package manager"
 
 
 def claude():
-    """Cómo se lo llama: su instalador lo deja en ~/.local/bin, donde la terminal de una Mac nueva no busca."""
-    suelto = CASA / ".local/bin/claude"
-    return "claude" if shutil.which("claude") else str(suelto) if suelto.exists() else None
+    """How to call it: its installer leaves it in ~/.local/bin, where the terminal of a new Mac doesn't look."""
+    loose = HOME / ".local/bin/claude"
+    return "claude" if shutil.which("claude") else str(loose) if loose.exists() else None
 
 
-def claude_viejo():
-    """Antes de la 2.1.166 las reglas con asterisco se ignoran sin avisar. Si no se sabe la versión, no es un «viejo»."""
-    version = re.match(r"(\d+)\.(\d+)\.(\d+)", correr(claude() or "claude", "--version")[1])
+def old_claude():
+    """Before 2.1.166 the rules with an asterisk are ignored without a warning. If the version isn't known, it isn't an 'old' one."""
+    version = re.match(r"(\d+)\.(\d+)\.(\d+)", run(claude() or "claude", "--version")[1])
     return bool(version) and tuple(map(int, version.groups())) < (2, 1, 166)
 
 
-def al_path():
-    perfil = {"zsh": "~/.zshrc", "bash": "~/.bash_profile" if MAC else "~/.bashrc"}.get(Path(os.environ.get("SHELL", "")).name)
-    return "corré esto y abrí otra terminal: " + f"""echo 'export PATH="$HOME/.local/bin:$PATH"' >> {perfil}""" if perfil else \
-        "sumá ~/.local/bin al PATH"
+def add_to_path():
+    profile = {"zsh": "~/.zshrc", "bash": "~/.bash_profile" if MAC else "~/.bashrc"}.get(Path(os.environ.get("SHELL", "")).name)
+    return "run this and open another terminal: " + f"""echo 'export PATH="$HOME/.local/bin:$PATH"' >> {profile}""" if profile else \
+        "add ~/.local/bin to the PATH"
 
 
-def identidad():
-    """Sin esto git firma con un mail inventado, o no commitea. Se mira desde el vault: este repo puede tener otra."""
-    donde = str(VAULT if VAULT.is_dir() else CASA)
-    return all(correr("git", "-C", donde, "config", "--get", c)[1] for c in ("user.name", "user.email"))
+def identity():
+    """Without it git signs with a made-up email, or doesn't commit. Checked from the vault: this repo may have another one."""
+    where = str(VAULT if VAULT.is_dir() else HOME)
+    return all(run("git", "-C", where, "config", "--get", c)[1] for c in ("user.name", "user.email"))
 
 
-def base():
-    def version(cmd, minimo):
-        partes = [int(n) for n in re.findall(r"\d+", correr(cmd, "--version")[1])[:2]]
-        return partes >= minimo if partes else False
+def basics():
+    def version(cmd, minimum):
+        parts = [int(n) for n in re.findall(r"\d+", run(cmd, "--version")[1])[:2]]
+        return parts >= minimum if parts else False
 
-    hay_git = correr("git", "--version")[0]
-    yield (SI if hay_git and identidad() else NO, "git, con tu nombre y tu mail",
-           'git config --global user.name "Tu nombre" && git config --global user.email "tu@mail.com"' if hay_git else
+    has_git = run("git", "--version")[0]
+    yield (YES if has_git and identity() else NO, "git, with your name and your email",
+           'git config --global user.name "Your name" && git config --global user.email "you@example.com"' if has_git else
            "xcode-select --install" if MAC else brew("git"))
-    yield SI if version("node", [18]) else NO, "Node 18 o más", brew("node")
-    yield SI if sys.version_info >= (3, 9) else NO, "Python 3.9 o más", brew("python")
-    yield (SI if claude() == "claude" else NO, "Claude Code",
-           f"está, pero la terminal no lo encuentra; {al_path()}" if claude() else "curl -fsSL https://claude.ai/install.sh | bash")
-    hay_gh = shutil.which("gh")
-    yield (SI if hay_gh and correr("gh", "auth", "status")[0] else OPCIONAL, "gh, con tu cuenta de GitHub",
-           "gh auth login" if hay_gh else f"{brew('gh')} && gh auth login" if MAC else f"{brew('gh')}, y después gh auth login")
+    yield YES if version("node", [18]) else NO, "Node 18 or later", brew("node")
+    yield YES if sys.version_info >= (3, 9) else NO, "Python 3.9 or later", brew("python")
+    yield (YES if claude() == "claude" else NO, "Claude Code",
+           f"it's there, but the terminal doesn't find it; {add_to_path()}" if claude() else "curl -fsSL https://claude.ai/install.sh | bash")
+    has_gh = shutil.which("gh")
+    yield (YES if has_gh and run("gh", "auth", "status")[0] else OPTIONAL, "gh, with your GitHub account",
+           "gh auth login" if has_gh else f"{brew('gh')} && gh auth login" if MAC else f"{brew('gh')}, and then gh auth login")
 
 
-def sin_ignorar(*lineas):
-    """Cuáles de esas líneas no están en el .gitignore del vault. El que tapa `.obsidian` entero alcanza, si no deja afuera nada."""
+def not_ignored(*lines):
+    """Which of those lines aren't in the vault's .gitignore. One that covers all of `.obsidian` is enough, if it leaves nothing out."""
     try:
-        estan = {x.strip() for x in (VAULT / ".gitignore").read_text(encoding="utf-8", errors="replace").splitlines()}
+        there = {x.strip() for x in (VAULT / ".gitignore").read_text(encoding="utf-8", errors="replace").splitlines()}
     except OSError:
-        estan = set()
-    tapado = estan & {".obsidian", ".obsidian/"} and not any(x[0] == "!" and ("obsidian" in x or "plugins" in x) for x in estan if x)
-    return [c for c in lineas if not {c, c.lstrip("/")} & estan and not (".obsidian/" in c and tapado)]
+        there = set()
+    covered = there & {".obsidian", ".obsidian/"} and not any(x[0] == "!" and ("obsidian" in x or "plugins" in x) for x in there if x)
+    return [c for c in lines if not {c, c.lstrip("/")} & there and not (".obsidian/" in c and covered)]
 
 
-def claves_por_entrar(hay_commits):
-    """Lo que suele guardar claves y entraría al historial, según el .gitignore. Sin historial lo mira con uno prestado, vacío."""
-    def mirar(*g):
-        return correr("git", "-C", str(VAULT), *g, "-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "--", *por_git(CLAVES))[1].splitlines()
-    if hay_commits:
-        claves = mirar()
+def secrets_going_in(has_commits):
+    """What usually holds secrets and would enter the history, according to the .gitignore. Without a history it looks with a borrowed, empty one."""
+    def look(*g):
+        return run("git", "-C", str(VAULT), *g, "-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "--", *for_git(SECRETS))[1].splitlines()
+    if has_commits:
+        secrets = look()
     else:
         try:
-            with tempfile.TemporaryDirectory() as prestado:
-                correr("git", "init", "-q", "--bare", prestado)
-                claves = mirar(f"--git-dir={prestado}", f"--work-tree={VAULT}")
+            with tempfile.TemporaryDirectory() as borrowed:
+                run("git", "init", "-q", "--bare", borrowed)
+                secrets = look(f"--git-dir={borrowed}", f"--work-tree={VAULT}")
         except OSError as e:
-            return INFO, "no pude revisar si hay claves por entrar al historial", f"{e}"
-    if claves and sin_ignorar(*CLAVES):
-        return NO, f"archivos que suelen guardar claves, por entrar al historial ({len(claves)})", "para dejarlos afuera: python3 scripts/setup.py vault"
-    return claves and (INFO, f"por entrar al historial, porque tu .gitignore los deja pasar: {nombrar(claves)}",
-                       "miralos antes de guardar lo nuevo: suelen guardar claves")
+            return INFO, "couldn't check whether any secrets are about to enter the history", f"{e}"
+    if secrets and not_ignored(*SECRETS):
+        return NO, f"files that usually hold secrets, about to enter the history ({len(secrets)})", "to leave them out: python3 scripts/setup.py vault"
+    return secrets and (INFO, f"about to enter the history, because your .gitignore lets them through: {name_some(secrets)}",
+                        "look at them before you save what's new: they usually hold secrets")
 
 
-def ya_en_git(claves):
-    return (INFO, f"cambió algo que suele guardar claves y ya está en git: {nombrar(claves)}",
-            f"miralo antes de guardar lo nuevo. Si alguno tiene una clave: {shlex.join(('git', '-C', str(VAULT), 'rm', '--cached', '-f', '--', *claves))} && python3 scripts/setup.py vault")
+def already_in_git(secrets):
+    return (INFO, f"something that usually holds secrets changed and is already in git: {name_some(secrets)}",
+            f"look at it before you save what's new. If any of it is a secret: {shlex.join(('git', '-C', str(VAULT), 'rm', '--cached', '-f', '--', *secrets))} && python3 scripts/setup.py vault")
 
 
-def nombrar(archivos):
-    return ", ".join(archivos[:5]) + ("…" if archivos[5:] else "")
+def name_some(files):
+    return ", ".join(files[:5]) + ("…" if files[5:] else "")
 
 
-def por_git(lineas):
-    """Las mismas líneas, como las pide un comando de git: el vault puede ser una carpeta del repo. Un `.env` de ejemplo no tiene claves."""
-    return [f":(glob)**/{c}" for c in lineas] + [f":(exclude,glob)**/.env.{c}" for c in ("example", "sample", "template")]
+def for_git(lines):
+    """The same lines, the way a git command asks for them: the vault can be a folder of the repo. An example `.env` holds no secrets."""
+    return [f":(glob)**/{c}" for c in lines] + [f":(exclude,glob)**/.env.{c}" for c in ("example", "sample", "template")]
 
 
-def mismo(a, b):
-    """La misma carpeta, aunque esté escrita con otra mayúscula o con el tilde de otra forma."""
+def same(a, b):
+    """The same folder, even if it is written with another capital letter or with the accent encoded another way."""
     try:
         return os.path.samefile(a, b)
     except OSError:
         return False
 
 
-def git_del_vault():
-    """(git lo puede leer, la raíz del repo que lo guarda, si ya guardó algo). Un repo de afuera que lo ignora no lo guarda."""
+def vault_git():
+    """(git can read it, the root of the repo that keeps it, whether it has saved anything yet). An outer repo that ignores it doesn't keep it."""
     g = ("git", "-C", str(VAULT))
-    raiz = correr(*g, "rev-parse", "--show-toplevel")[1]
-    anda = correr("git", "--version")[0] and bool(raiz or not hay(VAULT / ".git"))
-    guardo = bool(raiz and correr(*g, "log", "-1", "--format=%h", "--", ".")[1])
-    if raiz and not guardo and not mismo(raiz, VAULT):
-        if mismo(raiz, CASA) or correr("git", "-C", raiz, "check-ignore", "-q", str(VAULT.resolve() / "_meta/taxonomy.md"))[0]:
-            raiz = ""
-    return anda, raiz, guardo
+    root = run(*g, "rev-parse", "--show-toplevel")[1]
+    works = run("git", "--version")[0] and bool(root or not present(VAULT / ".git"))
+    saved = bool(root and run(*g, "log", "-1", "--format=%h", "--", ".")[1])
+    if root and not saved and not same(root, VAULT):
+        if same(root, HOME) or run("git", "-C", root, "check-ignore", "-q", str(VAULT.resolve() / "_meta/taxonomy.md"))[0]:
+            root = ""
+    return works, root, saved
 
 
-NO_LEE = "git no puede leer el vault", f"para ver por qué: {shlex.join(('git', '-C', str(VAULT), 'status'))}"
+CANT_READ = "git can't read the vault", f"to see why: {shlex.join(('git', '-C', str(VAULT), 'status'))}"
 
 
 def vault():
     if not (VAULT / "_meta/taxonomy.md").exists():
-        yield NO, f"el vault, en {VAULT}", "python3 scripts/setup.py vault"
+        yield NO, f"the vault, in {VAULT}", "python3 scripts/setup.py vault"
         return
-    yield SI, f"el vault, en {VAULT}", ""
-    anda, raiz, guardo = git_del_vault()
-    if not anda:
-        yield (NO, *NO_LEE)
-    elif not guardo and (not raiz or mismo(raiz, VAULT)):
-        agregadas = correr("git", "-C", str(VAULT), "-c", "core.quotepath=off", "ls-files", "--", *por_git(CLAVES))[1].splitlines() if raiz else []
-        if agregadas:  # con un `git add`, todavía sin commit
-            yield ya_en_git(agregadas)
-        claves = claves_por_entrar(False)
-        if claves:
-            yield claves
-        if not claves or claves[0] == INFO:
-            yield NO, "historial de git del vault", " && ".join(shlex.join(c) for c in PRIMER_COMMIT)
+    yield YES, f"the vault, in {VAULT}", ""
+    works, root, saved = vault_git()
+    if not works:
+        yield (NO, *CANT_READ)
+    elif not saved and (not root or same(root, VAULT)):
+        added = run("git", "-C", str(VAULT), "-c", "core.quotepath=off", "ls-files", "--", *for_git(SECRETS))[1].splitlines() if root else []
+        if added:  # with a `git add`, not committed yet
+            yield already_in_git(added)
+        secrets = secrets_going_in(False)
+        if secrets:
+            yield secrets
+        if not secrets or secrets[0] == INFO:
+            yield NO, "the vault's git history", " && ".join(shlex.join(c) for c in FIRST_COMMIT)
     else:
         g = ("git", "-C", str(VAULT))
 
-        def con_claves(*cuales):
-            """Lo que suele guardar claves en esos commits, para decirlo. Mira todo el repo, que es lo que sube un push."""
-            pudo, salida = correr("git", "-C", raiz, "-c", "core.quotepath=off", "log", *cuales, "--full-history", "--diff-filter=d", "--format=", "--name-only", "--", *por_git(CLAVES), espera=90)
-            viejas = sorted(set(salida.splitlines()))
-            return f"hay archivos que suelen guardar claves: {nombrar(viejas)}" if viejas else "" if pudo else "no pude revisar si hay claves, porque es muy largo"
-        remoto = re.sub(r"//[^/@]*@", "//", correr(*g, "remote", "get-url", "origin")[1])  # puede traer un token
-        en_github = not remoto.startswith(("/", "file:")) and re.search(r"github[^/:]*[/:]+([^/]+/[^/]+?)(?:\.git)?/*$", remoto, re.I)  # también con un alias de ssh
-        ve = correr("gh", "repo", "view", en_github[1], "--json", "visibility", "--jq", ".visibility")[1] if en_github else \
-            "LOCAL" if remoto.startswith(("/", "file:")) else ""
-        if ve == "PUBLIC":
-            yield NO, "el vault está PÚBLICO en GitHub: lo puede leer cualquiera", "pasalo a privado en Settings del repo → Danger Zone"
-        elif ve:
-            yield SI, "copia del vault" + (" en GitHub" if en_github else ""), ""
-        elif remoto:
-            yield INFO, "copia del vault", f"no pude ver si es privada: miralo en {remoto}"
-        elif not mismo(raiz, VAULT):
-            yield OPCIONAL, "copia del vault en GitHub", f"es una carpeta de otro repo, {raiz}: la copia es la de ese repo"
+        def with_secrets(*which):
+            """What usually holds secrets in those commits, to say so. It looks at the whole repo, which is what a push uploads."""
+            could, output = run("git", "-C", root, "-c", "core.quotepath=off", "log", *which, "--full-history", "--diff-filter=d", "--format=", "--name-only", "--", *for_git(SECRETS), timeout=90)
+            old = sorted(set(output.splitlines()))
+            return f"there are files that usually hold secrets: {name_some(old)}" if old else "" if could else "there was too much to check for secrets"
+        remote = re.sub(r"//[^/@]*@", "//", run(*g, "remote", "get-url", "origin")[1])  # it may carry a token
+        on_github = not remote.startswith(("/", "file:")) and re.search(r"github[^/:]*[/:]+([^/]+/[^/]+?)(?:\.git)?/*$", remote, re.I)  # also with an ssh alias
+        sees = run("gh", "repo", "view", on_github[1], "--json", "visibility", "--jq", ".visibility")[1] if on_github else \
+            "LOCAL" if remote.startswith(("/", "file:")) else ""
+        if sees == "PUBLIC":
+            yield NO, "the vault is PUBLIC on GitHub: anyone can read it", "make it private in the repo's Settings → Danger Zone"
+        elif sees:
+            yield YES, "copy of the vault" + (" on GitHub" if on_github else ""), ""
+        elif remote:
+            yield INFO, "copy of the vault", f"couldn't see whether it's private: check at {remote}"
+        elif not same(root, VAULT):
+            yield OPTIONAL, "copy of the vault on GitHub", f"it's a folder of another repo, {root}: the copy is that repo's"
         else:
-            viejas = con_claves("--all")
-            if viejas:
-                yield (INFO, f"en el historial del vault {viejas}",
-                       "miralo antes de crear la copia, que sube todo el historial. Si alguno tiene una clave, pedile al agente que lo saque de ahí")
-            yield (OPCIONAL, "copia del vault en GitHub",
+            old = with_secrets("--all")
+            if old:
+                yield (INFO, f"in the vault's history {old}",
+                       "look at it before you create the copy, which uploads the whole history. If any of it is a secret, ask the agent to take it out of there")
+            yield (OPTIONAL, "copy of the vault on GitHub",
                    shlex.join(("gh", "repo", "create", "second-brain", "--private", "--source", str(VAULT), "--remote", "origin", "--push")))
-        cambios = len(correr(*g, "status", "--porcelain", ".")[1].splitlines())  # el punto: puede ser una carpeta de otro repo
-        tocadas = correr(*g, "-c", "core.quotepath=off", "diff", "--relative", "--name-only", "--diff-filter=d", "HEAD", "--", *por_git(CLAVES))[1].splitlines()
-        if tocadas:
-            yield ya_en_git(tocadas)
-        claves = claves_por_entrar(True)
-        if claves:
-            yield claves
-        if claves and claves[0] == NO:
+        changes = len(run(*g, "status", "--porcelain", ".")[1].splitlines())  # the dot: it can be a folder of another repo
+        touched = run(*g, "-c", "core.quotepath=off", "diff", "--relative", "--name-only", "--diff-filter=d", "HEAD", "--", *for_git(SECRETS))[1].splitlines()
+        if touched:
+            yield already_in_git(touched)
+        secrets = secrets_going_in(True)
+        if secrets:
+            yield secrets
+        if secrets and secrets[0] == NO:
             pass
-        elif cambios and ve == "PUBLIC":
-            yield INFO, f"hay cambios del vault sin guardar en git ({cambios})", "guardalos cuando el repo sea privado"
-        elif cambios:
-            yield NO, f"guardar en git lo nuevo del vault ({cambios})", f"{shlex.join((*g, 'add', '-A', '.'))} && {shlex.join((*g, 'commit', '-m', 'Mi vault'))}"
-        otros = sorted({p.parent.name for n in ("*/.git", "*/*/.git") for p in VAULT.resolve().glob(n)
-                        if not (p.parent.is_symlink() or p.parent.parent.is_symlink())})
-        if otros and not (VAULT / ".gitmodules").exists():
-            yield INFO, f"hay otro repo adentro del vault: {', '.join(otros)}", "el historial del vault no guarda lo que tiene adentro"
-        if remoto and correr(*g, "log", "--format=%h", "HEAD", "--not", "--remotes")[1]:
-            viejas = con_claves("HEAD", "--not", "--remotes")
-            if ve in ("PUBLIC", ""):  # subirlo no tiene vuelta atrás
-                yield INFO, "hay commits del vault sin subir", "no los subas hasta saber que la copia es privada"
-            elif viejas:
-                yield (NO, f"en los commits del vault sin subir {viejas}",
-                       "miralo antes de subirlos. Si alguno tiene una clave, pedile al agente que lo saque de esos commits")
+        elif changes and sees == "PUBLIC":
+            yield INFO, f"the vault has changes that aren't saved in git ({changes})", "save them once the repo is private"
+        elif changes:
+            yield NO, f"save what's new in the vault in git ({changes})", f"{shlex.join((*g, 'add', '-A', '.'))} && {shlex.join((*g, 'commit', '-m', 'My vault'))}"
+        others = sorted({p.parent.name for n in ("*/.git", "*/*/.git") for p in VAULT.resolve().glob(n)
+                         if not (p.parent.is_symlink() or p.parent.parent.is_symlink())})
+        if others and not (VAULT / ".gitmodules").exists():
+            yield INFO, f"there's another repo inside the vault: {', '.join(others)}", "the vault's history doesn't keep what's in it"
+        if remote and run(*g, "log", "--format=%h", "HEAD", "--not", "--remotes")[1]:
+            old = with_secrets("HEAD", "--not", "--remotes")
+            if sees in ("PUBLIC", ""):  # there's no way back from uploading it
+                yield INFO, "there are vault commits that aren't uploaded", "don't upload them until you know the copy is private"
+            elif old:
+                yield (NO, f"in the vault commits that aren't uploaded {old}",
+                       "look at it before you upload them. If any of it is a secret, ask the agent to take it out of those commits")
             else:
-                yield NO, "subir a la copia los últimos commits del vault", shlex.join((*g, "push", "-u", "origin", "HEAD"))
-    if roto(VAULT / "life-planner"):
-        yield NO, "el planner adentro del vault", "python3 scripts/setup.py vault"
+                yield NO, "upload the vault's latest commits to the copy", shlex.join((*g, "push", "-u", "origin", "HEAD"))
+    if broken(VAULT / "life-planner"):
+        yield NO, "the planner inside the vault", "python3 scripts/setup.py vault"
     obsidian = Path("/Applications/Obsidian.app").exists() or shutil.which("obsidian")
-    yield SI if obsidian else OPCIONAL if MAC else INFO, "Obsidian, para verlo", brew("--cask obsidian") if MAC else "https://obsidian.md"
-    faltan = [n for i, n in PLUGINS.items() if not (VAULT / ".obsidian/plugins" / i / "manifest.json").exists()]
-    yield (SI if not faltan else OPCIONAL, "plugins de Obsidian",
-           f"faltan {', '.join(faltan)}: Settings → Community plugins → Browse")
+    yield YES if obsidian else OPTIONAL if MAC else INFO, "Obsidian, to see it", brew("--cask obsidian") if MAC else "https://obsidian.md"
+    missing = [n for i, n in PLUGINS.items() if not (VAULT / ".obsidian/plugins" / i / "manifest.json").exists()]
+    yield (YES if not missing else OPTIONAL, "Obsidian plugins",
+           f"missing {', '.join(missing)}: Settings → Community plugins → Browse")
 
 
-def partes(comando):
-    """Las palabras de un comando. El de otro hook puede ser cualquier cosa: si no se entiende, ninguna."""
+def split(command):
+    """The words of a command. Another hook's can be anything: if it can't be parsed, none."""
     try:
-        return shlex.split(comando) if isinstance(comando, str) else []
+        return shlex.split(command) if isinstance(command, str) else []
     except ValueError:
         return []
 
 
-def apunta_a(comando, script):
-    """¿El comando de un hook corre este script? Por otra ruta también vale, y desde otra copia del repo: dos avisarían doble."""
-    rutas = [Path(q).expanduser() for p in partes(comando) if p.endswith(".py") for q in (p, os.path.expandvars(p))]
-    return any(r.exists() and (r.resolve() == script.resolve() or r.name == script.name) for r in rutas)
+def runs(command, script):
+    """Does a hook's command run this script? Through another path it counts too, and from another copy of the repo: two would remind twice."""
+    paths = [Path(q).expanduser() for p in split(command) if p.endswith(".py") for q in (p, os.path.expandvars(p))]
+    return any(r.exists() and (r.resolve() == script.resolve() or r.name in (script.name, *old_names(script.name))) for r in paths)
 
 
 def hooks():
-    """Los dos hooks: (evento, matcher, script, argumento)."""
-    return (("Stop", None, REPO / "scripts/vault-al-dia.py", "hook"),
+    """The two hooks: (event, matcher, script, argument)."""
+    return (("Stop", None, REPO / "scripts/vault-up-to-date.py", "hook"),
             ("PostToolUse", "Edit|Write|MultiEdit|mcp__second-brain__(write|patch)_note", VAULT / "_meta/scripts/check_conventions.py", "--hook"))
 
 
-def ordenes(ajustes, evento):
-    """Los hooks de un evento. Lo que no tiene la forma esperada se saltea: es de otro."""
-    todos = ajustes.get("hooks")
-    grupos = todos.get(evento) if isinstance(todos, dict) else None
-    listas = [g.get("hooks") for g in grupos if isinstance(g, dict)] if isinstance(grupos, list) else []
-    return [h for x in listas if isinstance(x, list) for h in x if isinstance(h, dict)]
+def entries(settings, event):
+    """The hooks of an event. What doesn't have the expected shape is skipped: it's someone else's."""
+    every = settings.get("hooks")
+    groups = every.get(event) if isinstance(every, dict) else None
+    lists = [g.get("hooks") for g in groups if isinstance(g, dict)] if isinstance(groups, list) else []
+    return [h for x in lists if isinstance(x, list) for h in x if isinstance(h, dict)]
 
 
-def hook_puesto(ajustes, evento, script):
-    return any(apunta_a(h.get("command", ""), script) for h in ordenes(ajustes, evento))
+def hook_installed(settings, event, script):
+    return any(runs(h.get("command", ""), script) for h in entries(settings, event))
 
 
-def hook_movido(ajustes, evento, script):
-    """El que puso `agente` cuando el script estaba en una carpeta que ya no existe."""
-    for h in ordenes(ajustes, evento):
-        p = partes(h.get("command"))
-        if p[:2] == ["[", "-f"] and "exec" in p and Path(p[2]).name == script.name and not Path(p[2]).exists():
+def moved_hook(settings, event, script):
+    """The one `agent` left when the script was in a folder, or under a name, that no longer exists."""
+    for h in entries(settings, event):
+        p = split(h.get("command"))
+        if p[:2] == ["[", "-f"] and "exec" in p and Path(p[2]).name in (script.name, *old_names(script.name)) and not Path(p[2]).exists():
             return h
     return None
 
 
-def nombra_el_vault(texto):
-    return re.search(rf"(~|\$HOME|{re.escape(str(CASA))})/second-brain(?![\w-])", texto)
+def names_the_vault(text):
+    return re.search(rf"(~|\$HOME|{re.escape(str(HOME))})/second-brain(?![\w-])", text)
 
 
-def repo_viejo(texto):
-    """La carpeta de este repo que quedó escrita en la sección que puso `agente`, si ya no existe."""
-    m = re.search(rf"{MARCA}.*?`([^`\n]+)/state/tasks\.md`.*?{MARCA}", texto, re.S)
+def old_repo(text):
+    """This repo's folder as written in the section `agent` added, if it no longer exists."""
+    m = re.search(rf"{MARK}.*?`([^`\n]+)/state/tasks\.md`.*?{MARK}", text, re.S)
     return m[1] if m and not Path(m[1]).expanduser().exists() else None
 
 
-def mcp_puesto():
-    """Sólo los nombres y los argumentos: ese archivo guarda claves y no se imprime."""
-    servidores = leer_json(CLAUDE_JSON).get("mcpServers")
-    return isinstance(servidores, dict) and any(
-        nombre == "second-brain" or isinstance(s, dict) and str(VAULT) in [str(a).rstrip("/") for a in s.get("args") or []]
-        for nombre, s in servidores.items())
+def mcp_installed():
+    """Only the names and the arguments: that file holds secrets and isn't printed."""
+    servers = read_json(CLAUDE_JSON).get("mcpServers")
+    return isinstance(servers, dict) and any(
+        name == "second-brain" or isinstance(s, dict) and str(VAULT) in [str(a).rstrip("/") for a in s.get("args") or []]
+        for name, s in servers.items())
 
 
-def la_pone(s):
-    """Si `setup.py agente` puede enlazar esa skill: no hay nada con ese nombre, o es un enlace de este repo antes de moverlo."""
-    enlace = CLAUDE / "skills" / s
-    return roto(enlace) and os.readlink(enlace).endswith(f".claude/skills/{s}") or not (enlace.exists() or enlace.is_symlink())
+def dead_link(name):
+    """A link to a skill of this repo that leads nowhere: the repo moved, or the skill has another name now."""
+    link = CLAUDE / "skills" / name
+    return broken(link) and os.readlink(link).endswith(f".claude/skills/{name}")
 
 
-def reglas_que_faltan(ajustes):
-    permisos = ajustes.get("permissions")
-    puestas = permisos.get("deny") if isinstance(permisos, dict) else None
-    return [x for x in MAIL if x not in (puestas if isinstance(puestas, list) else ())]
+def can_link(s):
+    """Whether `setup.py agent` can link that skill: there's nothing under that name, or it's a link of this repo from before it moved."""
+    return dead_link(s) or not present(CLAUDE / "skills" / s)
 
 
-def agente():
-    falta = "python3 scripts/setup.py agente"
-    sin = [s for s in SKILLS if not (CLAUDE / "skills" / s / "SKILL.md").exists()]
-    ajenas = [s for s in SKILLS if s not in sin and (CLAUDE / "skills" / s).resolve() != (REPO / ".claude/skills" / s).resolve()]
-    estorban = [str(CLAUDE / "skills" / s) for s in sin if not la_pone(s)]
-    if estorban:
-        yield NO, "hay algo que no es una skill donde van las de este repo", f"mové o borrá {', '.join(estorban)}, y después: {falta}"
-        sin = [s for s in sin if la_pone(s)]
-    if sin or not (ajenas or estorban):
-        yield SI if not sin else NO, "las skills, desde cualquier carpeta", f"faltan {', '.join(sin)}: {falta}"
-    if ajenas:
-        yield INFO, f"skills que no son las de este repo: {', '.join(ajenas)}", f"ya tenías otras con ese nombre en {CLAUDE / 'skills'}; las de acá andan con Claude Code abierto en {REPO}"
-    ajustes = leer_json(CLAUDE / "settings.json")
-    if ajustes.get("disableAllHooks") is True:
-        yield NO, "los hooks están apagados", f"sacá `disableAllHooks` de {CLAUDE / 'settings.json'}"
-    for (evento, _, script, _), nombre in zip(hooks(), ("aviso al cerrar sin anotar", "control de las convenciones")):
-        yield SI if hook_puesto(ajustes, evento, script) else NO, f"hook: {nombre}", falta
-    sin_reglas = reglas_que_faltan(ajustes)
-    yield (NO if sin_reglas or claude_viejo() else SI, "en la terminal, el conector de Gmail no puede mandar ni borrar",
-           falta if sin_reglas else "esta versión de Claude Code no entiende esas reglas: claude update")
-    yield SI if mcp_puesto() else NO, "el vault como herramienta (MCP)", falta
+def missing_rules(settings):
+    permissions = settings.get("permissions")
+    there = permissions.get("deny") if isinstance(permissions, dict) else None
+    return [x for x in MAIL if x not in (there if isinstance(there, list) else ())]
+
+
+def agent():
+    fix = "python3 scripts/setup.py agent"
+    missing = [s for s in SKILLS if not (CLAUDE / "skills" / s / "SKILL.md").exists()]
+    foreign = [s for s in SKILLS if s not in missing and (CLAUDE / "skills" / s).resolve() != (REPO / ".claude/skills" / s).resolve()]
+    in_the_way = [str(CLAUDE / "skills" / s) for s in missing if not can_link(s)]
+    if in_the_way:
+        yield NO, "something that isn't a skill is where this repo's go", f"move or delete {', '.join(in_the_way)}, and then: {fix}"
+        missing = [s for s in missing if can_link(s)]
+    if missing or not (foreign or in_the_way):
+        yield YES if not missing else NO, "the skills, from any folder", f"missing {', '.join(missing)}: {fix}"
+    if foreign:
+        yield INFO, f"skills that aren't this repo's: {', '.join(foreign)}", f"you already had others with that name in {CLAUDE / 'skills'}; the ones here work with Claude Code open in {REPO}"
+    renamed = [(old, s) for s in SKILLS for old in old_names(s)]
+    dead = [(old, s) for old, s in renamed if dead_link(old)]
+    if dead:
+        yield (INFO, f"links to skills that have another name now: {now_called(dead)}",
+               f"they no longer lead anywhere; delete them: {shlex.join(('rm', *(str(CLAUDE / 'skills' / old) for old, _ in dead)))}")
+    settings = read_json(CLAUDE / "settings.json")
+    if settings.get("disableAllHooks") is True:
+        yield NO, "the hooks are turned off", f"take `disableAllHooks` out of {CLAUDE / 'settings.json'}"
+    for (event, _, script, _), name in zip(hooks(), ("reminder when closing without writing things down", "check on the conventions")):
+        yield YES if hook_installed(settings, event, script) else NO, f"hook: {name}", fix
+    no_rules = missing_rules(settings)
+    yield (NO if no_rules or old_claude() else YES, "in the terminal, the Gmail connector can't send or delete",
+           fix if no_rules else "this version of Claude Code doesn't understand those rules: claude update")
+    yield YES if mcp_installed() else NO, "the vault as a tool (MCP)", fix
     md = CLAUDE / "CLAUDE.md"
-    texto = md.read_text(encoding="utf-8", errors="replace") if md.exists() else ""
-    yield SI if nombra_el_vault(texto) and not repo_viejo(texto) else NO, "tu CLAUDE.md nombra el vault y este repo", falta
+    text = md.read_text(encoding="utf-8", errors="replace") if md.exists() else ""
+    yield YES if names_the_vault(text) and not old_repo(text) else NO, "your CLAUDE.md names the vault and this repo", fix
+    stale = [(old, s) for old, s in renamed if f"`{old}`" in text and not (CLAUDE / "skills" / old / "SKILL.md").exists()]
+    if stale and names_the_vault(text):
+        yield INFO, f"your CLAUDE.md names skills that have another name now: {now_called(stale)}", f"change them by hand in {md}"
+
+
+def now_called(pairs):
+    return ", ".join(f"{old} (now {s})" for old, s in pairs)
 
 
 def planner():
-    archivo = REPO / "state/config.json"
-    config = leer_json(archivo)
-    if archivo.exists() and not config:
-        yield NO, "state/config.json está mal escrito", "que sea JSON válido: un objeto, sin comas de más"
-    hay = all((REPO / "state" / f).exists() for f in ("config.json", "context.md", "goals.md", "tasks.md"))
-    yield SI if hay else NO, "tus datos del planner", "/onboarding, en Claude Code"
+    file = REPO / "state/config.json"
+    config = read_json(file)
+    if file.exists() and not config:
+        yield NO, "state/config.json is malformed", "make it valid JSON: an object, with no trailing commas"
+    there = all((REPO / "state" / f).exists() for f in ("config.json", "context.md", "goals.md", "tasks.md"))
+    yield YES if there else NO, "your planner data", "/onboarding, in Claude Code"
     if config.get("drive") is False or not config:
-        yield OPCIONAL, "copia del planner en Google Drive", "docs/SYNC.md"
+        yield OPTIONAL, "copy of the planner on Google Drive", "docs/SYNC.md"
     else:
-        cache = re.search(r"Cache dir:\s*(.+)", correr("rclone", "config", "paths")[1])
-        clave = re.sub(r"[\s\\/:?*]", "_", str(REPO / "state")).strip("_")  # así nombra rclone lo que ya sincronizó
-        ok = cache and any(p.name.startswith(clave + "..") and p.suffix == ".lst" for p in Path(cache[1].strip(), "bisync").glob("*"))
-        yield SI if ok else NO, "copia del planner en Google Drive", "docs/SYNC.md; si ya está configurada, ./scripts/drive-sync.sh resync"
+        cache = re.search(r"Cache dir:\s*(.+)", run("rclone", "config", "paths")[1])
+        key = re.sub(r"[\s\\/:?*]", "_", str(REPO / "state")).strip("_")  # how rclone names what it has already synced
+        ok = cache and any(p.name.startswith(key + "..") and p.suffix == ".lst" for p in Path(cache[1].strip(), "bisync").glob("*"))
+        yield YES if ok else NO, "copy of the planner on Google Drive", "docs/SYNC.md; if it's already configured, ./scripts/drive-sync.sh resync"
     if MAC:
-        plists = [leer_plist(p) for p in (CASA / "Library/LaunchAgents").glob("*limpieza-semanal*.plist")]
-        ok = any(Path(str(a)).exists() for p in plists for a in p.get("ProgramArguments") or [] if "limpieza-semanal.sh" in str(a))
-        yield (SI if ok else NO if plists else OPCIONAL, "limpieza de los domingos",
-               ("apunta a una carpeta que ya no está; instalala de nuevo: " if plists else "") + "docs/PLANNER.md")
+        names = ("weekly-cleanup", *old_names("weekly-cleanup"))
+        plists = [(n, p, any(Path(str(a)).exists() for a in read_plist(p).get("ProgramArguments") or [] if f"{n}.sh" in str(a)))
+                  for n in names for p in sorted((HOME / "Library/LaunchAgents").glob(f"*{n}*.plist"))]
+        yield (YES if any(ok for *_, ok in plists) else NO if plists else OPTIONAL, "Sunday cleanup",
+               ("it points to a script that isn't there any more; install it again: " if plists else "") + "docs/PLANNER.md")
+        dead = shlex.join(str(p) for n, p, ok in plists if n != names[0] and not ok)
+        if dead:  # the new one is another file: installing it doesn't take this one out
+            yield INFO, "the Sunday cleanup is still installed under its old name, and does nothing", f"remove it: launchctl bootout gui/$(id -u) {dead}; rm {dead}"
 
 
-def fuentes():
+def sources():
     if MAC:
-        yield (SI if Path("/Applications/Yogurt.app").exists() else OPCIONAL, "reuniones: Yogurt", brew("--cask yogurt"))
+        yield (YES if Path("/Applications/Yogurt.app").exists() else OPTIONAL, "meetings: Yogurt", brew("--cask yogurt"))
     if not shutil.which("wacli"):
-        yield OPCIONAL, "WhatsApp: wacli", "brew install openclaw/tap/wacli"
+        yield OPTIONAL, "WhatsApp: wacli", "brew install openclaw/tap/wacli"
     else:
-        # sin su carpeta no hay nada vinculado, y preguntarle a wacli la crearía
-        carpetas = (os.environ.get("WACLI_STORE_DIR"), CASA / ".wacli", CASA / ".local/state/wacli")
-        ok, texto = correr("wacli", "auth", "status", "--json") if any(c and Path(c).exists() for c in carpetas) else (False, "")
-        vinculado = ok and '"authenticated":true' in texto.replace(" ", "")
-        yield SI if vinculado else NO, "WhatsApp: teléfono vinculado", "escaneá con el teléfono el QR que muestra: wacli auth"
+        # without its folder nothing is linked, and asking wacli would create it
+        folders = (os.environ.get("WACLI_STORE_DIR"), HOME / ".wacli", HOME / ".local/state/wacli")
+        ok, text = run("wacli", "auth", "status", "--json") if any(c and Path(c).exists() for c in folders) else (False, "")
+        linked = ok and '"authenticated":true' in text.replace(" ", "")
+        yield YES if linked else NO, "WhatsApp: phone linked", "scan with your phone the QR code this shows: wacli auth"
         chats = REPO / "state/chats.txt"
-        lineas = chats.read_text(encoding="utf-8").splitlines() if chats.exists() else []
-        hay = any(x.strip() and not x.startswith("#") for x in lineas)
-        yield SI if hay else NO, "WhatsApp: qué chats se pueden leer", "/onboarding, en Claude Code"
-    sin = [p for p in ("uv", "ffmpeg") if not shutil.which(p)]
-    yield SI if not sin else OPCIONAL, "audios a texto: uv y ffmpeg", brew(" ".join(sin))
-    yield INFO, "calendario y mail", "no se ven desde acá: /mcp, en Claude Code"
+        lines = chats.read_text(encoding="utf-8").splitlines() if chats.exists() else []
+        there = any(x.strip() and not x.startswith("#") for x in lines)
+        yield YES if there else NO, "WhatsApp: which chats can be read", "/onboarding, in Claude Code"
+    missing = [p for p in ("uv", "ffmpeg") if not shutil.which(p)]
+    yield YES if not missing else OPTIONAL, "audio to text: uv and ffmpeg", brew(" ".join(missing))
+    yield INFO, "calendar and mail", "they can't be seen from here: /mcp, in Claude Code"
 
 
-def estado():
-    for titulo, partes in (("Lo básico", base), ("El vault: lo que sabés", vault), ("El agente", agente),
-                           ("El planner: lo que tenés que hacer", planner), ("Las fuentes", fuentes)):
-        print(f"\n{titulo}")
-        for marca, nombre, como in partes():
-            print(f"  {marca} {nombre}" + (f"  →  {como}" if marca != SI and como else ""))
-    print(f"\n{SI} está   {NO} falta   {OPCIONAL} opcional, no está   {INFO} hay que mirarlo a mano")
+def status():
+    for title, parts in (("The basics", basics), ("The vault: what you know", vault), ("The agent", agent),
+                         ("The planner: what you have to do", planner), ("The sources", sources)):
+        print(f"\n{title}")
+        for mark, name, how in parts():
+            print(f"  {mark} {name}" + (f"  →  {how}" if mark != YES and how else ""))
+    print(f"\n{YES} there   {NO} missing   {OPTIONAL} optional, not there   {INFO} check it yourself")
 
 
-# --- Armar el vault ---------------------------------------------------------------------------------
+# --- Building the vault -----------------------------------------------------------------------------
 
-def piezas_del_vault():
-    """(origen, destino relativo). Las plantillas y el schema tienen una sola copia en el repo."""
-    ajustes_propios = (VAULT / ".obsidian").exists()
+def vault_pieces():
+    """(source, relative destination). The templates and the schema have a single copy in the repo."""
+    own_settings = (VAULT / ".obsidian").exists()
     for p in sorted((REPO / "vault").rglob("*")):
-        if ajustes_propios and ".obsidian" in p.parts:
+        if own_settings and ".obsidian" in p.parts:
             continue
         if p.is_file() and "__pycache__" not in p.parts and p.name != ".DS_Store":
             yield p, p.relative_to(REPO / "vault")
     for p in sorted((REPO / "templates").glob("*.md")):
         yield p, Path("Templates") / p.name
-    yield REPO / "docs/schema.es.md", Path("_meta/taxonomy.md")
+    yield REPO / "docs/schema.en.md", Path("_meta/taxonomy.md")
 
 
-def armar_vault(seco):
+def in_vault(piece):
+    """Whether the vault has that piece, in English or under the name it has in another language: a vault built in Spanish gets no second copy."""
+    return any(present(VAULT / name) for name in (piece, *WORDS["vault_files"].get(piece.as_posix(), [])))
+
+
+def build_vault(dry):
     if (VAULT.exists() or VAULT.is_symlink()) and not VAULT.is_dir():
-        print(f"{VAULT} existe y no es una carpeta" + (": es un enlace roto" if roto(VAULT) else "") + ". No lo toco.")
+        print(f"{VAULT} exists and isn't a folder" + (": it's a broken link" if broken(VAULT) else "") + ". I'm leaving it alone.")
         return 1
-    vacio = not VAULT.exists() or not any(VAULT.iterdir())
-    armado = (VAULT / "_meta/taxonomy.md").exists()  # se copia al final: si está, lo que falta lo sacó el usuario
-    nuevos = [] if armado else [(o, d) for o, d in piezas_del_vault() if not hay(VAULT / d)]
-    carpetas = [] if armado else [c for c in CARPETAS if not hay(VAULT / c)]
-    print(f"{VAULT}: " + ("vault nuevo" if vacio else "ya está armado; miro sólo el enlace al planner" if armado else
-                          "ya tiene cosas; agrego sólo lo que falta y no toco nada de lo que hay"))
-    for _, d in nuevos:
+    empty = not VAULT.exists() or not any(VAULT.iterdir())
+    built = (VAULT / "_meta/taxonomy.md").exists()  # it's copied last: if it's there, whatever is missing was taken out by the user
+    new = [] if built else [(o, d) for o, d in vault_pieces() if not in_vault(d)]
+    folders = [] if built else [c for c in FOLDERS if not present(VAULT / c)]
+    print(f"{VAULT}: " + ("new vault" if empty else "already built; I only check the link to the planner" if built else
+                          "already has things in it; I add only what's missing and don't touch anything that's there"))
+    for _, d in new:
         print(f"  + {d}")
-    for c in carpetas:
+    for c in folders:
         print(f"  + {c}/")
-    enlace = VAULT / "life-planner"
-    enlazar = roto(enlace) or not enlace.exists()
-    if enlazar:
+    link = VAULT / "life-planner"
+    to_link = broken(link) or not link.exists()
+    if to_link:
         print(f"  + life-planner → {REPO}")
-    ignorados = VAULT / ".gitignore"
-    previo = ignorados.read_bytes() if ignorados.exists() else b""
-    ignorar = [] if Path(".gitignore") in [d for _, d in nuevos] else \
-        sin_ignorar(*(["/life-planner"] if enlazar or enlace.is_symlink() else []), *CLAVES)
-    if ignorar:
-        print(f"  + en tu .gitignore: {', '.join(ignorar)} (el enlace vale sólo en esta máquina; lo demás suele guardar claves)")
-    if not (nuevos or carpetas or enlazar or ignorar):
-        print("  no falta nada")
-    if seco:
-        print("No escribí nada.")
+    ignored = VAULT / ".gitignore"
+    previous = ignored.read_bytes() if ignored.exists() else b""
+    to_ignore = [] if Path(".gitignore") in [d for _, d in new] else \
+        not_ignored(*(["/life-planner"] if to_link or link.is_symlink() else []), *SECRETS)
+    if to_ignore:
+        print(f"  + in your .gitignore: {', '.join(to_ignore)} (the link is only good on this machine; the rest usually holds secrets)")
+    if not (new or folders or to_link or to_ignore):
+        print("  nothing is missing")
+    if dry:
+        print("I wrote nothing.")
         return 0
-    for c in carpetas:
+    for c in folders:
         (VAULT / c).mkdir(parents=True, exist_ok=True)
-        (VAULT / c / ".gitkeep").touch()  # git no guarda carpetas vacías
-    for o, d in nuevos:
+        (VAULT / c / ".gitkeep").touch()  # git doesn't keep empty folders
+    for o, d in new:
         (VAULT / d).parent.mkdir(parents=True, exist_ok=True)
-        tmp = VAULT / d.with_name(d.name + ".tmp")  # si se corta, no queda una nota a medias que después parezca tuya
+        tmp = VAULT / d.with_name(d.name + ".tmp")  # if it's cut short, there's no half-written note that later looks like yours
         shutil.copyfile(o, tmp)
         tmp.replace(VAULT / d)
-    if enlazar:
+    if to_link:
         try:
-            if roto(enlace):  # el repo se movió
-                enlace.unlink()
-            enlace.symlink_to(REPO, target_is_directory=True)
+            if broken(link):  # the repo moved
+                link.unlink()
+            link.symlink_to(REPO, target_is_directory=True)
         except OSError as e:
-            print(f"  no pude crear el enlace al planner ({e}); el resto quedó")
-    if ignorar:  # arriba de lo que había: en git gana la última línea, y así una excepción tuya sigue valiendo
-        reemplazar(ignorados.resolve(), "".join(f"{c}\n" for c in ignorar).encode() + previo.removeprefix(b"\xef\xbb\xbf"))
-    if vacio and git_del_vault()[1]:
-        print(f"Es una carpeta de otro repo, {git_del_vault()[1]}: su historial es el de ese repo. Guardá ahí lo nuevo.")
-    elif vacio:
-        if identidad() and all(correr(*c)[0] for c in PRIMER_COMMIT):
-            print("Primer commit hecho.")
+            print(f"  couldn't create the link to the planner ({e}); the rest is in place")
+    if to_ignore:  # above what was there: in git the last line wins, and that way an exception of yours still counts
+        replace(ignored.resolve(), "".join(f"{c}\n" for c in to_ignore).encode() + previous.removeprefix(b"\xef\xbb\xbf"))
+    if empty and vault_git()[1]:
+        print(f"It's a folder of another repo, {vault_git()[1]}: its history is that repo's. Save what's new there.")
+    elif empty:
+        if identity() and all(run(*c)[0] for c in FIRST_COMMIT):
+            print("First commit done.")
         else:
-            print("Quedó sin commit. Si a git le falta tu nombre y tu mail, ponelos (python3 scripts/setup.py dice cómo) y después corré:")
-            print("  " + " && ".join(shlex.join(c) for c in PRIMER_COMMIT))
-    elif not armado and not git_del_vault()[0]:
-        print(": ".join(NO_LEE))
-    elif not armado and not git_del_vault()[1]:
-        claves = claves_por_entrar(False)
-        if claves:
-            print(f"Ojo, {claves[1]} ({claves[2]}).")
-        print("No tiene git. Para que tenga historial: " + " && ".join(shlex.join(c) for c in PRIMER_COMMIT))
+            print("Nothing was committed. If git doesn't have your name and your email, set them (python3 scripts/setup.py says how) and then run:")
+            print("  " + " && ".join(shlex.join(c) for c in FIRST_COMMIT))
+    elif not built and not vault_git()[0]:
+        print(": ".join(CANT_READ))
+    elif not built and not vault_git()[1]:
+        secrets = secrets_going_in(False)
+        if secrets:
+            print(f"Careful, {secrets[1]} ({secrets[2]}).")
+        print("It has no git. To give it a history: " + " && ".join(shlex.join(c) for c in FIRST_COMMIT))
     return 0
 
 
-# --- Conectar el agente -----------------------------------------------------------------------------
+# --- Connecting the agent ---------------------------------------------------------------------------
 
-def leer(archivo):
-    """El texto con sus saltos de línea como están, o None si no es UTF-8."""
-    if not archivo.exists():
+def read(file):
+    """The text with its line breaks as they are, or None if it isn't UTF-8."""
+    if not file.exists():
         return ""
     try:
-        with open(archivo, encoding="utf-8", newline="") as f:
+        with open(file, encoding="utf-8", newline="") as f:
             return f.read()
     except UnicodeDecodeError:
         return None
 
 
-def reemplazar(archivo, datos, copiar=False):
-    """De una: si se corta, queda el viejo entero."""
-    permisos = 0o644
-    if archivo.exists():
-        if not os.access(archivo, os.W_OK):
-            raise PermissionError(f"{archivo} es de sólo lectura")
-        permisos = stat.S_IMODE(archivo.stat().st_mode)
-        if copiar:
-            copia = archivo.with_name(f"{archivo.name}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
-            shutil.copy2(archivo, copia)
-            print(f"    copia del anterior: {copia}")
-    abierto, nombre = tempfile.mkstemp(prefix=f"{archivo.name}.", suffix=".tmp", dir=archivo.parent)  # puede traer claves: nadie más lo lee
+def replace(file, data, copy=False):
+    """In one go: if it's cut short, the old one stays whole."""
+    mode = 0o644
+    if file.exists():
+        if not os.access(file, os.W_OK):
+            raise PermissionError(f"{file} is read-only")
+        mode = stat.S_IMODE(file.stat().st_mode)
+        if copy:
+            backup = file.with_name(f"{file.name}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
+            shutil.copy2(file, backup)
+            print(f"    copy of the previous one: {backup}")
+    opened, name = tempfile.mkstemp(prefix=f"{file.name}.", suffix=".tmp", dir=file.parent)  # it may hold secrets: nobody else reads it
     try:
-        with open(abierto, "wb") as f:
-            f.write(datos)
-        Path(nombre).chmod(permisos)
-        Path(nombre).replace(archivo)
+        with open(opened, "wb") as f:
+            f.write(data)
+        Path(name).chmod(mode)
+        Path(name).replace(file)
     except OSError:
-        Path(nombre).unlink()
+        Path(name).unlink()
         raise
 
 
-def escribir(archivo, texto):
-    archivo.parent.mkdir(parents=True, exist_ok=True)
-    reemplazar(archivo, texto.encode("utf-8"), copiar=True)
+def write(file, text):
+    file.parent.mkdir(parents=True, exist_ok=True)
+    replace(file, text.encode("utf-8"), copy=True)
 
 
-def poner_skills(seco):
-    destino = CLAUDE / "skills"
+def add_skills(dry):
+    target = CLAUDE / "skills"
     for s in SKILLS:
-        enlace, origen = destino / s, REPO / ".claude/skills" / s
-        if enlace.exists() and enlace.resolve() == origen.resolve():
+        link, origin = target / s, REPO / ".claude/skills" / s
+        if link.exists() and link.resolve() == origin.resolve():
             continue
-        if not la_pone(s):
-            print(f"  skills: ya tenés otra «{s}» en {enlace}; no la toco")
+        if not can_link(s):
+            print(f"  skills: you already have another `{s}` in {link}; I'm leaving it alone")
             continue
-        print(f"  + skill {s} → {origen}")
-        if not seco:
-            destino.mkdir(parents=True, exist_ok=True)
-            if enlace.is_symlink():
-                enlace.unlink()
-            enlace.symlink_to(origen, target_is_directory=True)
+        print(f"  + skill {s} → {origin}")
+        if not dry:
+            target.mkdir(parents=True, exist_ok=True)
+            if link.is_symlink():
+                link.unlink()
+            link.symlink_to(origin, target_is_directory=True)
 
 
-def poner_ajustes(seco, sin):
-    """Los hooks y las reglas del mail van en el mismo archivo: una sola escritura y una sola copia."""
-    partes = [p for p in (("hooks", "hooks", [e for e, *_ in hooks()], sumar_hooks), ("mail", "permissions", ["deny"], sumar_mail)) if p[0] not in sin]
-    if not partes:
+def add_settings(dry, skip):
+    """The hooks and the mail rules go in the same file: a single write and a single copy."""
+    parts = [p for p in (("hooks", "hooks", [e for e, *_ in hooks()], add_hooks), ("mail", "permissions", ["deny"], add_mail)) if p[0] not in skip]
+    if not parts:
         return 0
-    archivo = de_verdad(CLAUDE / "settings.json")
-    texto = leer(archivo)
+    file = real_file(CLAUDE / "settings.json")
+    text = read(file)
     try:
-        ajustes = json.loads("no" if texto is None else texto.strip() or "{}")
-        if not isinstance(ajustes, dict):
+        settings = json.loads("no" if text is None else text.strip() or "{}")
+        if not isinstance(settings, dict):
             raise ValueError
     except ValueError:
-        print(f"  {' y '.join(p[0] for p in partes)}: no entiendo {archivo}; no lo toco")
+        print(f"  {' and '.join(p[0] for p in parts)}: I can't make sense of {file}; I'm leaving it alone")
         return 1
-    antes, mal = json.dumps(ajustes), 0
-    for nombre, seccion, listas, sumar in partes:
-        actual = ajustes.get(seccion) or {}
-        if isinstance(actual, dict) and all(isinstance(actual.get(x) or [], list) for x in listas):
-            sumar(ajustes)
+    before, bad = json.dumps(settings), 0
+    for name, section, lists, add in parts:
+        current = settings.get(section) or {}
+        if isinstance(current, dict) and all(isinstance(current.get(x) or [], list) for x in lists):
+            add(settings)
         else:
-            print(f"  {nombre}: no entiendo `{seccion}` en {archivo}; no lo toco")
-            mal = 1
-    if not seco and json.dumps(ajustes) != antes:
-        nuevo = json.dumps(ajustes, ensure_ascii=False, indent=2)
-        if nuevo != nuevo.encode("utf-8", "replace").decode():  # un emoji cortado a la mitad: sólo se puede escribir como \ud83d
-            nuevo = json.dumps(ajustes, indent=2)
-        escribir(archivo, nuevo + "\n")
-    return mal
+            print(f"  {name}: I can't make sense of `{section}` in {file}; I'm leaving it alone")
+            bad = 1
+    if not dry and json.dumps(settings) != before:
+        new = json.dumps(settings, ensure_ascii=False, indent=2)
+        if new != new.encode("utf-8", "replace").decode():  # an emoji cut in half: it can only be written as \ud83d
+            new = json.dumps(settings, indent=2)
+        write(file, new + "\n")
+    return bad
 
 
-def sumar_hooks(ajustes):
-    faltan = [h for h in hooks() if not hook_puesto(ajustes, h[0], h[2])]
-    for evento, matcher, script, arg in faltan:
+def add_hooks(settings):
+    missing = [h for h in hooks() if not hook_installed(settings, h[0], h[2])]
+    for event, matcher, script, arg in missing:
         if not script.exists():
-            print(f"  hooks: falta {script}; primero va `setup.py vault`")
+            print(f"  hooks: {script} is missing; `setup.py vault` goes first")
             continue
-        movido = hook_movido(ajustes, evento, script)
-        print(f"  {'~' if movido else '+'} hook {evento}: {script.name}")
+        moved = moved_hook(settings, event, script)
+        print(f"  {'~' if moved else '+'} hook {event}: {script.name}")
         q = shlex.quote(str(script))
-        # si el archivo se movió o no hay python3, deja pasar en vez de romper cada sesión
-        orden = {"type": "command", "command": f"[ -f {q} ] && command -v python3 >/dev/null || exit 0; exec python3 {q} {arg}", "timeout": 20}
-        if movido:
-            movido.update(orden)
+        # if the file moved or there's no python3, it lets things through instead of breaking every session
+        entry = {"type": "command", "command": f"[ -f {q} ] && command -v python3 >/dev/null || exit 0; exec python3 {q} {arg}", "timeout": 20}
+        if moved:
+            moved.update(entry)
             continue
-        grupo = {**({"matcher": matcher} if matcher else {}), "hooks": [orden]}
-        ajustes["hooks"] = ajustes.get("hooks") or {}
-        ajustes["hooks"][evento] = [*(ajustes["hooks"].get(evento) or []), grupo]
+        group = {**({"matcher": matcher} if matcher else {}), "hooks": [entry]}
+        settings["hooks"] = settings.get("hooks") or {}
+        settings["hooks"][event] = [*(settings["hooks"].get(event) or []), group]
 
 
-def sumar_mail(ajustes):
-    faltan = reglas_que_faltan(ajustes)
-    if faltan:
-        print(f"  + mail: {len(faltan)} reglas para que el conector de Gmail no mande ni borre")
-        permisos = ajustes["permissions"] = ajustes.get("permissions") or {}
-        permisos["deny"] = [*(permisos.get("deny") or []), *faltan]
+def add_mail(settings):
+    missing = missing_rules(settings)
+    if missing:
+        print(f"  + mail: {len(missing)} rules so the Gmail connector doesn't send or delete")
+        permissions = settings["permissions"] = settings.get("permissions") or {}
+        permissions["deny"] = [*(permissions.get("deny") or []), *missing]
 
 
-def poner_mcp(seco):
-    if mcp_puesto():
+def add_mcp(dry):
+    if mcp_installed():
         return 0
     cmd = (claude() or "claude", "mcp", "add", "--scope", "user", "second-brain", "--", *MCP, str(VAULT))
     print(f"  + {shlex.join(cmd)}")
-    if seco:
+    if dry:
         return 0
-    if correr(*cmd, espera=60)[0]:
+    if run(*cmd, timeout=60)[0]:
         return 0
-    print("    no salió; corré esa línea a mano" if claude() else "    falta Claude Code; python3 scripts/setup.py dice cómo instalarlo")
+    print("    it didn't work; run that line by hand" if claude() else "    Claude Code is missing; python3 scripts/setup.py says how to install it")
     return 1
 
 
-def poner_claude_md(seco):
-    md = de_verdad(CLAUDE / "CLAUDE.md")
-    texto = leer(md)
-    if texto is None:
-        print(f"  claude-md: {md} no está en UTF-8; no lo toco")
+def add_claude_md(dry):
+    md = real_file(CLAUDE / "CLAUDE.md")
+    text = read(md)
+    if text is None:
+        print(f"  claude-md: {md} isn't in UTF-8; I'm leaving it alone")
         return 1
-    viejo = repo_viejo(texto)
-    if viejo:
-        print(f"  ~ {md}: {viejo} → {REPO}")
-        if not seco:  # sólo la ruta y sólo en la sección: lo que el usuario le haya sumado queda
-            a, seccion, b = texto.split(MARCA, 2)
-            escribir(md, MARCA.join((a, seccion.replace(viejo, str(REPO)), b)))
+    old = old_repo(text)
+    if old:
+        print(f"  ~ {md}: {old} → {REPO}")
+        if not dry:  # only the path and only in the section: whatever the user added to it stays
+            a, section, b = text.split(MARK, 2)
+            write(md, MARK.join((a, section.replace(old, str(REPO)), b)))
         return 0
-    if nombra_el_vault(texto):
+    if names_the_vault(text):
         return 0
-    print(f"  + sección «Second brain» al final de {md}")
-    if seco:
+    print(f"  + `Second brain` section at the end of {md}")
+    if dry:
         return 0
-    bloque = (REPO / "examples/claude-md.example.md").read_text(encoding="utf-8").replace("<REPO>", str(REPO))
-    seccion = f"{MARCA}\n{bloque.strip()}\n{MARCA}\n"
-    salto = "\r\n" if "\r\n" in texto else "\n"
-    escribir(md, (texto.rstrip() + salto * 2 if texto.strip() else "") + seccion.replace("\n", salto))
+    block = (REPO / "examples/claude-md.example.md").read_text(encoding="utf-8").replace("<REPO>", str(REPO))
+    section = f"{MARK}\n{block.strip()}\n{MARK}\n"
+    newline = "\r\n" if "\r\n" in text else "\n"
+    write(md, (text.rstrip() + newline * 2 if text.strip() else "") + section.replace("\n", newline))
     return 0
 
 
-def conectar_agente(seco, sin):
+def connect_agent(dry, skip):
     if not (VAULT / "_meta/taxonomy.md").exists():
-        print(f"Primero el vault: no hay uno en {VAULT}. python3 scripts/setup.py vault")
+        print(f"The vault goes first: there isn't one in {VAULT}. python3 scripts/setup.py vault")
         return 1
     print(f"{CLAUDE}:")
-    mal = 0
-    for nombre, poner in (("skills", poner_skills), ("settings.json", lambda seco: poner_ajustes(seco, sin)), ("mcp", poner_mcp), ("claude-md", poner_claude_md)):
-        if nombre not in sin:
+    bad = 0
+    for name, add in (("skills", add_skills), ("settings.json", lambda dry: add_settings(dry, skip)), ("mcp", add_mcp), ("claude-md", add_claude_md)):
+        if name not in skip:
             try:
-                mal |= poner(seco) or 0
-            except OSError as e:  # una carpeta de sólo lectura, el disco lleno: las otras partes siguen
-                print(f"  {nombre}: no pude ({e})")
-                mal = 1
-    print("No escribí nada." if seco else "Lo que no aparece arriba ya estaba. Vale desde la próxima sesión de Claude Code.")
-    return mal
+                bad |= add(dry) or 0
+            except OSError as e:  # a read-only folder, a full disk: the other parts go on
+                print(f"  {name}: couldn't do it ({e})")
+                bad = 1
+    print("I wrote nothing." if dry else "Anything not listed above was already there. It applies from the next Claude Code session.")
+    return bad
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("que", nargs="?", choices=("estado", "vault", "agente"), default="estado")
-    ap.add_argument("--dry-run", action="store_true", help="dice qué haría, sin escribir")
-    ap.add_argument("--sin", action="append", default=[], choices=("skills", "hooks", "mail", "mcp", "claude-md"),
-                    help="sólo con `agente`: qué saltear; se puede repetir")
+    ap.add_argument("what", nargs="?", choices=("status", "vault", "agent"), default="status")
+    ap.add_argument("--dry-run", action="store_true", help="say what it would do, without writing")
+    ap.add_argument("--skip", action="append", default=[], choices=("skills", "hooks", "mail", "mcp", "claude-md"),
+                    help="only with `agent`: what to skip; can be repeated")
     a = ap.parse_args()
-    if a.que == "vault":
-        return armar_vault(a.dry_run)
-    if a.que == "agente":
-        return conectar_agente(a.dry_run, a.sin)
-    return estado() or 0
+    if a.what == "vault":
+        return build_vault(a.dry_run)
+    if a.what == "agent":
+        return connect_agent(a.dry_run, a.skip)
+    return status() or 0
 
 
 if __name__ == "__main__":

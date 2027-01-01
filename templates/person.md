@@ -1,4 +1,4 @@
-<%* /* Persona (type: person). Entidad global: una sola nota aunque cruce contextos. */ -%>
+<%* /* Person (type: person). Global entity: a single note even if it crosses contexts. */ -%>
 ---
 type: person
 aliases: []
@@ -14,10 +14,10 @@ tags: [person]
 ---
 # <% tp.file.title %>
 
-## Notas
+## Notes
 - 
 
-## Interacciones
+## Interactions
 ```dataview
 TABLE date, kind, summary FROM "Meetings" WHERE contains(people, this.file.link) SORT date DESC
 ```

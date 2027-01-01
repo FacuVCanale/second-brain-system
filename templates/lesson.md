@@ -1,18 +1,18 @@
-<%* /* Lección (type: lesson). Retrospectiva: qué pasó → por qué → regla. Vive en Brain/Lessons/. */ -%>
+<%* /* Lesson (type: lesson). Retrospective: what happened → why → rule. Lives in Brain/Lessons/. */ -%>
 ---
 type: lesson
 date: <% tp.date.now("YYYY-MM-DD") %>
-rule: "la regla, en una línea"
+rule: "the rule, in one line"
 area: []
 summary: ""
 tags: [lesson]
 ---
-# Lección: <% tp.file.title %>
+# Lesson: <% tp.file.title %>
 
-**Qué pasó:** <!-- el error o la fricción concreta -->
+**What happened:** <!-- the concrete mistake or friction -->
 
-**Por qué:** <!-- la causa raíz -->
+**Why:** <!-- the root cause -->
 
-**Regla:** <!-- qué hacer la próxima vez, accionable -->
+**Rule:** <!-- what to do next time, actionable -->
 
-**¿Promover a Conventions?** <!-- sí/no, y a cuál archivo. Requiere el OK del usuario. -->
+**Promote to Conventions?** <!-- yes/no, and to which file. Needs the user's OK. -->

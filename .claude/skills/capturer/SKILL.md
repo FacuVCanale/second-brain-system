@@ -1,77 +1,79 @@
 ---
-name: capturador
-description: Registra tareas, objetivos o notas en el planner cuando el usuario pide guardarlos o invoca /capturar.
+name: capturer
+description: Records tasks, goals or notes in the planner when the user asks to save them ("add a task", "write this down for later", "remind me to…", "anotá esto", "agregá una tarea") or runs /capture.
 ---
 
-# Capturador
+# Capturer
 
-Convertí el contenido dado por el usuario al formato de [docs/PROYECTOS.md](../../../docs/PROYECTOS.md), sin volver a pedir datos ya presentes ni inventar los que faltan.
+Turn what the user gave you into the format in [docs/PROJECTS.md](../../../docs/PROJECTS.md), without asking again for data that is already there or making up what is missing.
 
-## Cuándo escribir
+## When to write
 
-- Acción del usuario con resultado verificable → su milestone en `state/tasks.md`.
-- Objetivo amplio → `state/goals.md`.
-- Captura sin milestone resuelto → `## Bandeja` al final de `state/tasks.md`.
-- Notas y resultados de una reunión → nota del vault apuntada por `nota:`; al planner entran las acciones del usuario y, como espera, lo de otro que las frena.
+- A user action with a verifiable result → its milestone in `state/tasks.md`.
+- A broad objective → `state/goals.md`.
+- A capture whose milestone isn't settled → `## Unsorted` at the end of `state/tasks.md`.
+- Notes and outcomes of a meeting → the vault note that `note:` points to; into the planner go the user's actions and, as a wait, whatever someone else has to do that holds them up.
 
-Un pedido de implementar, investigar o explicar algo no es por sí mismo un pedido de captura. Si el usuario dice que una tarea ya se hizo, no la agregues como pendiente ni inventes una task de verificación.
+A request to implement, investigate or explain something isn't in itself a request to capture. If the user says a task is already done, don't add it as pending or make up a task to check it.
 
-En el flujo operacional, ejecutá `./scripts/drive-sync.sh pull` antes de leer y `push` al terminar.
+In the operational flow, run `./scripts/drive-sync.sh pull` before reading and `push` when you finish.
 
-## Chequeo al crear
+## Check before creating
 
-Antes de escribir una tarea o un milestone nuevo, en este orden:
+Before writing a new task or milestone, in this order:
 
-1. **¿Ya existe o ya se hizo?** Buscá por palabras clave (persona, repo, entregable), no sólo por id, en `state/tasks.md`, `state/tasks-pausadas.md` y `state/tasks-archive.md`.
-   - Abierta: actualizala o sumale un sub-ítem; no crees otra.
-   - Pausada: decíselo al usuario y preguntá si se reactiva; no la dupliques en activas.
-   - Archivada como hecha: mostrá la línea y no la recrees, salvo que el usuario diga que es trabajo nuevo.
-2. **¿Es una tarea o un punto?** Una pregunta o un tema para hablar con alguien va como sub-ítem (`  - <punto>`) de la tarea de esa reunión o de ese pedido. Si la reunión no tiene tarea, creá una sola para todos sus puntos.
-3. **¿De quién es?** Si lo tiene que hacer otro y frena algo del usuario, es una espera: `— esperando a <quién> (<qué>) desde YYYY-MM-DD`. Si no frena nada del usuario, va a la nota del vault y no al planner.
-4. **¿En qué milestone y en qué lugar de la cadena?** Ubicá el milestone y mirá sus tareas: si necesita que otra termine antes, `depende: <id>`; si otra la necesita a ella, actualizá el `depende:` de esa otra. `depende:` lleva sólo ids que existan en `tasks.md`.
-5. **¿Cuándo termina?** La tarea se escribe como un resultado que se pueda comprobar. Un milestone nuevo no se crea sin `cierra cuando:`: si el usuario no lo dijo, proponé uno observable junto con la prioridad y esperá su sí; mientras tanto, la captura queda en Bandeja.
-6. **¿Copia un número?** Si sale de una nota, un archivo o un pipeline, citá la fuente en vez del valor.
+1. **Does it already exist, or is it already done?** Search by keywords (person, repo, deliverable), not only by id, in `state/tasks.md`, `state/tasks-paused.md` and `state/tasks-archive.md`.
+   - Open: update it or add a sub-item; don't create another.
+   - Paused: tell the user and ask whether it gets reactivated; don't duplicate it among the active ones.
+   - Archived as done: show the line and don't recreate it, unless the user says it is new work.
+2. **Is it a task or a point?** A question or a topic to raise with someone goes as a sub-item (`  - <point>`) of the task for that meeting or that request. If the meeting has no task, create a single one for all its points.
+3. **Whose is it?** If someone else has to do it and it holds up something of the user's, it is a wait: `— waiting on <who> (<what>) since YYYY-MM-DD`. If it holds up nothing of the user's, it goes to the vault note and not to the planner.
+4. **Which milestone, and where in the chain?** Find the milestone and look at its tasks: if this one needs another to finish first, `depends: <id>`; if another one needs this one, update that one's `depends:`. `depends:` takes only ids that exist in `tasks.md`.
+5. **When does it end?** The task is written as a result that can be checked. A new milestone isn't created without `closes when:`: if the user didn't say it, propose an observable one along with the priority and wait for their yes; meanwhile, the capture stays in Unsorted.
+6. **Does it copy a number?** If it comes from a note, a file or a pipeline, cite the source instead of the value.
 
-El chequeo lo hacés vos leyendo los archivos. Al usuario preguntale sólo lo que quede ambiguo, en un solo mensaje.
+You do the check, by reading the files. Ask the user only about what is still ambiguous, in a single message.
 
-## Ediciones incrementales
+## Incremental edits
 
-Tratálas como deltas: conservá todos los ítems no mencionados. Actualizá una task existente cuando el usuario corrige su estado o campos; duplicá sólo si pide otra task distinta. Si confirma que terminó una task, marcala `[x]` conservando su ID y campos; `archivador` la trasladará al archivo en su siguiente ejecución. No inferir `done` de un evento de Calendar. Si pide una variante de una lista o artefacto, creá una versión nueva sin reemplazar la vigente.
+Treat them as deltas: keep every item they don't mention. Update an existing task when the user corrects its state or fields; duplicate only if they ask for another, different task. If they confirm they finished a task, mark it `[x]`, keeping its ID and fields; `archiver` will move it to the archive the next time it runs. Don't infer `done` from a Calendar event. If they ask for a variant of a list or artifact, create a new version without replacing the current one.
 
-## Tareas
+## Tasks
 
-Cada tarea vive bajo un proyecto y un milestone con ID, prioridad, estado, fecha dura o `—`, `nota:` o `—`, `cierra cuando:` y una próxima acción concreta. Usá el formato de la spec:
+Each task lives under a project and a milestone with an ID, priority, status, hard date or `—`, `note:` or `—`, `closes when:` and a concrete next action. Use the format in the spec:
 
 ```markdown
-- [ ] <acción, hasta unos 200 caracteres> (id: <slug-único>)
-- [ ] <acción> — esperando a <quién> (<qué>) desde YYYY-MM-DD (id: <slug-único>)
-  - <pregunta o punto de una reunión>
+- [ ] <action, up to about 200 characters> (id: <unique-slug>)
+- [ ] <action> — waiting on <who> (<what>) since YYYY-MM-DD (id: <unique-slug>)
+  - <question or point for a meeting>
 ```
 
-- Asociá a un milestone existente sólo si es inequívoco; su prioridad ya confirmada se conserva. Si hace falta uno nuevo, resolvé proyecto, resultado finito, `cierra cuando:`, prioridad y estado antes de crearlo. Proponé una prioridad si falta y esperá la confirmación del usuario; un nuevo `tengo que` requiere su sí.
-- Antes de crear o promover un milestone a `tengo que`, contá los activos y en espera con esa prioridad. Si ya hay 6, preguntá cuál baja; no decidas ni excedas el tope. Agregar una tarea a un milestone existente no consume otro lugar. Reordená por prioridad y luego fecha tras la edición.
-- Al pasar un milestone a espera, escribí `estado: esperando a <quién> (<qué>) desde YYYY-MM-DD` con la fecha local de esa transición; si sólo está frenada una tarea, la espera va en su línea y el milestone sigue `activo`. Cuando llega la respuesta, sacá la espera. Conservá una fecha ya conocida si continúa la misma espera. Si falta la fecha histórica, no uses la fecha de captura como sustituto: pedila o dejala sin dato.
-- Resolvé fechas relativas con la fecha local de America/Argentina/Buenos_Aires.
-- Agregá ` — vence YYYY-MM-DD`, ` — est Nh` o ` — depende: <id>[, <id>]` sólo si se conocen. No agregues energía, notas ni historia a las líneas de tareas.
-- En la captura siguiente, intentá repartir lo que haya en Bandeja. Preguntá lo material para ubicar milestone/prioridad; mientras falte respuesta, conservá la captura allí sin crear un milestone ficticio. Retirá sólo las entradas efectivamente incorporadas, sin duplicarlas.
+- Attach to an existing milestone only if it is unambiguous; its already confirmed priority is kept. If a new one is needed, settle the project, finite result, `closes when:`, priority and status before creating it. Propose a priority if it's missing and wait for the user's confirmation; a new `must` requires their yes.
+- Before creating a milestone as `must` or promoting one to it, count the active and waiting ones with that priority. If there are already 6, ask which one comes down; don't decide or go over the cap. Adding a task to an existing milestone doesn't take another slot. Reorder by priority and then date after the edit.
+- When a milestone moves to waiting, write `status: waiting on <who> (<what>) since YYYY-MM-DD` with the local date of that change; if only one task is stuck, the wait goes on its line and the milestone stays `active`. When the answer arrives, remove the wait. Keep a date you already know if the same wait continues. If the historical date is missing, don't use the capture date as a substitute: ask for it or leave it as unknown.
+- Resolve relative dates with the local date in America/Argentina/Buenos_Aires.
+- Add ` — due YYYY-MM-DD`, ` — est Nh` or ` — depends: <id>[, <id>]` only if they are known. Don't add energy, notes or history to task lines.
+- At the next capture, try to place whatever is in Unsorted. Ask for what is material to settle the milestone/priority; while the answer is missing, keep the capture there without creating a fictitious milestone. Remove only the entries actually placed, without duplicating them.
 
-## Goals y Bandeja
+Write in the words the file already uses: one that says `prioridad:` stays in Spanish (the equivalents are in `vocabulary.json`).
 
-Goals: `## Corto plazo (semana/mes)`, `## Mediano plazo (semestre)`, `## Largo plazo (año+)`; formato `- <título> (deadline: <YYYY-MM-DD|sin deadline>)`. El corto plazo necesita deadline o `TBD` explícito.
+## Goals and Unsorted
 
-Bandeja conserva el texto pendiente de ubicar. Es la excepción a milestone/prioridad obligatorios; no entra al plan. Si está vacía, usá `- _vacía_`. No dupliques capturas en otro inbox.
+Goals: `## Short term (week / month)`, `## Medium term (semester)`, `## Long term (year+)`; format `- <title> (deadline: YYYY-MM-DD)` or `- <title> (no deadline)`. The short term needs a deadline or an explicit `TBD`.
 
-## Nota del vault
+Unsorted keeps the text that still has to be placed. It is the exception to the mandatory milestone/priority; it doesn't go into the plan. If it is empty, use `- _empty_`. Don't duplicate captures in another inbox.
 
-Localizá la nota por el slug de `nota:` con `node viewer/vault-extractor.js <slug>` o glob `~/second-brain/Projects/**/<slug>.md`; no hardcodees el proyecto ni deduzcas la nota del ID. `nota: —` es válido y no obliga a crear una nota.
+## Vault note
 
-- Para una nota nueva, elegí una carpeta de proyecto ya existente en `Projects/`; no crees carpetas de proyectos nuevos sin una decisión explícita del usuario.
-- Si se crea una nota, seguí `~/second-brain/_meta/taxonomy.md` con `type: project`, `status: active`, `context`, `module`, `repos`, `people`, `companies`, `decisions`, `summary` y `tags`, y guardá su slug en `nota:`.
-- Orden del cuerpo: `## Estado actual`, `## Cierre` si tiene final definible, `## Aprendizajes`, `## Conocimiento (Brain)`, `## Tasks activas`.
-- Para un milestone cerrable, usá el mínimo funcional ya definido en el pedido o la nota y expresalo como checklist; preguntá una sola vez sólo si falta esa decisión. Omití `## Cierre` en flujos continuos.
-- Regenerá entera `## Tasks activas` desde todos los milestones de `tasks.md` cuya `nota:` apunta a esa nota: un renglón por milestone con nombre, prioridad y estado, y sus tareas abiertas debajo. Al cambiar el vínculo, regenerá también la nota anterior. La nota nunca es source of truth de tareas.
-- Podés enlazar Brain desde Projects. No edites `Brain/Conventions/` sin confirmación explícita.
+Find the note by the slug in `note:` with `node viewer/vault-extractor.js <slug>` or the glob `~/second-brain/Projects/**/<slug>.md`; don't hardcode the project or deduce the note from the ID. `note: —` is valid and doesn't force you to create a note.
 
-## Resultado
+- For a new note, choose a project folder that already exists in `Projects/`; don't create new project folders without an explicit decision from the user.
+- If a note is created, follow `~/second-brain/_meta/taxonomy.md` with `type: project`, `status: active`, `context`, `module`, `repos`, `people`, `companies`, `decisions`, `summary` and `tags`, and save its slug in `note:`.
+- Order of the body: `## Current state`, `## Closing` if it has a definable end, `## Learnings`, `## Knowledge (Brain)`, `## Active tasks`.
+- For a milestone that can close, use the functional minimum already defined in the request or the note and express it as a checklist; ask only once, and only if that decision is missing. Leave out `## Closing` in continuous flows.
+- Regenerate the whole `## Active tasks` from all the milestones in `tasks.md` whose `note:` points to that note: one line per milestone with name, priority and status, and its open tasks below. When the link changes, regenerate the previous note too. The note is never the source of truth for tasks.
+- You can link to Brain from Projects. Don't edit `Brain/Conventions/` without explicit confirmation.
 
-Mostrá archivo, sección e ítem exacto escrito. Mencioná sólo las suposiciones que puedan requerir corrección.
+## Result
+
+Show the file, section and exact item written. Mention only the assumptions that may need correcting.

@@ -1,22 +1,22 @@
-# El planner
+# The planner
 
-Sistema de planning personal con Claude Code. Organiza proyectos, milestones con resultado finito y sus tareas, y distingue lo obligatorio de lo que podés adelantar. El modelo y el formato de `state/tasks.md` están en [docs/PROYECTOS.md](PROYECTOS.md).
+A personal planning system with Claude Code. It organizes projects, milestones with a finite result and their tasks, and tells what is mandatory from what you can get ahead on. The model and the format of `state/tasks.md` are in [docs/PROJECTS.md](PROJECTS.md).
 
-Incluye un viewer web local con el plan del día en una sola columna, la vista de proyectos (cada milestone con su «cierra cuando» y sus esperas), el registro de tiempos por tarea y las estadísticas de los últimos 30 días.
+It includes a local web viewer with the day's plan in a single column, the projects view (each milestone with its "closes when" and its waits), the time log per task and the statistics for the last 30 days.
 
-Es la mitad operativa del [sistema](../README.es.md). La otra mitad, el vault de Obsidian donde vive el conocimiento durable, está explicada en la [guía](guia.es.md). El planner anda también sin vault: en ese caso los milestones llevan `nota: —`.
+It is the operational half of the [system](../README.md). The other half, the Obsidian vault where durable knowledge lives, is explained in the [guide](guide.en.md). The planner also works without a vault: in that case the milestones carry `note: —`.
 
-## Cómo funciona
+## How it works
 
-1. En `state/` viven tres archivos, que editás vos o las skills cuando les contás algo: `tasks.md` (proyectos, milestones y tareas; Bandeja al final), `goals.md` y `context.md`. Cada milestone tiene prioridad: `tengo que`, `debería` o `puedo adelantar`. Hay un tope de 6 milestones `tengo que`, incluidos los que están en espera; vos decidís cuál baja si necesitás agregar otro.
-2. A la mañana corrés `/plan-hoy` → genera `plans/YYYY-MM-DD.{md,json}` con próximas acciones de `tengo que` activos y vencimientos duros de los próximos 7 días o atrasados. También trae todos los hábitos diarios de `context.md` como MUST-DO marcados `[Hábito]`, incluso sin milestones obligatorios: no son tareas ni consumen el tope de 6. Las esperas/bloqueos van a alertas con responsable y fecha de inicio. `/plan-hoy adelantar` agrega acciones de `debería` y después `puedo adelantar`, sin repetir lo obligatorio y conservando los hábitos.
-3. Durante el día le decís al agente qué hiciste o qué cambió, y rehace el día en el chat con la hora actual y el calendario. Lo que ya está hecho se verifica en su fuente y se cierra sin preguntar. También abrís `localhost:5173` (viewer) o usás `/log` desde el chat para registrar cuánto tardaste en cada tarea.
-4. La revisión compara estimaciones con tiempos reales cuando hay datos suficientes por categoría; no inventa una duración para cada acción.
-5. Los domingos la limpieza semanal deja una propuesta de qué cerrar, actualizar o pasar a espera, con su evidencia. Una vez por semana corrés `/revisar-semana`; una vez por mes `/revisar-objetivos`.
+1. Three files live in `state/`, edited by you or by the skills when you tell them something: `tasks.md` (projects, milestones and tasks; Unsorted at the end), `goals.md` and `context.md`. Each milestone has a priority: `must`, `should` or `could`. There is a cap of 6 `must` milestones, including the ones that are waiting; you decide which one comes down if you need to add another.
+2. In the morning you run `/plan-today` → it generates `plans/YYYY-MM-DD.{md,json}` with next actions of active `must` milestones and hard due dates in the next 7 days or overdue. It also brings every daily habit in `context.md` as a MUST-DO marked `[Habit]`, even with no mandatory milestones: they aren't tasks and don't count toward the cap of 6. Waits/blockers go to alerts with who is responsible and the start date. `/plan-today ahead` adds actions from `should` and then `could`, without repeating what is mandatory and keeping the habits.
+3. During the day you tell the agent what you did or what changed, and it redoes the day in the chat with the current time and the calendar. What is already done is verified in its source and closed without asking. You also open `localhost:5173` (viewer) or use `/log` from the chat to record how long each task took you.
+4. The review compares estimates with actual times when there is enough data by category; it doesn't make up a duration for each action.
+5. On Sundays the weekly cleanup leaves a proposal of what to close, update or move to waiting, with its evidence. Once a week you run `/review-week`; once a month, `/review-goals`.
 
 ## Setup
 
-Hace falta [Claude Code](https://www.anthropic.com/claude-code), Node 18 o más y Python 3.9 o más. Lo demás es opcional: `gh` (PRs), `rclone` (Drive), `wacli` (WhatsApp), `ffmpeg` (audio de reuniones).
+You need [Claude Code](https://www.anthropic.com/claude-code), Node 18 or later and Python 3.9 or later. The rest is optional: `gh` (PRs), `rclone` (Drive), `wacli` (WhatsApp), `ffmpeg` (meeting audio).
 
 ```bash
 git clone https://github.com/FacuVCanale/second-brain-system.git
@@ -24,27 +24,27 @@ cd second-brain-system
 claude
 ```
 
-Clonalo en una carpeta que tenga sólo repos (por ejemplo `~/code`): el logueo desde git y la limpieza semanal miran los que están al lado, y la limpieza le da a Claude lectura de toda esa carpeta.
+Clone it in a folder that holds only repos (for example `~/code`): logging from git and the weekly cleanup look at the ones next to it, and the cleanup gives Claude read access to that whole folder.
 
-Adentro de Claude Code, corré:
+Inside Claude Code, run:
 
 ```
 /onboarding
 ```
 
-Primero te pregunta qué querés instalar: alcanza con «sólo el planner». Después te lleva por las preguntas para poblar `state/context.md`, `state/goals.md` y `state/tasks.md`. Con eso corré `/plan-hoy` y ya tenés tu primer plan. El vault, el agente y las fuentes están en la [instalación completa](setup.es.md).
+First it asks what you want to install: "just the planner" is enough. Then it takes you through the questions to fill in `state/context.md`, `state/goals.md` and `state/tasks.md`. With that, run `/plan-today` and you have your first plan. The vault, the agent and the sources are in the [full setup](setup.en.md).
 
-Para el viewer (en otra terminal):
+For the viewer (in another terminal):
 
 ```bash
 node viewer/serve.js
 ```
 
-Y abrí http://localhost:5173.
+And open http://localhost:5173.
 
-### Setup manual (alternativa)
+### Manual setup (alternative)
 
-Si preferís editar los archivos vos:
+If you prefer to edit the files yourself:
 
 ```bash
 cp examples/tasks.example.md state/tasks.md
@@ -55,90 +55,102 @@ cp examples/repo-map.example.json state/repo-map.json
 cp examples/chats.example.txt state/chats.txt
 ```
 
-Editá cada uno con tu data real. `repo-map.json` hace falta sólo si vas a loguear desde git, y `chats.txt`, sólo si usás WhatsApp.
+Edit each one with your real data. You need `repo-map.json` only if you are going to log from git, and `chats.txt` only if you use WhatsApp.
 
-### Si venías de cc-life-planner
+### If you were using cc-life-planner
 
-Es el mismo planner, con la misma historia de git, y el link viejo redirige acá. En tu carpeta de siempre alcanza con `git pull` (para dejar el link nuevo: `git remote set-url origin https://github.com/FacuVCanale/second-brain-system.git`): tus datos, el sync y lo programado siguen igual, porque ninguna carpeta cambió de lugar. Si clonaste antes de que se reescribiera la historia (2026-12-31), `git pull` va a fallar y hay que clonar de nuevo:
+It is the same planner, with the same git history, and the old link redirects here. In your usual folder, `git pull` is enough (to leave the new link in place: `git remote set-url origin https://github.com/FacuVCanale/second-brain-system.git`): your data and the sync stay the same, because no folder moved. If you cloned before the history was rewritten (2026-12-31), `git pull` will fail and you have to clone again:
 
-- **Con Drive:** corré `./scripts/drive-sync.sh pull` en la carpeta vieja, y en la nueva `./scripts/drive-sync.sh resync`, sin copiar nada. Una copia queda con fecha de hoy y le ganaría a lo que otra máquina haya subido después.
-- **Sin Drive:** copiá `state/`, `plans/`, `log/` y `reviews/`, y sacá la línea `"drive"` recién cuando lo configures.
-- Lo programado y los enlaces a las skills apuntan a la carpeta vieja: rehacelos.
+- **With Drive:** run `./scripts/drive-sync.sh pull` in the old folder, and `./scripts/drive-sync.sh resync` in the new one, without copying anything. A copy gets today's date and would win over whatever another machine uploaded later.
+- **Without Drive:** copy `state/`, `plans/`, `log/` and `reviews/`, and remove the `"drive"` line only when you set it up.
+- Whatever is scheduled and the links to the skills point to the old folder: redo them.
 
-## La entrada
+**If your data is in Spanish**, there is nothing to migrate. The repo is now in English, but the scripts read your files as they are: `vocabulary.json` lists each English word with its Spanish equivalent, and the agent keeps writing in the words each file already uses. What did change:
 
-`/entrada` junta lo nuevo de cada fuente y lo manda al vault o al planner. Lo que no está instalado se saltea.
+- **The names of commands, skills and scripts.** `/plan-hoy` is now `/plan-today`, `/capturar` is `/capture`, and so on: the [full list of commands](#commands) is below. The links to the skills, the hooks and the weekly cleanup you had installed point to names that no longer exist: run `python3 scripts/setup.py agent` and [install the cleanup again](#checking-and-cleaning-up-tasks). `python3 scripts/setup.py` tells you which old ones are left and how to remove them.
+- **Two files have an English name.** `state/entrada.json` becomes `state/intake.json` by itself, the first time `/intake` runs; the old one is no longer used. `state/tasks-pausadas.md` can stay as it is, or be renamed to `state/tasks-paused.md`; don't keep both.
 
-| Fuente | Qué necesita |
+## The intake
+
+`/intake` gathers what is new in each source and sends it to the vault or the planner. Whatever isn't installed is skipped.
+
+| Source | What it needs |
 |---|---|
-| Reuniones | la app Yogurt en la Mac: `input/yogurt.py` lee su base local, sin escribir |
-| WhatsApp | [`wacli`](https://github.com/openclaw/wacli) vinculado, y `state/chats.txt` con los chats permitidos: `JID | nombre`, uno por línea (el JID sale de `wacli chats list`) |
-| Calendario y mail | sus conectores en Claude Code; el mail, también desde Chrome |
-| Inbox del vault y Bandeja | nada. Una reunión se reconoce como ya anotada por `yogurt: <id>` en el frontmatter de su nota |
+| Meetings | the Yogurt app on the Mac: `input/yogurt.py` reads its local database, without writing |
+| WhatsApp | [`wacli`](https://github.com/openclaw/wacli) linked, and `state/chats.txt` with the chats allowed: `JID | name`, one per line (the JID comes from `wacli chats list`) |
+| Calendar and mail | their connectors in Claude Code; mail, also from Chrome |
+| Vault inbox and Unsorted | nothing. A meeting is recognized as already written up by `yogurt: <id>` in its note's frontmatter |
 
-`python3 input/entrada.py estado` dice hasta dónde se procesó cada una.
+`python3 input/intake.py status` says how far each one has been processed.
 
-## Comandos
+## Commands
 
-| Comando | Qué hace |
+| Command | What it does |
 |---|---|
-| `/onboarding` | Instala lo que falte y carga tus datos, paso a paso. Empezá por acá. |
-| `/plan-hoy [adelantar] [YYYY-MM-DD]` | Contesta qué tenés que hacer; con `adelantar`, agrega qué podés adelantar. Escribe `plans/*.md` y `plans/*.json`. |
-| `/panorama` | Cuenta cómo viene todo, no sólo el planner: lo que quedó sin resolver, lo de hoy y los próximos 7 días. No agenda. Junta tareas, calendario, vault, PRs y, si los configurás, chats y agentes (skill `panorama`). |
-| `/entrada` | Procesa lo nuevo de todas las fuentes (reuniones, WhatsApp, calendario, mail, Inbox y Bandeja) y lo manda al vault o al planner (skill `entrada`). |
-| `/procesar-inbox` | Vacía el `Inbox/` del vault: cada captura pasa a su persona, empresa, proyecto o reunión (skill `second-brain`). |
-| `/capturar <texto>` | Ubica la acción en un milestone; confirma prioridades propuestas y respeta el tope. Lo que falta ubicar queda en `## Bandeja` de `tasks.md`. |
-| `/archivar` | Archiva tareas hechas y milestones sin tareas abiertas que cumplieron su `cierra cuando:`; si no lo cumplieron, pregunta. |
-| `/log [texto]` | Registra avance del día en `log/YYYY-MM-DD.json`. |
-| `/revisar-semana` | Revisión semanal: avance vs objetivos, sugerencias para la semana siguiente. |
-| `/revisar-objetivos` | Revisión mensual/trimestral de `goals.md`. |
+| `/onboarding` | Installs what is missing and loads your data, step by step. Start here. |
+| `/plan-today [ahead] [YYYY-MM-DD]` | Answers what you have to do; with `ahead`, it adds what you can get ahead on. Writes `plans/*.md` and `plans/*.json`. |
+| `/overview` | Tells you how everything is going, not only the planner: what was left unresolved, today and the next 7 days. It doesn't schedule. Gathers tasks, calendar, vault, PRs and, if you set them up, chats and agents (`overview` skill). |
+| `/intake` | Processes what is new in every source (meetings, WhatsApp, calendar, mail, Inbox and Unsorted) and sends it to the vault or the planner (`intake` skill). |
+| `/process-inbox` | Empties the vault's `Inbox/`: each capture goes to its person, company, project or meeting (`second-brain` skill). |
+| `/capture <text>` | Places the action in a milestone; confirms proposed priorities and respects the cap. What still has to be placed stays in `## Unsorted` in `tasks.md`. |
+| `/archive` | Archives finished tasks and milestones with no open tasks that met their `closes when:`; if they didn't meet it, it asks. |
+| `/log [text]` | Records the day's progress in `log/YYYY-MM-DD.json`. |
+| `/review-week` | Weekly review: progress vs goals, suggestions for the next week. |
+| `/review-goals` | Monthly/quarterly review of `goals.md`. |
 
 ## Skills
 
-Las skills viven en `.claude/skills/` y contienen la metodología que Claude Code usa cuando se invoca cada comando. El formato del plan está en [plan-schema.md](../.claude/skills/planner-diario/references/plan-schema.md). El tablero conserva cinco secciones: fijos con hora, MUST-DO sin hora, carriles (vacíos salvo pedido de adelantar), alertas y próximos anclas.
+The skills live in `.claude/skills/` and hold the methodology Claude Code uses when each command is invoked. The plan's format is in [plan-schema.md](../.claude/skills/daily-planner/references/plan-schema.md). The board keeps five sections: fixed items with a time, MUST-DO without a time, lanes (empty unless you ask to get ahead), alerts and upcoming.
 
-Las tareas hechas se guardan con su línea en `state/tasks-archive.md`; los milestones cerrados, con encabezado y metadata completos. Los milestones pausados viven en `state/tasks-pausadas.md`. El detalle y la historia van a la nota del vault vinculada por `nota:`; su sección `## Tasks activas` se deriva de los milestones que la referencian. `task-module-map.json` es histórico y no interviene en las skills.
+Finished tasks are saved with their line in `state/tasks-archive.md`; closed milestones, with their complete heading and metadata. Paused milestones live in `state/tasks-paused.md`. The detail and the history go to the vault note linked through `note:`; its `## Active tasks` section is derived from the milestones that refer to it. `task-module-map.json` is historical and plays no part in the skills.
 
-## Control y limpieza de tareas
+## Checking and cleaning up tasks
 
-- `python3 scripts/control-tareas.py` marca lo que quedó viejo en `state/tasks.md`: issues cerrados, PRs que nombran una tarea, `depende:` rotos, vencidas, esperas largas y milestones sin `cierra cuando:`. No usa LLM ni escribe nada. `/plan-hoy` lo corre al empezar.
-- `scripts/limpieza-semanal.sh` (sólo macOS) corre los domingos a las 06:00 (en la `limpieza_zona` de `state/config.json`) y deja `reviews/limpieza-semanal-YYYY-MM-DD.md`; se aplica en el chat con la skill `limpieza-semanal`: lo ya hecho se cierra directo y el resto lo aprobás. Usa `claude -p` en sólo lectura, así que consume cuota. `--dry-run` dice qué decidiría ahora. Log en `~/Library/Logs/planner-limpieza-semanal.log`. En macOS se instala así, desde la raíz del repo (y se reinstala igual si lo moviste):
+- `python3 scripts/check-tasks.py` marks what went stale in `state/tasks.md`: closed issues, PRs that name a task, broken `depends:`, overdue items, long waits and milestones without `closes when:`. It uses no LLM and writes nothing. `/plan-today` runs it at the start.
+- `scripts/weekly-cleanup.sh` (macOS only) runs on Sundays at 06:00 (in the `cleanup_timezone` of `state/config.json`) and leaves `reviews/weekly-cleanup-YYYY-MM-DD.md`; you apply it in the chat with the `weekly-cleanup` skill: what is already done is closed directly and you approve the rest. It uses `claude -p`, read-only, so it consumes quota. `--dry-run` says what it would decide now. Log in `~/Library/Logs/planner-weekly-cleanup.log`. On macOS you install it like this, from the root of the repo (and reinstall it the same way if you moved it):
 
   ```bash
   mkdir -p ~/Library/LaunchAgents
-  P=~/Library/LaunchAgents/com.cc-life-planner.limpieza-semanal.plist
-  sed "s#__REPO__#$PWD#; s#__HOME__#$HOME#g" scripts/launchd/com.cc-life-planner.limpieza-semanal.plist > "$P"
-  launchctl bootout gui/$(id -u)/com.cc-life-planner.limpieza-semanal 2>/dev/null
+  P=~/Library/LaunchAgents/com.second-brain-system.weekly-cleanup.plist
+  sed "s#__REPO__#$PWD#; s#__HOME__#$HOME#g" scripts/launchd/com.second-brain-system.weekly-cleanup.plist > "$P"
+  launchctl bootout gui/$(id -u)/com.second-brain-system.weekly-cleanup 2>/dev/null
   launchctl bootstrap gui/$(id -u) "$P"
   ```
-- Tests: `python3 -m unittest discover -s scripts/tests` y `node --test viewer`.
 
-## Integración Google Calendar
+  If you had installed it under its old name, remove that one first:
 
-`/plan-hoy` lee tus eventos del día vía MCP de Google Calendar (si está configurado) y los respeta como bloques inamovibles. Qué calendarios mira, y cuáles son de un equipo, se dice en `## Calendarios` de `state/context.md`. La primera vez que corrás, te va a pedir autenticar.
+  ```bash
+  launchctl bootout gui/$(id -u)/com.cc-life-planner.limpieza-semanal 2>/dev/null
+  rm -f ~/Library/LaunchAgents/com.cc-life-planner.limpieza-semanal.plist
+  ```
+- Tests: `python3 -m unittest discover -s scripts/tests` and `node --test viewer`.
 
-Las fechas de los archivos usan la hora de Buenos Aires (`America/Argentina/Buenos_Aires`, `-03:00`), fija en skills y scripts. Si vivís en otra zona, reemplazá las dos en todo el repo, y también los `3 * 3600 * 1000` de los `.js` (son esas tres horas, en milisegundos).
+## Google Calendar integration
 
-## Estructura
+`/plan-today` reads your events for the day through the Google Calendar MCP (if it is set up) and respects them as blocks that don't move. Which calendars it looks at, and which ones belong to a team, goes in `## Calendars` of `state/context.md`. The first time you run it, it will ask you to authenticate.
+
+The dates in the files use Buenos Aires time (`America/Argentina/Buenos_Aires`, `-03:00`), fixed in skills and scripts. If you live in another zone, replace both across the whole repo, and also the `3 * 3600 * 1000` in the `.js` files (those are the three hours, in milliseconds).
+
+## Structure
 
 ```
 state/      tasks.md, goals.md, context.md,             (gitignored)
-            tasks-archive.md, tasks-pausadas.md,
+            tasks-archive.md, tasks-paused.md,
             config.json, repo-map.json,
-            chats.txt, entrada.json
+            chats.txt, intake.json
 plans/      YYYY-MM-DD.{md,json}                        (gitignored)
 log/        YYYY-MM-DD.{json,md}                        (gitignored)
-reviews/    YYYY-WW.md, limpieza-semanal-*.md           (gitignored)
-examples/   templates con data falsa                    (commiteado)
-input/      entrada.py y un lector por fuente           (commiteado)
-viewer/     server Node + frontend vanilla              (commiteado)
-.claude/    commands + skills                           (commiteado)
+reviews/    YYYY-WW.md, weekly-cleanup-*.md             (gitignored)
+examples/   templates with fake data                    (committed)
+input/      intake.py and one reader per source         (committed)
+viewer/     Node server + vanilla frontend              (committed)
+.claude/    commands + skills                           (committed)
 ```
 
-## Privacidad
+## Privacy
 
-Todos los archivos con tu data personal (`state/`, `plans/`, `log/`, `reviews/`) están en `.gitignore`. El repo es público pero tu data nunca se sube. Sólo se commitean templates, código del viewer, y skills. Lo que las skills y los scripts necesitan saber de vos (calendarios, lugar, nombres de proyectos) lo leen de `state/`, no del código.
+Every file with your personal data (`state/`, `plans/`, `log/`, `reviews/`) is in `.gitignore`. The repo is public but your data is never uploaded. Only templates, the viewer's code and skills are committed. What the skills and scripts need to know about you (calendars, place, project names) they read from `state/`, not from the code.
 
-## Sync entre dispositivos (opcional)
+## Sync between devices (optional)
 
-Viene apagado (`"drive": false` en `state/config.json`). Con el setup hecho, la data operacional sincroniza por Google Drive vía rclone: `./scripts/drive-sync.sh pull` al empezar un workflow y `./scripts/drive-sync.sh push` al terminar. Las notas del vault viven en el vault; no hace falta mover la data operacional. Ver [`docs/SYNC.md`](SYNC.md).
+It comes turned off (`"drive": false` in `state/config.json`). Once it is set up, the operational data syncs through Google Drive with rclone: `./scripts/drive-sync.sh pull` when you start a workflow and `./scripts/drive-sync.sh push` when you finish. The vault's notes live in the vault; there is no need to move the operational data. See [`docs/SYNC.md`](SYNC.md).

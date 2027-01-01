@@ -1,7 +1,7 @@
-<%* /* Reunión / interacción (type: meeting). Destino al procesar una transcripción o captura. */ -%>
+<%* /* Meeting / interaction (type: meeting). Where a processed transcript or capture ends up. */ -%>
 ---
 type: meeting
-kind: reunion-laburo
+kind: work-meeting
 date: <% tp.date.now("YYYY-MM-DD") %>
 people: []
 project: "[[ ]]"
@@ -16,14 +16,14 @@ tags: [meeting]
 ## TL;DR
 - 
 
-## Decisiones
+## Decisions
 - 
 
 ## Action items
 - [ ] 
 
-## Notas
+## Notes
 - 
 
-## Conexiones
+## Connections
 - [[ ]]

@@ -1,4 +1,4 @@
-# Los chats que /entrada y /panorama pueden abrir, uno por línea: JID | nombre
-# El JID sale de `wacli chats list`. Lo que no está acá no se lee.
-120363000000000001@g.us | Proveedores
-120363000000000002@g.us | Turnos del local
+# The chats that /intake and /overview may open, one per line: JID | name
+# The JID comes from `wacli chats list`. What isn't here isn't read.
+120363000000000001@g.us | Suppliers
+120363000000000002@g.us | Store shifts

@@ -1,40 +1,41 @@
 #!/usr/bin/env node
-// cc-life-planner — escaneo de actividad del día para logueo auto.
+// second-brain-system: scan of the day's activity, for automatic logging.
 //
-// Uso:  node scripts/git-day-scan.js [YYYY-MM-DD] [--code-dir <carpeta>] [--no-github] [--tz-offset -03:00]
-//       (sin fecha → hoy, hora local America/Argentina/Buenos_Aires)
-//       --tz-offset: offset del día a escanear (default -03:00, Buenos Aires).
+// Usage:  node scripts/git-day-scan.js [YYYY-MM-DD] [--code-dir <folder>] [--no-github] [--tz-offset -03:00]
+//       (no date → today, local time America/Argentina/Buenos_Aires)
+//       --tz-offset: offset of the day to scan (default -03:00, Buenos Aires).
 //
-// Captura el trabajo del autor (state/repo-map.json → author_emails / cuenta gh) del día:
-//   - Commits de TODAS las ramas de cada repo en --code-dir (default: la carpeta que contiene a este repo) (`git log --all`, no solo el HEAD).
-//   - Worktrees del mismo repo (comparten .git) se deduplican: se escanea un solo representante.
-//   - Actividad de GitHub (PRs creadas/revisadas/comentadas, issues creados/comentados) vía `gh`
-//     search. On por default; degrada a solo-git si `gh` no está autenticado o no hay red.
+// Captures the author's work (state/repo-map.json → author_emails / gh account) for the day:
+//   - Commits on ALL the branches of each repo in --code-dir (default: the folder that contains this repo) (`git log --all`, not just HEAD).
+//   - Worktrees of the same repo (they share .git) are deduplicated: only one representative is scanned.
+//   - GitHub activity (PRs created/reviewed/commented, issues created/commented) through `gh`
+//     search. On by default; falls back to git only if `gh` is not authenticated or there is no network.
 //
-// Propone una entry de log por repo (combinando commits + GitHub):
-//   - task_id / module  →  según state/repo-map.json (lookup por nombre de repo)
-//   - time_spent_min    →  sesiones de commits (span, gap >90min) + costo fijo por evento GitHub.
-//   - notes             →  resumen de commits + actividad GitHub. Tiempo ESTIMADO, no medido.
+// Proposes one log entry per repo (combining commits + GitHub):
+//   - task_id / module  →  from state/repo-map.json (lookup by repo name)
+//   - time_spent_min    →  commit sessions (span, gap >90min) + a fixed cost per GitHub event.
+//   - notes             →  summary of commits + GitHub activity. ESTIMATED time, not measured.
 //
-// Salida: JSON { date, generated_at, proposals: [ {repo, task_id, module, commits, first, last,
+// Output: JSON { date, generated_at, proposals: [ {repo, task_id, module, commits, first, last,
 //   time_spent_min, status, notes, estimated, github?} ] }.
-// NO escribe el log. El logueador muestra la propuesta, el usuario confirma/edita, y recién ahí upsert.
+// It does NOT write the log. The logger shows the proposal, the user confirms/edits, and only then the upsert.
 
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { alt } = require('../viewer/vocabulary');
 
 const ROOT = path.resolve(__dirname, '..');
-const SINGLE_COMMIT_DEFAULT_MIN = 20; // minutos asignados a una sesión de 1 solo commit
-const SESSION_GAP_MIN = 90;           // gap > esto entre commits => sesión nueva (no contar el hueco)
+const SINGLE_COMMIT_DEFAULT_MIN = 20; // minutes given to a session with a single commit
+const SESSION_GAP_MIN = 90;           // gap > this between commits => new session (the gap is not counted)
 
-// Costo fijo por evento de GitHub (heurística — el tiempo de GitHub no tiene "duración" medible).
-// Siempre `estimated: true`; el usuario corrige en /log. Precedencia por ítem: authored > reviewed > commented.
-const GH_PR_MIN = 15;      // PR creada por el autor ESE día (no "actualizada" — ver ghSearch)
-const GH_REVIEW_MIN = 20;  // review sobre una PR ajena
-const GH_THREAD_MIN = 10;  // comentario(s) en una PR/issue ajena
-const GH_ISSUE_MIN = 10;   // issue creado por el autor
-let TZ_OFFSET = '-03:00';  // offset del día (ventana [00:00, 23:59:59] en ese offset); --tz-offset lo cambia
+// Fixed cost per GitHub event (a heuristic: GitHub time has no measurable "duration").
+// Always `estimated: true`; the user corrects it in /log. Precedence per item: authored > reviewed > commented.
+const GH_PR_MIN = 15;      // PR created by the author THAT day (not "updated": see ghSearch)
+const GH_REVIEW_MIN = 20;  // review on someone else's PR
+const GH_THREAD_MIN = 10;  // comment(s) on someone else's PR/issue
+const GH_ISSUE_MIN = 10;   // issue created by the author
+let TZ_OFFSET = '-03:00';  // offset of the day (window [00:00, 23:59:59] in that offset); --tz-offset changes it
 
 function parseArgs(argv) {
   const out = { date: null, codeDir: path.dirname(ROOT), github: true, tzOffset: '-03:00' };
@@ -50,7 +51,7 @@ function parseArgs(argv) {
 }
 
 function localTodayISO() {
-  // Fecha local en America/Argentina/Buenos_Aires (UTC-3).
+  // Local date in America/Argentina/Buenos_Aires (UTC-3).
   const d = new Date(Date.now() - 3 * 3600 * 1000);
   return d.toISOString().slice(0, 10);
 }
@@ -60,30 +61,30 @@ function loadRepoMap() {
   try {
     return JSON.parse(fs.readFileSync(f, 'utf8'));
   } catch (e) {
-    return { author_emails: [], repos: {}, default_template: 'ad-hoc-<repo>-<fecha>' };
+    return { author_emails: [], repos: {}, default_template: 'ad-hoc-<repo>-<date>' };
   }
 }
 
-// Sin author_emails en repo-map.json: el mail configurado en git, para no atribuirse commits ajenos.
+// Without author_emails in repo-map.json: the email configured in git, so nobody else's commits get claimed.
 function gitUserEmail() {
   let mail = '';
   try {
     mail = execFileSync('git', ['-C', ROOT, 'config', 'user.email'], { encoding: 'utf8' }).trim();
-  } catch (e) { /* sin configurar */ }
+  } catch (e) { /* not configured */ }
   if (!mail) {
-    console.error('No sé qué commits son tuyos: poné author_emails en state/repo-map.json (formato en examples/repo-map.example.json).');
+    console.error('I can\'t tell which commits are yours: set author_emails in state/repo-map.json (format in examples/repo-map.example.json).');
     process.exit(1);
   }
   return [mail];
 }
 
 function isGitRepo(dir) {
-  // `.git` es un dir en repos normales y un archivo en worktrees → existsSync cubre ambos.
+  // `.git` is a directory in normal repos and a file in worktrees → existsSync covers both.
   return fs.existsSync(path.join(dir, '.git'));
 }
 
-// Devuelve { gitDir, commonDir, isPrimary } absolutos para un repo/worktree, o null si no es git.
-// Worktrees del mismo repo comparten `commonDir`; el principal cumple gitDir === commonDir.
+// Returns absolute { gitDir, commonDir, isPrimary } for a repo/worktree, or null if it is not git.
+// Worktrees of the same repo share `commonDir`; in the main one gitDir === commonDir.
 function gitDirInfo(repoDir) {
   try {
     const out = execFileSync('git', ['-C', repoDir, 'rev-parse', '--git-dir', '--git-common-dir'], {
@@ -97,8 +98,8 @@ function gitDirInfo(repoDir) {
   }
 }
 
-// Agrupa los dirs de codeDir por repo físico (common-dir) y elige un representante por grupo,
-// para no contar N veces los commits de worktrees que comparten .git.
+// Groups the directories in codeDir by physical repo (common-dir) and picks one representative per group,
+// so the commits of worktrees that share .git are not counted N times.
 function dedupeWorktrees(codeDir, dirNames, repoMap) {
   const groups = new Map(); // commonDir -> [{ name, repoDir, info }]
   for (const name of dirNames) {
@@ -111,7 +112,7 @@ function dedupeWorktrees(codeDir, dirNames, repoMap) {
   }
   const repos = [];
   for (const members of groups.values()) {
-    // Preferir el repo principal; si no está acá, el que matchee repo-map; si no, alfabético.
+    // Prefer the main repo; if it is not here, the one that matches repo-map; if none does, alphabetical.
     let rep = members.find((m) => m.info.isPrimary)
       || members.find((m) => (repoMap.repos || {})[m.name])
       || members.slice().sort((a, b) => a.name.localeCompare(b.name))[0];
@@ -121,7 +122,7 @@ function dedupeWorktrees(codeDir, dirNames, repoMap) {
 }
 
 function gitCommitsForDay(repoDir, date, emails) {
-  // commits del autor en [date 00:00, date+1 00:00) hora local, de TODAS las ramas. Formato: epoch|ISO|subject
+  // the author's commits in [date 00:00, date+1 00:00) local time, on ALL branches. Format: epoch|ISO|subject
   const since = `${date}T00:00:00${TZ_OFFSET}`;
   const until = `${date}T23:59:59${TZ_OFFSET}`;
   const args = [
@@ -146,9 +147,9 @@ function gitCommitsForDay(repoDir, date, emails) {
     .sort((a, b) => a.epoch - b.epoch);
 }
 
-// Agrupa commits (ordenados por epoch) en sesiones: un gap > SESSION_GAP_MIN abre sesión nueva.
-// Devuelve el total de minutos trabajados = suma de la duración de cada sesión (sin contar los
-// huecos, ej. la noche). Una sesión de 1 commit aporta SINGLE_COMMIT_DEFAULT_MIN.
+// Groups commits (sorted by epoch) into sessions: a gap > SESSION_GAP_MIN opens a new session.
+// Returns the total minutes worked = the sum of each session's duration (without counting the
+// gaps, e.g. the night). A session with 1 commit contributes SINGLE_COMMIT_DEFAULT_MIN.
 function sessionizedMinutes(commits) {
   if (!commits.length) return { minutes: 0, sessions: 0 };
   const sessions = [[commits[0]]];
@@ -165,7 +166,7 @@ function sessionizedMinutes(commits) {
   return { minutes: total, sessions: sessions.length };
 }
 
-// ---- Capa GitHub (opt-out con --no-github; degrada si gh no está disponible) ----
+// ---- GitHub layer (opt out with --no-github; degrades if gh is not available) ----
 
 function ghAvailable() {
   try {
@@ -192,17 +193,17 @@ function ghApiJson(endpoint) {
   try {
     const out = execFileSync('gh', ['api', endpoint, '--paginate'],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 25000, maxBuffer: 20 * 1024 * 1024 });
-    // --paginate concatena arrays: "][" entre páginas.
+    // --paginate concatenates arrays: "][" between pages.
     return JSON.parse(out.replace(/\]\s*\[/g, ',') || '[]');
   } catch (e) {
-    return null; // null = no se pudo verificar (≠ [] = verificado y vacío)
+    return null; // null = could not be checked (≠ [] = checked and empty)
   }
 }
 
-// ¿El usuario dejó un review/comentario en ESTE ítem en ESTA fecha local?
-// `--updated` de gh search solo dice "el hilo se movió ese día", no que lo hayas movido vos:
-// un review tuyo de abril en una PR que otro cierra hoy se contaba como trabajo de hoy.
-// Devuelve true/false, o null si no se pudo verificar (ahí conservamos el ítem para no perder señal).
+// Did the user leave a review/comment on THIS item on THIS local date?
+// `--updated` in gh search only says "the thread moved that day", not that you moved it:
+// a review of yours from April on a PR someone else closes today used to count as today's work.
+// Returns true/false, or null if it could not be checked (then the item is kept, so no signal is lost).
 function userTouchedOnDay(nameWithOwner, number, type, date) {
   const me = ghLogin();
   if (!me) return null;
@@ -221,7 +222,7 @@ function userTouchedOnDay(nameWithOwner, number, type, date) {
       if (who !== me) continue;
       const when = it.submitted_at || it.created_at || it.updated_at;
       if (!when) continue;
-      // Fecha en el offset del día que se escanea.
+      // Date in the offset of the day being scanned.
       const offsetMs = Date.parse('1970-01-01T00:00:00Z') - Date.parse(`1970-01-01T00:00:00${TZ_OFFSET}`);
       const localDay = new Date(Date.parse(when) + offsetMs).toISOString().slice(0, 10);
       if (localDay === date) return true;
@@ -230,14 +231,14 @@ function userTouchedOnDay(nameWithOwner, number, type, date) {
   return anyOk ? false : null;
 }
 
-function ghSearch(kind, qualifier, rango, dateFilter = 'updated') {
-  // kind: 'prs' | 'issues'. qualifier: ej '--author=@me'. rango: 'YYYY-..-03:00..YYYY-..-03:00'.
-  // dateFilter: 'created' (el ítem NACIÓ ese día) | 'updated' (hubo actividad ese día).
-  // Para role=authored usamos SIEMPRE 'created': con 'updated' una PR vieja que alguien más
-  // cierra/toca hoy se contaba como "PR creada hoy" e inventaba tiempo (cerrar en masa 20 PRs
-  // viejas sumaba 300 min fantasma).
+function ghSearch(kind, qualifier, range, dateFilter = 'updated') {
+  // kind: 'prs' | 'issues'. qualifier: e.g. '--author=@me'. range: 'YYYY-..-03:00..YYYY-..-03:00'.
+  // dateFilter: 'created' (the item was BORN that day) | 'updated' (there was activity that day).
+  // For role=authored we ALWAYS use 'created': with 'updated', an old PR that someone else
+  // closes/touches today used to count as "PR created today" and made up time (closing 20 old PRs
+  // in bulk added 300 phantom min).
   const args = [
-    'search', kind, qualifier, `--${dateFilter}=${rango}`, '--limit', '100',
+    'search', kind, qualifier, `--${dateFilter}=${range}`, '--limit', '100',
     '--json', 'number,title,repository,url,updatedAt',
   ];
   try {
@@ -248,39 +249,39 @@ function ghSearch(kind, qualifier, rango, dateFilter = 'updated') {
   }
 }
 
-// Devuelve { <repoName>: { prRoles: {num: role}, issueRoles: {num: role} } } con la actividad del
-// autor en GitHub para la fecha. role ∈ authored|reviewed|commented (mayor peso gana por ítem).
+// Returns { <repoName>: { prRoles: {num: role}, issueRoles: {num: role} } } with the author's
+// activity on GitHub for the date. role ∈ authored|reviewed|commented (the heaviest one wins per item).
 function githubActivityForDay(date) {
   if (!ghAvailable()) {
-    process.stderr.write('GitHub: gh no disponible o sin auth → sigo con git local.\n');
+    process.stderr.write('GitHub: gh not available or not authenticated → going on with local git.\n');
     return {};
   }
-  const rango = `${date}T00:00:00${TZ_OFFSET}..${date}T23:59:59${TZ_OFFSET}`;
-  process.stderr.write('GitHub: consultando actividad del autor (5 queries)…\n');
+  const range = `${date}T00:00:00${TZ_OFFSET}..${date}T23:59:59${TZ_OFFSET}`;
+  process.stderr.write('GitHub: looking up the author\'s activity (5 queries)…\n');
   const buckets = [
-    // authored → 'created': solo lo que NACIÓ ese día (ver nota en ghSearch).
-    { list: ghSearch('prs', '--author=@me', rango, 'created'), type: 'pr', role: 'authored' },
-    { list: ghSearch('issues', '--author=@me', rango, 'created'), type: 'issue', role: 'authored' },
-    // reviewed/commented → 'updated': gh search no expone la fecha del review/comentario en sí,
-    // así que "hubo actividad ese día" es lo más fino disponible. Es condición necesaria pero no
-    // suficiente → puede sobrecontar si otro tocó el hilo. Por eso todo sale `estimated: true`.
-    { list: ghSearch('prs', '--reviewed-by=@me', rango), type: 'pr', role: 'reviewed' },
-    { list: ghSearch('prs', '--commenter=@me', rango), type: 'pr', role: 'commented' },
-    { list: ghSearch('issues', '--commenter=@me', rango), type: 'issue', role: 'commented' },
+    // authored → 'created': only what was BORN that day (see the note in ghSearch).
+    { list: ghSearch('prs', '--author=@me', range, 'created'), type: 'pr', role: 'authored' },
+    { list: ghSearch('issues', '--author=@me', range, 'created'), type: 'issue', role: 'authored' },
+    // reviewed/commented → 'updated': gh search does not expose the date of the review/comment itself,
+    // so "there was activity that day" is the finest available. It is a necessary condition but not a
+    // sufficient one → it can overcount if someone else touched the thread. That is why everything comes out `estimated: true`.
+    { list: ghSearch('prs', '--reviewed-by=@me', range), type: 'pr', role: 'reviewed' },
+    { list: ghSearch('prs', '--commenter=@me', range), type: 'pr', role: 'commented' },
+    { list: ghSearch('issues', '--commenter=@me', range), type: 'issue', role: 'commented' },
   ];
   const rank = { authored: 3, reviewed: 2, commented: 1 };
   const byRepo = {};
-  let descartados = 0;
+  let discarded = 0;
   for (const { list, type, role } of buckets) {
     for (const it of list || []) {
       const repo = it.repository && it.repository.name;
       if (!repo) continue;
-      // authored ya vino filtrado por --created. reviewed/commented vinieron por --updated:
-      // verificamos contra la API que la actividad sea TUYA y de ESE día.
+      // authored already came filtered by --created. reviewed/commented came through --updated:
+      // check against the API that the activity is YOURS and from THAT day.
       if (role !== 'authored') {
         const nwo = it.repository && it.repository.nameWithOwner;
         const touched = nwo ? userTouchedOnDay(nwo, it.number, type, date) : null;
-        if (touched === false) { descartados++; continue; }
+        if (touched === false) { discarded++; continue; }
       }
       const b = byRepo[repo] || (byRepo[repo] = { prRoles: {}, issueRoles: {} });
       const roles = type === 'pr' ? b.prRoles : b.issueRoles;
@@ -288,24 +289,24 @@ function githubActivityForDay(date) {
       if (!cur || rank[role] > rank[cur]) roles[it.number] = role;
     }
   }
-  if (descartados) {
-    process.stderr.write(`GitHub: ${descartados} ítem(s) descartado(s) — el hilo se movió ese día pero la actividad tuya es de otra fecha.\n`);
+  if (discarded) {
+    process.stderr.write(`GitHub: ${discarded} item(s) discarded: the thread moved that day but your activity is from another date.\n`);
   }
   return byRepo;
 }
 
-// Convierte los roles de un repo en minutos estimados + conteos para las notas.
+// Turns the roles of a repo into estimated minutes + counts for the notes.
 function ghMinutesAndCounts(b) {
   let minutes = 0;
-  const c = { prs_creadas: 0, reviews: 0, prs_comentadas: 0, issues_creados: 0, issues_comentados: 0 };
+  const c = { prs_created: 0, reviews: 0, prs_commented: 0, issues_created: 0, issues_commented: 0 };
   for (const role of Object.values(b.prRoles)) {
-    if (role === 'authored') { minutes += GH_PR_MIN; c.prs_creadas++; }
+    if (role === 'authored') { minutes += GH_PR_MIN; c.prs_created++; }
     else if (role === 'reviewed') { minutes += GH_REVIEW_MIN; c.reviews++; }
-    else { minutes += GH_THREAD_MIN; c.prs_comentadas++; }
+    else { minutes += GH_THREAD_MIN; c.prs_commented++; }
   }
   for (const role of Object.values(b.issueRoles)) {
-    if (role === 'authored') { minutes += GH_ISSUE_MIN; c.issues_creados++; }
-    else { minutes += GH_THREAD_MIN; c.issues_comentados++; }
+    if (role === 'authored') { minutes += GH_ISSUE_MIN; c.issues_created++; }
+    else { minutes += GH_THREAD_MIN; c.issues_commented++; }
   }
   return { minutes, counts: c };
 }
@@ -313,16 +314,17 @@ function ghMinutesAndCounts(b) {
 function ghCountsToText(c) {
   const plural = (n, sing, plur) => `${n} ${n === 1 ? sing : plur}`;
   const bits = [];
-  if (c.prs_creadas) bits.push(plural(c.prs_creadas, 'PR creada', 'PRs creadas'));
+  if (c.prs_created) bits.push(plural(c.prs_created, 'PR created', 'PRs created'));
   if (c.reviews) bits.push(plural(c.reviews, 'review', 'reviews'));
-  if (c.prs_comentadas) bits.push(plural(c.prs_comentadas, 'PR comentada', 'PRs comentadas'));
-  if (c.issues_creados) bits.push(plural(c.issues_creados, 'issue creado', 'issues creados'));
-  if (c.issues_comentados) bits.push(plural(c.issues_comentados, 'issue comentado', 'issues comentados'));
+  if (c.prs_commented) bits.push(plural(c.prs_commented, 'PR commented', 'PRs commented'));
+  if (c.issues_created) bits.push(plural(c.issues_created, 'issue created', 'issues created'));
+  if (c.issues_commented) bits.push(plural(c.issues_commented, 'issue commented', 'issues commented'));
   return bits.join(', ');
 }
 
+const DATE_SLOT = new RegExp(`<${alt('repo_map', 'date')}>`); // the templates in repo-map.json
 function resolveTaskId(repoName, cfg, date, defaultTemplate) {
-  const tmpl = (s) => s.replace('<fecha>', date).replace('<repo>', repoName.toLowerCase());
+  const tmpl = (s) => s.replace(DATE_SLOT, date).replace('<repo>', repoName.toLowerCase());
   if (cfg && cfg.task_id) return cfg.task_id;
   if (cfg && cfg.task_id_template) return tmpl(cfg.task_id_template);
   return tmpl(defaultTemplate);
@@ -330,7 +332,7 @@ function resolveTaskId(repoName, cfg, date, defaultTemplate) {
 
 function main() {
   const { date, codeDir, github, tzOffset } = parseArgs(process.argv);
-  if (!/^[+-](0\d|1[0-4]):[0-5]\d$/.test(tzOffset)) { console.error(`--tz-offset inválido: ${tzOffset} (esperado ±HH:MM)`); process.exit(1); }
+  if (!/^[+-](0\d|1[0-4]):[0-5]\d$/.test(tzOffset)) { console.error(`invalid --tz-offset: ${tzOffset} (expected ±HH:MM)`); process.exit(1); }
   TZ_OFFSET = tzOffset;
   const map = loadRepoMap();
   const emails = (map.author_emails || []).length ? map.author_emails : gitUserEmail();
@@ -340,15 +342,15 @@ function main() {
   try {
     entries = fs.readdirSync(codeDir, { withFileTypes: true });
   } catch (e) {
-    console.error(`No pude leer ${codeDir}: ${e.message}`);
+    console.error(`Could not read ${codeDir}: ${e.message}`);
     process.exit(1);
   }
 
-  // 1) Dedupe de worktrees → un representante por repo físico.
+  // 1) Dedupe worktrees → one representative per physical repo.
   const dirNames = entries.filter((e) => e.isDirectory()).map((e) => e.name);
   const repos = dedupeWorktrees(codeDir, dirNames, map);
 
-  // 2) Commits del día por repo (todas las ramas).
+  // 2) The day's commits by repo (all branches).
   const gitByName = {};
   for (const { name, repoDir } of repos) {
     const commits = gitCommitsForDay(repoDir, date, emails);
@@ -364,32 +366,32 @@ function main() {
     };
   }
 
-  // 3) Actividad de GitHub (on por default), keyed por nombre de repo (= clave de repo-map).
+  // 3) GitHub activity (on by default), keyed by repo name (= the key in repo-map).
   const ghByRepo = github ? githubActivityForDay(date) : {};
 
-  // 4) Merge: una proposal por repo combinando commits + GitHub.
+  // 4) Merge: one proposal per repo combining commits + GitHub.
   const allNames = new Set([...Object.keys(gitByName), ...Object.keys(ghByRepo)]);
   const proposals = [];
   for (const name of allNames) {
     const g = gitByName[name];
     const gh = ghByRepo[name] ? ghMinutesAndCounts(ghByRepo[name]) : null;
-    if (gh && gh.minutes === 0) continue; // sin eventos reales
+    if (gh && gh.minutes === 0) continue; // no real events
 
     const cfg = (map.repos || {})[name];
-    const taskId = resolveTaskId(name, cfg, date, map.default_template || 'ad-hoc-<repo>-<fecha>');
+    const taskId = resolveTaskId(name, cfg, date, map.default_template || 'ad-hoc-<repo>-<date>');
     const moduleSlug = cfg && cfg.module !== undefined ? cfg.module : null;
     const minutes = (g ? g.minutes : 0) + (gh ? gh.minutes : 0);
 
     const parts = [];
     if (g) {
-      const sessTag = g.sessions > 1 ? `, ${g.sessions} sesiones` : '';
+      const sessTag = g.sessions > 1 ? `, ${g.sessions} sessions` : '';
       parts.push(`${g.commits} commits ${g.first}–${g.last}${sessTag}: ${g.subjects}`);
     }
     if (gh) {
       const txt = ghCountsToText(gh.counts);
       if (txt) parts.push(`GitHub: ${txt}`);
     }
-    const notes = `${name} (${parts.join('. ')}). [tiempo estimado — corregir si hace falta]`;
+    const notes = `${name} (${parts.join('. ')}). [estimated time, correct it if needed]`;
 
     const proposal = {
       repo: name,

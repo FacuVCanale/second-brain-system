@@ -4,15 +4,15 @@ summary: "English guide to how this second brain is built: philosophy, schema, k
 tags: [meta, guide, documentation]
 ---
 
-# 🧠 Second Brain — Guide
+# 🧠 Second Brain Guide
 
 > Living documentation of **how this vault is built**: why it exists, what each part holds, how it connects to Claude Code and to the planner, and how it's maintained. The **technical contract** (schema) lives separately in [[taxonomy]]; this guide explains and contextualizes it.
 >
 > To **install** it, with a starter vault already built, there's the [full setup](https://github.com/FacuVCanale/second-brain-system/blob/main/docs/setup.en.md). This guide is for understanding and adapting it.
 >
-> This is a guide to the **system**, not its contents. Every example uses an **invented cast** (nothing real from the vault), consistent end to end: people *Ana Pérez* and *Beto Díaz*; companies *Acme Corp* and *Globex*; program-project *Aurora* (modules *Backend* / *Datos* / *App*) and simple project *Faro*; models *orion* and *rotor*; dataset *atlas*.
+> This is a guide to the **system**, not its contents. Every example uses an **invented cast** (nothing real from the vault), consistent end to end: people *Ana Pérez* and *Beto Díaz*; companies *Acme Corp* and *Globex*; program-project *Aurora* (modules *Backend* / *Data* / *App*) and simple project *Faro*; models *orion* and *rotor*; dataset *atlas*.
 >
-> Note on names: the vault itself is run in Spanish, so real system identifiers stay literal — section names like `## Estado actual`, planner skills like `capturador`, and the closed vocabulary (`trabajo`, `cliente`, …). The ones that aren't obvious are glossed in English.
+> The system is in English. The agent answers in the language you write in, and your notes can be in another language: the scripts find section titles and statuses by name, in English or Spanish, and you add other words in `vocabulary.json`, in the system's repo.
 
 ---
 
@@ -40,7 +40,7 @@ tags: [meta, guide, documentation]
 
 The second brain is the **single knowledge hub**. It's plain Markdown inside an Obsidian vault, versioned in git → a private GitHub repo. Two clients read and write it: the human (from Obsidian) and Claude Code (via an MCP server). It's not a drawer of notes: it's a **graph database** made of text files, with an explicit schema.
 
-The core idea is to separate **two natures of information** that most systems mix together — and rot because of it:
+The core idea is to separate **two natures of information** that most systems mix together, and rot because of it:
 
 | | **Vault (knowledge)** | **Planner (operation)** |
 |---|---|---|
@@ -65,16 +65,16 @@ flowchart TB
       Pv["Planner progress"]
     end
     CAP --> INBOX[("Inbox/")]
-    INBOX -->|skill /procesar-inbox| VAULT
+    INBOX -->|skill /process-inbox| VAULT
 
-    subgraph VAULT["② Vault — DURABLE knowledge"]
+    subgraph VAULT["② Vault: DURABLE knowledge"]
       direction TB
       ENT["People · Companies · Projects · Meetings"]
       KNO["Library · Notes · Brain (Conventions/Decisions/Lessons/Stack)"]
       NAV["MOCs · Home · _meta/taxonomy"]
     end
 
-    VAULT -->|vault-extractor.js READS state| PLAN["③ Planner — OPERATION"]
+    VAULT -->|vault-extractor.js READS state| PLAN["③ Planner: OPERATION"]
     PLAN -->|its skills WRITE progress and closings| VAULT
 
     VAULT <-->|MCP: read/write/search| CLAUDE["Claude Code"]
@@ -105,7 +105,7 @@ Structure is **by entity type** (not by project, not by date). Each top-level fo
 │   ├── <Program-project>/   ← large project: hub + one folder per module
 │   │   ├── <project>.md      ← hub (type: project root)
 │   │   ├── <Module-A>/  <Module-B>/  …   ← one folder per module (PascalCase)
-│   │   └── Referencia/       ← single-project domain knowledge (Models/Papers/…)
+│   │   └── Reference/        ← single-project domain knowledge (Models/Papers/…)
 │   └── <Simple-project>/     ← small project: its folder with a single note
 │
 ├── Meetings/                ← meetings, group work, talks (capture destination)
@@ -119,12 +119,12 @@ Structure is **by entity type** (not by project, not by date). Each top-level fo
 │   ├── Lessons/             ← postmortems (what happened → why → rule)
 │   └── Stack/               ← one note per technology (loaded on-demand)
 │
-├── MOCs/                    ← Maps of Content: by context (Trabajo · Estudio · Vida = Work · Study · Life) and by theme (Viajes = Travel)
+├── MOCs/                    ← Maps of Content: by context (Work · Study · Life) and by theme (Trips)
 ├── Inbox/                   ← RAW capture → processed and emptied
 │   └── <source>/            ← one sub-folder per capture source
 ├── Archive/                 ← raw already processed (the source is never deleted)
-├── Finanzas/                ← own-domain folder (e.g. periodic reports)
-├── Templates/               ← Templater templates (person, company, project, viaje, adr, lesson, meeting, note)
+├── Finances/                ← own-domain folder (e.g. periodic reports)
+├── Templates/               ← Templater templates (person, company, project, trip, adr, lesson, meeting, note)
 │
 ├── life-planner →  ~/code/<planner>    (SYMLINK, gitignored)
 ├── .obsidian/               ← Obsidian config + plugins (partly gitignored)
@@ -134,8 +134,8 @@ Structure is **by entity type** (not by project, not by date). Each top-level fo
 **Three ideas for reading this tree:**
 
 1. **The graph entities** (`People`, `Companies`, `Projects`, `Meetings`) are the "nouns".
-2. **Knowledge** is split across three reuse levels (`Library` global, `Referencia` single-project, and the notebook inside each module) + the personal stuff in `Brain`.
-3. **Navigation** comes from `Home`, the `MOCs`, and the wikilinks; nothing is organized "by hand" in deep folders — the graph does the work.
+2. **Knowledge** is split across three reuse levels (`Library` global, `Reference` single-project, and the notebook inside each module) + the personal stuff in `Brain`.
+3. **Navigation** comes from `Home`, the `MOCs`, and the wikilinks; nothing is organized "by hand" in deep folders: the graph does the work.
 
 ---
 
@@ -159,13 +159,13 @@ Structure is **by entity type** (not by project, not by date). Each top-level fo
 
 ### 3.3 Closed vocabulary (enums)
 
-No values are invented outside these lists — that's what keeps Dataview views consistent:
+No values are invented outside these lists. That's what keeps Dataview views consistent:
 
-- **`status`**: `active` · `dormido` (dormant) · `cerrado` (closed) · `archived` (on an ADR: `proposed` · `accepted` · `superseded`)
-- **`context`**: `trabajo` (work) · `estudio` (study) · `vida` (life) — can be a list if an entity crosses contexts
-- **`company.relationship`**: `cliente` · `partner` · `competidor` · `institucion` · `proveedor` · `infra` · `prospecto`
-- **`person.roles`**: `cliente` · `colega` · `stakeholder` · `integrador` · `empleado` · `profesor` · `companero` · `inversor` · `contacto`
-- **`meeting.kind`**: `reunion-laburo` · `grupo-tp` · `charla-evento` · `clase` · `personal-idea`
+- **`status`**: `active` · `dormant` · `closed` · `archived` (on an ADR: `proposed` · `accepted` · `superseded`)
+- **`context`**: `work` · `study` · `life` (can be a list if an entity crosses contexts)
+- **`company.relationship`**: `client` · `partner` · `competitor` · `institution` · `vendor` · `infra` · `prospect`
+- **`person.roles`**: `client` · `colleague` · `stakeholder` · `integrator` · `employee` · `professor` · `classmate` · `investor` · `contact`
+- **`meeting.kind`**: `work-meeting` · `group-project` · `talk-event` · `class` · `personal-idea`
 
 ### 3.4 Frontmatter by type (summary)
 
@@ -173,26 +173,24 @@ Each type has a canonical frontmatter (the exact detail is in [[taxonomy]] and i
 
 | Type | Key frontmatter fields | Fixed body sections |
 |---|---|---|
-| **person** | `aliases[]`, `company "[[ ]]"`, `roles[]`, `projects[]`, `context[]`, `org`, `email`, `last-contact`, `summary` | `## Notas`, `## Interacciones` (Dataview) |
-| **company** | `aliases[]`, `website`, `industry`, `relationship[]`, `people[]`, `projects[]`, `context[]`, `status`, `summary` | `## Contexto`, `## Personas`, `## Proyectos` (Dataview) |
-| **project** | `status`, `context`, `module` (planner slug), `repos[]`, `people[]`, `companies[]`, `decisions[]`, `summary` | `## Estado actual` · `## Cierre` · `## Aprendizajes` · `## Conocimiento (Brain)` · `## Tasks activas` |
-| **meeting** | `kind`, `date`, `people[]`, `project "[[ ]]"`, `company "[[ ]]"`, `context`, `summary` | `## TL;DR` · `## Decisiones` · `## Action items` · `## Notas` · `## Conexiones` |
-| **adr** | `id`, `status`, `date`, `project "[[ ]]"`, `supersedes`, `superseded-by`, `summary` | `## Contexto` · `## Decisión` ("We will…") · `## Alternativas` · `## Consecuencias` |
-| **note** | `context`, `source`, `summary` | free + `## Conexiones` |
+| **person** | `aliases[]`, `company "[[ ]]"`, `roles[]`, `projects[]`, `context[]`, `org`, `email`, `last-contact`, `summary` | `## Notes`, `## Interactions` (Dataview) |
+| **company** | `aliases[]`, `website`, `industry`, `relationship[]`, `people[]`, `projects[]`, `context[]`, `status`, `summary` | `## Context`, `## People`, `## Projects` (Dataview) |
+| **project** | `status`, `context`, `module` (planner slug), `repos[]`, `people[]`, `companies[]`, `decisions[]`, `summary` | `## Current state` · `## Closing` · `## Learnings` · `## Knowledge (Brain)` · `## Active tasks` |
+| **meeting** | `kind`, `date`, `people[]`, `project "[[ ]]"`, `company "[[ ]]"`, `context`, `summary` | `## TL;DR` · `## Decisions` · `## Action items` · `## Notes` · `## Connections` |
+| **adr** | `id`, `status`, `date`, `project "[[ ]]"`, `supersedes`, `superseded-by`, `summary` | `## Context` · `## Decision` ("We will…") · `## Alternatives` · `## Consequences` |
+| **note** | `context`, `source`, `summary` | free + `## Connections` |
 | **lesson** | `date`, `rule`, `area`, `summary` | what happened → why → rule |
 | **model** | `family`, `learning`, `aliases[]`, `ref`, `domain`, `summary` | what it is + how I use it + where |
 | **concept** | `domain`, `aliases[]`, `ref`, `summary` | free |
 | **resource** | `kind(paper\|dataset\|snippet\|link)`, `url`, `topic`, `domain`, `summary` | free |
 
-(Project sections, glossed: `## Estado actual` = current state · `## Cierre` = closing checklist · `## Aprendizajes` = learnings · `## Conocimiento (Brain)` = knowledge links · `## Tasks activas` = active tasks.)
-
 ### 3.5 File naming (key so nothing breaks)
 
 - **People and companies**: **readable title** → `Ana Pérez.md`, `Acme Corp.md`.
-- **Projects and modules**: **kebab**, same as `module` → `aurora.md`, `aurora-datos.md`. `[[Aurora]]` still resolves: Obsidian ignores case.
+- **Projects and modules**: **kebab**, same as `module` → `aurora.md`, `aurora-data.md`. `[[Aurora]]` still resolves: Obsidian ignores case.
 - **Time-based** (meeting, capture): **ISO prefix** → `2026-02-10 - aurora-kickoff.md`.
-- **ADR / loose concepts**: **kebab-case** → `Brain/Decisions/0001-formato-de-export.md`.
-- **Library and Referencia** (model/paper/dataset/concept): **kebab by canonical name, no prefix** → `Library/Models/orion.md`. The module prefix (`<mod>-*`, e.g. `datos-*`) is reserved for the **notebook**.
+- **ADR / loose concepts**: **kebab-case** → `Brain/Decisions/0001-export-format.md`.
+- **Library and Reference** (model/paper/dataset/concept): **kebab by canonical name, no prefix** → `Library/Models/orion.md`. The module prefix (`<mod>-*`, e.g. `data-*`) is reserved for the **notebook**.
 
 > ⚠️ **`module` slug = file basename.** The planner's extractor identifies a project note by its file name, not its folder. That's why **moving a note into a subfolder is safe** (Obsidian wikilinks resolve by name, not path), but **renaming the file is NOT**: it breaks the `[[wikilinks]]` and the `module ↔ repo ↔ milestone` link with the planner.
 
@@ -207,23 +205,23 @@ This is the vault's subtlest rule (rule 6 of [[taxonomy]]) and the one that keep
 
 ```mermaid
 flowchart TD
-    START([I'm about to write<br/>knowledge]) --> Q1{a — Own work,<br/>or describes the world?}
+    START([I'm about to write<br/>knowledge]) --> Q1{a: Own work,<br/>or describes the world?}
     Q1 -->|own work:<br/>what we did / how we applied| CUAD["📓 NOTEBOOK<br/>Projects/Project/Module/<br/>with module prefix<br/>links to the reference, doesn't copy it"]
-    Q1 -->|reference: what X is| Q2{b — Does another project<br/>cite it too?}
-    Q2 -->|only this project| REF["📂 SINGLE-PROJECT REFERENCE<br/>Projects/Project/Referencia/<br/>no prefix, tags by topic"]
+    Q1 -->|reference: what X is| Q2{b: Does another project<br/>cite it too?}
+    Q2 -->|only this project| REF["📂 SINGLE-PROJECT REFERENCE<br/>Projects/Project/Reference/<br/>no prefix, tags by topic"]
     Q2 -->|2+ projects| LIB["📚 GLOBAL LIBRARY<br/>Library/Models · Papers · Datasets · Concepts<br/>no prefix, agnostic"]
     REF -.->|PROMOTION RULE:<br/>the day a 2nd project cites it, it MOVES| LIB
 ```
 
 **How it looks in practice:**
 
-- **Notebook** → `Projects/Aurora/Datos/datos-notas.md` (config, numbers and state of the actual work in Aurora).
-- **Single-project reference** → `Projects/Aurora/Referencia/Models/rotor.md` (what *rotor* is; today only Aurora uses it).
+- **Notebook** → `Projects/Aurora/Data/data-notes.md` (config, numbers and state of the actual work in Aurora).
+- **Single-project reference** → `Projects/Aurora/Reference/Models/rotor.md` (what *rotor* is; today only Aurora uses it).
 - **Global Library** → `Library/Models/orion.md` (what *orion* is; cited by Aurora *and* Faro → already promoted).
 
-> **The mistake to avoid:** putting something in `Library/` just because "it exists in the world". If only one project still uses it, it goes in `Referencia/`. The promotion rule is the same as `Lessons → Conventions`: **born local, promoted when reuse materializes**, not before. Don't guess the future.
+> **The mistake to avoid:** putting something in `Library/` just because "it exists in the world". If only one project still uses it, it goes in `Reference/`. The promotion rule is the same as `Lessons → Conventions`: **born local, promoted when reuse materializes**, not before. Don't guess the future.
 
-A program-project's `Referencia/` folder **mirrors the structure of `Library/`** (`Models/`, `Papers/`, `Datasets/`, `Concepts/`) so promoting a note is literally a `mv` with no reorganizing.
+A program-project's `Reference/` folder **mirrors the structure of `Library/`** (`Models/`, `Papers/`, `Datasets/`, `Concepts/`) so promoting a note is literally a `mv` with no reorganizing.
 
 ### 4.1 When the detail lives in a repo
 
@@ -248,9 +246,9 @@ The repo file carries the reverse line back to the note. And if handing over the
 
 ## 5. Folder-by-folder walkthrough
 
-### 5.1 `People/` — people (one global note per person)
+### 5.1 `People/`: people (one global note per person)
 
-One note per person, **unique even across contexts** (a client who's also a friend is a single note with `context: [trabajo, vida]`). The file name is the readable name.
+One note per person, **unique even across contexts** (a client who's also a friend is a single note with `context: [work, life]`). The file name is the readable name.
 
 Typical frontmatter (invented example, *Ana Pérez*):
 
@@ -258,10 +256,10 @@ Typical frontmatter (invented example, *Ana Pérez*):
 type: person
 aliases: ["Ana P.", "ana perez"]
 company: "[[Acme Corp]]"          # ← person → company relation
-roles: [cliente, stakeholder]
+roles: [client, stakeholder]
 projects: ["[[Aurora]]"]           # ← person → project relation
-context: [trabajo]
-org: "Acme Corp — Data team"
+context: [work]
+org: "Acme Corp, Data team"
 last-contact: 2026-02-10
 summary: "Aurora's sponsor at Acme Corp; sets requirements and signs off deliverables."
 tags: [person]
@@ -269,9 +267,9 @@ tags: [person]
 
 The body isn't a data dump: it's **why this person matters** and the context the agent needs to resume the relationship without re-researching (what was discussed, what's owed, what they decided). *Ana*'s note, for example, would hold her open requests, what she approved, and what's still pending with her.
 
-The `## Interacciones` section is an **automatic Dataview view** listing every `meeting` where the person appears in `people[]` — not maintained by hand.
+The `## Interactions` section is an **automatic Dataview view** listing every `meeting` where the person appears in `people[]`. It isn't maintained by hand.
 
-### 5.2 `Companies/` — companies and institutions
+### 5.2 `Companies/`: companies and institutions
 
 Companies, clients, competitors, institutions. Frontmatter with `relationship[]` (from the closed vocabulary), `people[]` and `projects[]` by wikilink. The body works as **living memory** of the relationship (deal state, budget, players, next steps) that survives between meetings.
 
@@ -279,20 +277,20 @@ Invented example (*Acme Corp*), showing the **return side** of Ana's and Aurora'
 
 ```yaml
 type: company
-relationship: [cliente]
+relationship: [client]
 people: ["[[Ana Pérez]]", "[[Beto Díaz]]"]   # ← company → people
 projects: ["[[Aurora]]"]                       # ← company → projects
-context: [trabajo]
+context: [work]
 status: active
 summary: "Anchor client for Aurora; sponsor on the Data side."
 tags: [company]
 ```
 
-The `## Personas` and `## Proyectos` sections are Dataview: they automatically list every person whose `company` points to *Acme Corp*, and every project that has it in `companies[]`.
+The `## People` and `## Projects` sections are Dataview: they automatically list every person whose `company` points to *Acme Corp*, and every project that has it in `companies[]`.
 
-### 5.3 `Projects/` — projects/areas with state (the planner's entry point!)
+### 5.3 `Projects/`: projects/areas with state (the planner's entry point!)
 
-It's the richest folder and the **only one the planner writes to**. A project note connects the work to **the people and companies involved** (`people[]`, e.g. *Ana Pérez*, and `companies[]`, e.g. *Acme Corp*), to **its decisions** (`decisions[]` → ADRs), and to **the technical knowledge** (`## Conocimiento (Brain)`). Two shapes:
+It's the richest folder and the **only one the planner writes to**. A project note connects the work to **the people and companies involved** (`people[]`, e.g. *Ana Pérez*, and `companies[]`, e.g. *Acme Corp*), to **its decisions** (`decisions[]` → ADRs), and to **the technical knowledge** (`## Knowledge (Brain)`). Two shapes:
 
 **(a) Simple project** → its folder with a single note: `Projects/Faro/faro.md`.
 
@@ -301,68 +299,68 @@ It's the richest folder and the **only one the planner writes to**. A project no
 ```text
 Projects/Aurora/
 ├── aurora.md                 ← the HUB (type: project root; lists modules, people, companies)
-├── Datos/
-│   ├── aurora-datos.md       ← module note (type: project, module: aurora-datos)
-│   ├── datos-notas.md        ← notebook (module prefix): config, work decisions
-│   ├── datos-experimentos.md ← notebook: comparison with numbers
-│   └── datos-bitacora.md     ← notebook: problems, fixes, state
+├── Data/
+│   ├── aurora-data.md        ← module note (type: project, module: aurora-data)
+│   ├── data-notes.md         ← notebook (module prefix): config, work decisions
+│   ├── data-experiments.md   ← notebook: comparison with numbers
+│   └── data-log.md           ← notebook: problems, fixes, state
 ├── Backend/ · App/           ← one folder per module (PascalCase)
-└── Referencia/               ← single-project domain knowledge (Models/Papers/Datasets/…)
+└── Reference/                ← single-project domain knowledge (Models/Papers/Datasets/…)
 ```
 
 The **fixed sections** of every project note are the contract with the planner:
 
-- **`## Estado actual`** (current state) — live snapshot, no dates. Written by **the session that did the work, in the same turn something changes** (a merge, a decision, a third party's answer); the planner's *logueador* writes it too. See §9.4.
-- **`## Cierre`** (closing) — checklist of the minimum needed to close. The planner reads it to prioritize toward closing, not toward features (anti scope-creep). **Don't inflate it with anything beyond the minimum.**
-- **`## Aprendizajes`** (learnings) — append-only, high-signal only. Promoted to `Brain/Lessons` or to an ADR.
-- **`## Conocimiento (Brain)`** — *one-way* links to `Brain/` and to `Library/`.
-- **`## Tasks activas`** (active tasks) — a view derived from the planner milestones that point at this note. **Don't hand-edit.**
+- **`## Current state`**: live snapshot, no dates. Written by **the session that did the work, in the same turn something changes** (a merge, a decision, a third party's answer); the planner's `logger` writes it too. See §9.4.
+- **`## Closing`**: checklist of the minimum needed to close. The planner reads it to prioritize toward closing, not toward features (anti scope-creep). **Don't inflate it with anything beyond the minimum.**
+- **`## Learnings`**: append-only, high-signal only. Promoted to `Brain/Lessons` or to an ADR.
+- **`## Knowledge (Brain)`**: *one-way* links to `Brain/` and to `Library/`.
+- **`## Active tasks`**: a view derived from the planner milestones that point at this note. **Don't hand-edit.**
 
 > The frontmatter `module:` is the **glue** between vault and planner: it links `milestone ↔ project note ↔ repo`. See §10.
 
-### 5.4 `Meetings/` — meetings, group work, talks (capture destination)
+### 5.4 `Meetings/`: meetings, group work, talks (capture destination)
 
-One note per interaction, named with an ISO prefix (e.g. `2026-02-10 - aurora-kickoff.md`). It's the **main destination of processed captures**. Structure: `## TL;DR`, `## Decisiones`, `## Action items` (checkboxes), `## Notas`, `## Conexiones`. The frontmatter links to `people[]`, `project` and `company`, so the meeting appears automatically in each person's `## Interacciones` view and in the project's graph. A meeting is the node that **connects people, company and project in one shot**.
+One note per interaction, named with an ISO prefix (e.g. `2026-02-10 - aurora-kickoff.md`). It's the **main destination of processed captures**. Structure: `## TL;DR`, `## Decisions`, `## Action items` (checkboxes), `## Notes`, `## Connections`. The frontmatter links to `people[]`, `project` and `company`, so the meeting appears automatically in each person's `## Interactions` view and in the project's graph. A meeting is the node that **connects people, company and project in one shot**.
 
-### 5.5 `Library/` — reusable, project-agnostic knowledge
+### 5.5 `Library/`: reusable, project-agnostic knowledge
 
 What **exists independently of a project** and more than one can cite. Four sub-folders:
 
-- **`Models/`** — models/architectures/algorithms. Classified by `family` (classic-ml / deep-nn / process-based / hybrid) × `learning` (supervised / self-supervised / …). Each note: *what it is + how I prefer to use it + where I use it*. The concrete config and results live in the project notebook, **not here**.
-- **`Papers/`** — papers (`kind: paper`, with `domain`).
-- **`Datasets/`** — data sources (`kind: dataset`); the `_index` carries a "what it is / when / gotcha" table.
-- **`Concepts/`** — reusable domain concepts.
+- **`Models/`**: models/architectures/algorithms. Classified by `family` (classic-ml / deep-nn / process-based / hybrid) × `learning` (supervised / self-supervised / …). Each note: *what it is + how I prefer to use it + where I use it*. The concrete config and results live in the project notebook, **not here**.
+- **`Papers/`**: papers (`kind: paper`, with `domain`).
+- **`Datasets/`**: data sources (`kind: dataset`); the `_index` carries a "what it is / when / gotcha" table.
+- **`Concepts/`**: reusable domain concepts.
 
 When a sub-folder gathers several notes, it gets an `_index.md` (a MOC). It isn't decorative: it combines a **hand-curated table** (to decide without opening each note) with a **Dataview view** that fills itself.
 
-### 5.6 `Notes/` — loose notes
+### 5.6 `Notes/`: loose notes
 
-Atomic knowledge that isn't a library entity yet: a class, a talk, an idea. If a loose note matures and a project starts citing it, it gets promoted to `Library/` or to a `Referencia/`.
+Atomic knowledge that isn't a library entity yet: a class, a talk, an idea. If a loose note matures and a project starts citing it, it gets promoted to `Library/` or to a `Reference/`.
 
-### 5.7 `Brain/` — personal technical knowledge
+### 5.7 `Brain/`: personal technical knowledge
 
 How the human builds, split into four:
 
-- **`Conventions/`** — the current working rules (`workflow.md`, `testing.md`, `stack.md`, `ml.md`…). **They don't load themselves**: `~/.claude/CLAUDE.md` lists them with one line each, and the session **opens the one that applies before acting**. Each rule takes 1 to 3 lines, with its why and a link to the lesson; cases and dates go in `Lessons/`. A script with a size cap enforces it (§14).
-- **`Decisions/`** — ADRs (Architecture Decision Records). Forward-looking and **immutable**: they document *why* something was chosen. If the decision changes, a **new** ADR is created with `supersedes`, and the old one only gets `superseded-by`; the rest stays untouched.
-- **`Lessons/`** — retrospective postmortems: **what happened → why → the rule**. When a lesson recurs, it's **promoted** to `Conventions/`.
-- **`Stack/`** — one note per technology (loaded on-demand when working with that technology).
+- **`Conventions/`**: the current working rules (`workflow.md`, `testing.md`, `stack.md`, `ml.md`…). **They don't load themselves**: `~/.claude/CLAUDE.md` lists them with one line each, and the session **opens the one that applies before acting**. Each rule takes 1 to 3 lines, with its why and a link to the lesson; cases and dates go in `Lessons/`. A script with a size cap enforces it (§14).
+- **`Decisions/`**: ADRs (Architecture Decision Records). Forward-looking and **immutable**: they document *why* something was chosen. If the decision changes, a **new** ADR is created with `supersedes`, and the old one only gets `superseded-by`; the rest stays untouched.
+- **`Lessons/`**: retrospective postmortems (**what happened → why → the rule**). When a lesson recurs, it's **promoted** to `Conventions/`.
+- **`Stack/`**: one note per technology (loaded on-demand when working with that technology).
 
 > **ADR ≠ Lesson:** the ADR is prospective ("we'll do X because…"), the Lesson is retrospective ("we learned Y when something went wrong"). The Lesson *links* to the ADR, it doesn't replace it.
 
-### 5.8 `MOCs/` — Maps of Content
+### 5.8 `MOCs/`: Maps of Content
 
-Three maps by **life context**: [[Trabajo]], [[Estudio]], [[Vida]] (Work, Study, Life). Each is almost pure Dataview: it lists the projects, companies and people of that context. They're the "cover page" of each area.
+Three maps by **life context**: [[Work]], [[Study]], [[Life]]. Each is almost pure Dataview: it lists the projects, companies and people of that context. They're the "cover page" of each area.
 
-There are also **maps by theme**, which index by **tag** because the theme cuts across contexts. The first is `Viajes` (Travel): a trip can belong to life or to study, and you want to see them together. A trip isn't a new type: it's a `type: project` with the `viaje` tag and the fields `inicio` / `fin` (start / end). The MOC splits upcoming from past by comparing `fin` with today, and gathers every unchecked booking from all the `## Cierre` sections into one list. That's how you add a theme without touching the closed vocabulary. When a domain grows large and is separable (e.g. academic material from a whole degree), it's better moved to a **separate vault**, leaving only the *in-progress* stuff here (see §11).
+There are also **maps by theme**, which index by **tag** because the theme cuts across contexts. The first is `Trips`: a trip can belong to life or to study, and you want to see them together. A trip isn't a new type: it's a `type: project` with the `trip` tag and the fields `start` / `end`. The MOC splits upcoming from past by comparing `end` with today, and gathers every unchecked booking from all the `## Closing` sections into one list. That's how you add a theme without touching the closed vocabulary. When a domain grows large and is separable (e.g. academic material from a whole degree), it's better moved to a **separate vault**, leaving only the *in-progress* stuff here (see §11).
 
-### 5.9 `Inbox/`, `Archive/`, `Finanzas/`, `Templates/`, `_meta/`
+### 5.9 `Inbox/`, `Archive/`, `Finances/`, `Templates/`, `_meta/`
 
-- **`Inbox/`** — raw capture, one sub-folder per source (`Inbox/<source>/`). Gets processed and **emptied**.
-- **`Archive/`** — the raw already processed (the original source isn't deleted; it's moved here).
-- **`Finanzas/`** — own-domain folder: periodic reports (e.g. quarterly). It lives in the vault because it's durable knowledge; it's an example of a **domain folder** outside the graph entities.
-- **`Templates/`** — Templater templates (`person`, `company`, `project`, `viaje`, `adr`, `lesson`, `meeting`, `note`): they start a note with the right frontmatter and fixed sections.
-- **`_meta/`** — the schema ([[taxonomy]]), this guide, the check scripts and `Attachments/`.
+- **`Inbox/`**: raw capture, one sub-folder per source (`Inbox/<source>/`). Gets processed and **emptied**.
+- **`Archive/`**: the raw already processed (the original source isn't deleted; it's moved here).
+- **`Finances/`**: own-domain folder with periodic reports (e.g. quarterly). It lives in the vault because it's durable knowledge; it's an example of a **domain folder** outside the graph entities.
+- **`Templates/`**: Templater templates (`person`, `company`, `project`, `trip`, `adr`, `lesson`, `meeting`, `note`). They start a note with the right frontmatter and fixed sections.
+- **`_meta/`**: the schema ([[taxonomy]]), this guide, the check scripts and `Attachments/`.
 
 ---
 
@@ -371,8 +369,8 @@ There are also **maps by theme**, which index by **tag** because the theme cuts 
 The vault **isn't navigated by folders**, it's navigated by the graph. Three mechanisms:
 
 1. **Wikilinks in the frontmatter** (`company: "[[Acme Corp]]"`, `people: ["[[Ana Pérez]]"]`). They create **typed** edges between entities. In Obsidian they resolve by **file name**, not path → which is why moving files between folders is safe.
-2. **Dataview** — SQL-like queries embedded in notes that produce live tables/lists (e.g., in `Home`: *all active projects by context*). Views are never hand-edited; they derive from the frontmatter.
-3. **MOCs + backlinks** — the `MOCs/` and `Home` are the curated entry points; Obsidian's **backlinks** give reverse navigation for free (who points at this note).
+2. **Dataview**: SQL-like queries embedded in notes that produce live tables/lists (e.g., in `Home`: *all active projects by context*). Views are never hand-edited; they derive from the frontmatter.
+3. **MOCs + backlinks**: the `MOCs/` and `Home` are the curated entry points; Obsidian's **backlinks** give reverse navigation for free (who points at this note).
 
 ### The relationship web (the important part)
 
@@ -388,20 +386,20 @@ flowchart TB
     MTG["Meeting: aurora-kickoff"] -->|people| AN
     MTG -->|company| AC
     MTG -->|project| AU
-    AU -->|decisions| AD["ADR 0001 formato-de-export"]
-    AU -.->|"Conocimiento (Brain)"| BR["orion · rotor · Brain"]
-    AU -.->|context| MO["MOC Trabajo"]
+    AU -->|decisions| AD["ADR 0001 export-format"]
+    AU -.->|"Knowledge (Brain)"| BR["orion · rotor · Brain"]
+    AU -.->|context| MO["MOC Work"]
     classDef ent fill:#eef,stroke:#88a;
     class AN,AC,AU,MTG ent;
 ```
 
 **How to read it (with the example):**
 
-- **Ana ↔ Acme Corp:** *Ana* declares her `company: "[[Acme Corp]]"`; *Acme Corp* lists her in `people[]` (and its `## Personas` section shows her automatically).
+- **Ana ↔ Acme Corp:** *Ana* declares her `company: "[[Acme Corp]]"`; *Acme Corp* lists her in `people[]` (and its `## People` section shows her automatically).
 - **Ana ↔ Aurora:** *Ana* declares `projects: ["[[Aurora]]"]`; *Aurora* lists her in `people[]`.
-- **Acme Corp ↔ Aurora:** *Acme Corp* declares `projects: ["[[Aurora]]"]`; *Aurora* lists it in `companies[]` (and its `## Proyectos` section shows it on its own).
-- **Meeting → everything:** *aurora-kickoff* links *Ana*, *Acme Corp* and *Aurora* at once, and shows up in *Ana*'s `## Interacciones` view and in the other two's backlinks — without touching anything by hand.
-- **Project → knowledge:** *Aurora* points to its decision (ADR 0001) and to its technical notes (*orion*, *rotor*, `Brain/`), and to its context MOC (*Trabajo*).
+- **Acme Corp ↔ Aurora:** *Acme Corp* declares `projects: ["[[Aurora]]"]`; *Aurora* lists it in `companies[]` (and its `## Projects` section shows it on its own).
+- **Meeting → everything:** *aurora-kickoff* links *Ana*, *Acme Corp* and *Aurora* at once, and shows up in *Ana*'s `## Interactions` view and in the other two's backlinks, without touching anything by hand.
+- **Project → knowledge:** *Aurora* points to its decision (ADR 0001) and to its technical notes (*orion*, *rotor*, `Brain/`), and to its context MOC (*Work*).
 
 > Result: pull on any node and you bring the whole context attached. That's why "one entity = one note" and "relationships via wikilink" are the two rules that hold the system up.
 
@@ -427,18 +425,18 @@ The vault uses these community plugins. They're installed from Obsidian (Setting
 
 The `Inbox/` is the raw inbox, with **one sub-folder per capture source**. Typically:
 
-- **`Inbox/<transcriber>/`** — meetings, group work, talks, classes and voice notes transcribed by a capture skill (for Yogurt, `yogurt-os`, which comes in the repo). Each capture arrives already classified with a `kind` (from the `meeting.kind` vocabulary), with the transcript saved next to it. **The note is written from the transcript, never from the app's automatic summary**, which can invent a date or swap a task's owner; use it only to get your bearings.
-- **`Inbox/<chats>/`** — messaging/chats exported to Markdown.
-- **`Inbox/planner/`** — progress coming from the planner side.
+- **`Inbox/<transcriber>/`**: meetings, group work, talks, classes and voice notes transcribed by a capture skill (for Yogurt, `yogurt-os`, which comes in the repo). Each capture arrives already classified with a `kind` (from the `meeting.kind` vocabulary), with the transcript saved next to it. **The note is written from the transcript, never from the app's automatic summary**, which can invent a date or swap a task's owner; use it only to get your bearings.
+- **`Inbox/<chats>/`**: messaging/chats exported to Markdown.
+- **`Inbox/planner/`**: progress coming from the planner side.
 
-**There is a single door: `/entrada`.** It gathers what's new in each source since last time (recorded meetings, the chats on a closed list, calendar, mail, `Inbox/` and the planner's Bandeja) and files each thing: *to know* goes to the vault, *to do* goes to the planner, and the rest is marked as seen. A chat is never copied whole: only what changes something goes in. The memory of how far it read lives in `state/entrada.json`, and it only moves forward once what was read has been written down.
+**There is a single door: `/intake`.** It gathers what's new in each source since last time (recorded meetings, the chats on a closed list, calendar, mail, `Inbox/` and the planner's `## Unsorted`) and files each thing: *to know* goes to the vault, *to do* goes to the planner, and the rest is marked as seen. A chat is never copied whole: only what changes something goes in. The memory of how far it read lives in `state/intake.json`, and it only moves forward once what was read has been written down.
 
-For whatever is still raw in `Inbox/`, processing is done by the **`second-brain`** skill (command `/procesar-inbox`). The flow:
+For whatever is still raw in `Inbox/`, processing is done by the **`second-brain`** skill (command `/process-inbox`). The flow:
 
 ```mermaid
 flowchart TD
     A["Raw capture<br/>(transcriber / chats / planner)"] --> B["Inbox/(source)/<br/>note with kind"]
-    B --> C{{"/procesar-inbox"}}
+    B --> C{{"/process-inbox"}}
     C --> D["Read raw: mentions,<br/>wikilinks, names in the text"]
     D --> E{"Participants/entities<br/>clear?"}
     E -->|no| BUS["Look it up: transcript,<br/>calendar, vault"]
@@ -447,13 +445,13 @@ flowchart TD
     ASK --> F
     E -->|yes| F["For each entity mentioned"]
     F --> G{"search_notes<br/>(title + aliases)"}
-    G -->|exists| H["patch_note /<br/>update_frontmatter — MERGE"]
+    G -->|exists| H["patch_note /<br/>update_frontmatter: MERGE"]
     G -->|doesn't exist| I["write_note with template"]
     H --> J["Create the FINAL note"]
     I --> J
     J --> K{"kind?"}
-    K -->|reunion / grupo / charla| L["Meetings/YYYY-MM-DD - slug"]
-    K -->|clase / idea| M["Notes/slug"]
+    K -->|meeting / group / talk| L["Meetings/YYYY-MM-DD - slug"]
+    K -->|class / idea| M["Notes/slug"]
     J --> N["Action items → planner:<br/>close, update or create"]
     L --> O["Move raw to Archive/<br/>and empty Inbox"]
     M --> O
@@ -465,14 +463,14 @@ flowchart TD
 
 - **Search before creating** (the "one entity = one note" rule): always `search_notes` by title + `aliases` (with `searchFrontmatter: true`: it skips the frontmatter by default) and **merge** if it exists.
 - **Don't invent names:** if who participated isn't clear, look in the transcript, the calendar event and the vault. Only if someone is still missing, ask, saying what you already found.
-- **Action items are NOT written into the vault as tasks** — they go to the **planner**. Before creating anything they're **reconciled** with what's already there: a meeting closes, updates or blocks tasks more often than it creates new ones. The obvious is applied and reported in one line; only the doubtful gets asked. What someone else has to do goes in as a *wait*, not as your own task.
+- **Action items are NOT written into the vault as tasks**: they go to the **planner**. Before creating anything they're **reconciled** with what's already there: a meeting closes, updates or blocks tasks more often than it creates new ones. The obvious is applied and reported in one line; only the doubtful gets asked. What someone else has to do goes in as a *wait*, not as your own task.
 - **Raw is archived, not deleted** (rule 5 of the schema).
 
 ---
 
 ## 9. Claude Code integration
 
-Claude doesn't "see" the vault by accident: there are four deliberate mechanisms.
+Claude doesn't "see" the vault by accident: there are four deliberate mechanisms. They work the same with Claude and with [a model on your machine](setup.en.md#which-model-runs-it).
 
 ### 9.1 The vault MCP
 
@@ -503,7 +501,7 @@ The cheap read pattern is **`search_notes` → preview the `summary` (`get_front
 
 ### 9.2 The `second-brain` skill
 
-The skill (it comes in the repo's `.claude/skills/second-brain/` and is linked into `~/.claude/skills/`) teaches Claude **how** to maintain the vault: read [[taxonomy]] before writing, search before creating, use wikilinks in the frontmatter, process the Inbox (`/procesar-inbox`), respect the boundary with the planner (action items → `capturador`), and close each stretch of work by committing and pushing the paths it wrote.
+The skill (it comes in the repo's `.claude/skills/second-brain/` and is linked into `~/.claude/skills/`) teaches Claude **how** to maintain the vault: read [[taxonomy]] before writing, search before creating, use wikilinks in the frontmatter, process the Inbox (`/process-inbox`), respect the boundary with the planner (action items → `capturer`), and close each stretch of work by committing and pushing the paths it wrote.
 
 In a long conversation, what matters is written down **as it happens**, not at the end: if the context gets compacted first, it's lost.
 
@@ -530,7 +528,7 @@ flowchart LR
 
 ### 9.4 What can't fail becomes a hook
 
-A written rule depends on the agent reading it and remembering. *"A project's state gets updated right away"* was written down and still got skipped. Now a Claude Code **`Stop` hook** watches it: if the session did work (a commit, a push, a merged PR, news that came in by email or chat) and the `Projects/` note that names that repo in its `repos[]` didn't change, **it stops the session before it closes**, once, and says which note is missing. It's `scripts/vault-al-dia.py`, and `python3 scripts/setup.py agente` connects it.
+A written rule depends on the agent reading it and remembering. *"A project's state gets updated right away"* was written down and still got skipped. Now a Claude Code **`Stop` hook** watches it: if the session did work (a commit, a push, a merged PR, news that came in by email or chat) and the `Projects/` note that names that repo in its `repos[]` didn't change, **it stops the session before it closes**, once, and says which note is missing. It's `scripts/vault-up-to-date.py`, and `python3 scripts/setup.py agent` connects it.
 
 How to choose: if breaking the rule is noticed late and can be detected by looking at files, it's a hook. If it takes judgment, it's a convention.
 
@@ -540,55 +538,55 @@ How to choose: if breaking the rule is noticed late and can be detected by looki
 
 The vault is your private repo; the planner ships in the public system repo, next to this guide, and keeps your data out of git. The two talk to each other. The vault holds the **durable state** of each project; the planner, the **operation** (tasks, plans, logs). The glue is the `module` slug.
 
-The planner organizes work into **projects** (the folders in `Projects/`; they don't end), **milestones** (a result with an end: priority, state, `cierra cuando:` = "closes when", and a next action) and **tasks** (one line inside a milestone). It answers two different questions without mixing them: *what do I have to do?* and *what could I get ahead on?*. The full format is in [PROYECTOS.md](https://github.com/FacuVCanale/second-brain-system/blob/main/docs/PROYECTOS.md) (in Spanish).
+The planner organizes work into **projects** (the folders in `Projects/`; they don't end), **milestones** (a result with an end: priority, status, `closes when:` and a next action) and **tasks** (one line inside a milestone). It answers two different questions without mixing them: *what do I have to do?* and *what could I get ahead on?*. The full format is in [PROJECTS.md](https://github.com/FacuVCanale/second-brain-system/blob/main/docs/PROJECTS.md).
 
 ### 10.1 The glue: `module ↔ repo ↔ milestone`
 
 - **`module`** (project note frontmatter) = **file basename** = the slug everything references.
-- **`nota: [[<module>]]`** (on each milestone in `state/tasks.md`): points at the project note. One note can receive several milestones; a milestone without a note carries `nota: —`.
+- **`note: [[<module>]]`** (on each milestone in `state/tasks.md`): points at the project note. One note can receive several milestones; a milestone without a note carries `note: —`.
 - **`state/repo-map.json`** (planner): maps `repo in ~/code → task_id + module`. E.g.: `"<repo>": { "module": "<module>" }`. Used by a git scan to propose logs from commits.
 - **`state/tasks.md`** (planner): `## Project → ### Milestone → tasks`. History and detail don't go here: they go in the note.
 
 ### 10.2 The extractor: `viewer/vault-extractor.js`
 
-It's the **only read translator** from the vault to the planner. It walks `Projects/**` **recursively**, identifies the note by `basename == module slug` (robust to folder changes), and parses frontmatter + sections. `extractModuleState(slug)` returns an object with `status`, `summary`, `estado_actual`, `cierre` (as a checklist `[{done, text}]`), `cierre_pendiente`/`cierre_total`, `aprendizajes`, `people`, `companies`, `repos`. That's why **renaming the file breaks everything** but **moving folders doesn't**.
+It's the **only read translator** from the vault to the planner. It walks `Projects/**` **recursively**, identifies the note by `basename == module slug` (robust to folder changes), and parses frontmatter + sections. `extractModuleState(slug)` returns an object with `module`, `file`, `status`, `context`, `summary`, `current_state`, `closing` (as a checklist `[{done, text}]`), `closing_pending`/`closing_total`, `learnings`, `people`, `companies`, `repos`. That's why **renaming the file breaks everything** but **moving folders doesn't**.
 
 ### 10.3 Who reads and who writes
 
 ```mermaid
 flowchart TB
-    subgraph V["VAULT (git) — durable state"]
-      NM["Projects/**/(module).md<br/>## Estado actual · ## Cierre · ## Aprendizajes · ## Tasks activas"]
+    subgraph V["VAULT (git): durable state"]
+      NM["Projects/**/(module).md<br/>## Current state · ## Closing · ## Learnings · ## Active tasks"]
     end
-    subgraph PL["PLANNER (Drive) — operation"]
+    subgraph PL["PLANNER (Drive): operation"]
       TM["state/tasks.md"]
       MAP["repo-map.json"]
       LOG["log/ · plans/ · reviews/"]
     end
 
-    CAP["capturador"] -->|creates note +<br/>regenerates ## Tasks activas| NM
-    LOGG["logueador"] -->|writes ## Estado actual,<br/>checks ## Cierre, appends ## Aprendizajes| NM
-    ARCH["archivador"] -->|status → cerrado/dormido,<br/>regenerates ## Tasks activas| NM
-    NM -->|vault-extractor.js READS| PD["planner-diario"]
-    NM -->|READS ## Cierre| RS["revisor-semanal /<br/>revisor-objetivos"]
-    NM -->|READ as evidence| LIM["limpieza-semanal"]
-    NM <-->|READS ## Estado actual,<br/>records loose decisions| PAN["panorama"]
-    LIM -->|closes what is done,<br/>proposes the rest| TM
+    CAP["capturer"] -->|creates note +<br/>regenerates ## Active tasks| NM
+    LOGG["logger"] -->|writes ## Current state,<br/>checks ## Closing, appends ## Learnings| NM
+    ARCH["archiver"] -->|status → closed/dormant,<br/>regenerates ## Active tasks| NM
+    NM -->|vault-extractor.js READS| PD["daily-planner"]
+    NM -->|READS ## Closing| RS["weekly-reviewer /<br/>goals-reviewer"]
+    NM -->|READ as evidence| CLN["weekly-cleanup"]
+    NM <-->|READS ## Current state,<br/>records loose decisions| OVR["overview"]
+    CLN -->|closes what is done,<br/>proposes the rest| TM
     TM --- MAP
     MAP --- LOG
 ```
 
 | Planner skill | Reads from the vault | Writes to the vault |
 |---|---|---|
-| **capturador** | — | creates `Projects/**/<module>.md`; regenerates `## Tasks activas` |
-| **logueador** | `extractModuleState` | overwrites `## Estado actual`, checks `## Cierre [x]`, appends to `## Aprendizajes` |
-| **archivador** | tasks/log | regenerates `## Tasks activas`, changes `status` (`active` while it has live milestones; `cerrado` if every closing was confirmed and `## Cierre` is complete; else `dormido`) |
-| **planner-diario** | `## Cierre`, `cierre_pendiente` | — (read-only) |
-| **revisor-semanal / -objetivos** | `## Cierre`, `## Estado actual` | — (at most proposes a lesson) |
-| **limpieza-semanal** (weekly cleanup) | `## Estado actual`, `## Cierre`, `Meetings/` | — (leaves a proposal with evidence; when applied, whatever met its `cierra cuando:` closes without asking and the rest waits for the user's yes) |
-| **panorama** (overview) | `## Estado actual` and the notes that changed this week | a decision found in another source and not yet recorded, in its project's note |
+| **capturer** | — | creates `Projects/**/<module>.md`; regenerates `## Active tasks` |
+| **logger** | `extractModuleState` | overwrites `## Current state`, checks `## Closing [x]`, appends to `## Learnings` |
+| **archiver** | tasks/log | regenerates `## Active tasks`, changes `status` (`active` while it has live milestones; `closed` if every closing was confirmed and `## Closing` is complete; else `dormant`) |
+| **daily-planner** | `## Closing`, `closing_pending` | nothing (read-only) |
+| **weekly-reviewer / goals-reviewer** | `## Closing`, `## Current state` | nothing (at most proposes a lesson) |
+| **weekly-cleanup** | `## Current state`, `## Closing`, `Meetings/` | nothing (leaves a proposal with evidence; when applied, whatever met its `closes when:` closes without asking and the rest waits for the user's yes) |
+| **overview** | `## Current state` and the notes that changed this week | a decision found in another source and not yet recorded, in its project's note |
 
-> **Panorama** answers "how is everything going?": what is still unresolved, what happens today and what comes next. It gathers the tasks, the vault, the calendar, the meetings, open PRs and, if configured, the WhatsApp chats on a closed list. It reports; it doesn't schedule or send anything.
+> **`/overview`** answers "how is everything going?": what is still unresolved, what happens today and what comes next. It gathers the tasks, the vault, the calendar, the meetings, open PRs and, if configured, the WhatsApp chats on a closed list. It reports; it doesn't schedule or send anything.
 >
 > **One-way:** no planner skill touches `Brain/Conventions/`. Links `Projects/ → Brain/` go one direction.
 >
@@ -596,7 +594,7 @@ flowchart TB
 
 ### 10.4 The symlink and the data boundary
 
-`~/second-brain/life-planner` is a **symlink** to the planner repo so it can be browsed from Obsidian. But it's **gitignored in the vault**: the planner's data (`state/`, `plans/`, `log/`, `reviews/`) does **not** enter the vault's git — it travels via **Google Drive (rclone)**. The planner, in turn, gitignores that same data (only the planner's code goes to its own git).
+`~/second-brain/life-planner` is a **symlink** to the planner repo so it can be browsed from Obsidian. But it's **gitignored in the vault**: the planner's data (`state/`, `plans/`, `log/`, `reviews/`) does **not** enter the vault's git; it travels via **Google Drive (rclone)**. The planner, in turn, gitignores that same data (only the planner's code goes to its own git).
 
 ---
 
@@ -610,9 +608,9 @@ flowchart TB
     OBS["Obsidian (user)"] -->|"obsidian-git: every 10 min,<br/>while it is open"| VK
     OBS -.->|"symlink life-planner (gitignored)"| DK
     subgraph GIT["git → private GitHub (vault repo)"]
-      VK["Brain · People · Companies · Projects · Library · Meetings<br/>Notes · MOCs · Finanzas · _meta"]
+      VK["Brain · People · Companies · Projects · Library · Meetings<br/>Notes · MOCs · Finances · _meta"]
     end
-    subgraph DRIVE["Google Drive — rclone bisync"]
+    subgraph DRIVE["Google Drive: rclone bisync"]
       DK["planner: state/ · plans/ · log/ · reviews/"]
     end
     subgraph SEP["SEPARATE vault (another domain · own git)"]
@@ -628,7 +626,7 @@ flowchart TB
 
 | Content | vault git | Drive | separate-vault git |
 |---|:--:|:--:|:--:|
-| People, Companies, Projects (notes + state), Library, Brain, Meetings, MOCs, Finanzas | ✅ | — | — |
+| People, Companies, Projects (notes + state), Library, Brain, Meetings, MOCs, Finances | ✅ | — | — |
 | Tasks, daily plans, logs, planner reviews | — | ✅ | — |
 | Knowledge from a large, separable domain | — | — | ✅ |
 
@@ -639,27 +637,27 @@ flowchart TB
 ### 12.1 Process a recorded meeting (*Aurora* kickoff)
 
 1. The transcriber → a capture skill drops the raw note in `Inbox/<source>/` with its `kind`.
-2. Run `/procesar-inbox`. Claude reads the raw, identifies *Ana Pérez*, *Acme Corp* and *Aurora* (what's unclear it looks up in the calendar and the vault before asking).
+2. Run `/process-inbox`. Claude reads the raw, identifies *Ana Pérez*, *Acme Corp* and *Aurora* (what's unclear it looks up in the calendar and the vault before asking).
 3. For each entity: `search_notes` → if it exists, `patch_note` (merge); if not, `write_note` with template.
-4. Creates the final note `Meetings/2026-02-10 - aurora-kickoff.md` with `## TL;DR`, `## Decisiones`, `## Action items` (and `people: ["[[Ana Pérez]]"]`, `company: "[[Acme Corp]]"`, `project: "[[Aurora]]"`).
+4. Creates the final note `Meetings/2026-02-10 - aurora-kickoff.md` with `## TL;DR`, `## Decisions`, `## Action items` (and `people: ["[[Ana Pérez]]"]`, `company: "[[Acme Corp]]"`, `project: "[[Aurora]]"`).
 5. The action items are reconciled with the **planner**: one closes a task that was already there, another becomes *waiting on Ana*, and only the missing one gets created.
 6. Moves the raw to `Archive/`, commits, pushes and shows what was created/updated.
 
 ### 12.2 Capture and close a task
 
-1. `/capturar "add CSV export to Aurora's Datos module"` → the `capturador` checks it doesn't exist yet, finds the milestone (*Export for Acme Corp*, `cierra cuando: Acme opens the file without help`) and adds the task there. Since the milestone has `nota: [[aurora-datos]]`, it regenerates that note's `## Tasks activas`.
-2. `/plan-hoy` → the `planner-diario` brings the next actions of the `tengo que` (must-do) milestones plus whatever is due this week, and reads `## Cierre` of *Aurora · Datos* via the extractor to push toward the minimum.
-3. `/log "2h, done"` → the `logueador` records `log/2026-02-12.json` and **updates the vault**: rewrites `## Estado actual`, checks the `## Cierre` item and, if there was a finding, appends it to `## Aprendizajes`.
+1. `/capture "add CSV export to Aurora's Data module"` → the `capturer` checks it doesn't exist yet, finds the milestone (*Export for Acme Corp*, `closes when: Acme opens the exported file without help`) and adds the task there. Since the milestone has `note: [[aurora-data]]`, it regenerates that note's `## Active tasks`.
+2. `/plan-today` → the `daily-planner` brings the next actions of the `must` milestones plus whatever is due this week, and reads `## Closing` of *Aurora · Data* via the extractor to push toward the minimum.
+3. `/log "2h, done"` → the `logger` records `log/2026-02-12.json` and **updates the vault**: rewrites `## Current state`, checks the `## Closing` item and, if there was a finding, appends it to `## Learnings`.
 4. When done: `drive-sync.sh push` for the planner, and commit + push of the note in the vault.
 
 ### 12.3 Record a decision (ADR) and a lesson
 
-- **ADR** → `Brain/Decisions/0001-formato-de-export.md` with `## Contexto / ## Decisión ("We will…") / ## Alternativas / ## Consecuencias`. It's **immutable**: if it changes, a new ADR with `supersedes`. Linked from *Aurora*'s `decisions[]`.
+- **ADR** → `Brain/Decisions/0001-export-format.md` with `## Context / ## Decision ("We will…") / ## Alternatives / ## Consequences`. It's **immutable**: if it changes, a new ADR with `supersedes`. Linked from *Aurora*'s `decisions[]`.
 - **Lesson** → `Brain/Lessons/dont-assume-command-output.md` with *what happened → why → rule*. If recurring, its promotion to `Conventions/` gets proposed.
 
 ### 12.4 Promote a reference to `Library/`
 
-*rotor* is born at `Projects/Aurora/Referencia/Models/rotor.md` (only Aurora uses it). The day *Faro* also cites it, it's **moved** (`mv`) to `Library/Models/rotor.md`. Since `Referencia/` mirrors the structure of `Library/` and wikilinks resolve by name, **nothing breaks**: only the folder changes.
+*rotor* is born at `Projects/Aurora/Reference/Models/rotor.md` (only Aurora uses it). The day *Faro* also cites it, it's **moved** (`mv`) to `Library/Models/rotor.md`. Since `Reference/` mirrors the structure of `Library/` and wikilinks resolve by name, **nothing breaks**: only the folder changes.
 
 ---
 
@@ -670,7 +668,7 @@ flowchart TB
 - ✅ One entity = one note. **Search before creating** (title + aliases) and merge.
 - ✅ `summary` on **every** note (it's the cheap preview for the agent).
 - ✅ Relationships via **wikilink in the frontmatter**; let Dataview generate the views.
-- ✅ Start knowledge **local** (`Referencia/`) and promote it to `Library/` when reuse shows up.
+- ✅ Start knowledge **local** (`Reference/`) and promote it to `Library/` when reuse shows up.
 - ✅ Keep `Brain/Conventions/` **short** and **open the one that applies** before acting: it doesn't load itself.
 - ✅ Write a project's state **the moment it changes**, and commit and push at the end of each stretch.
 
@@ -680,8 +678,8 @@ flowchart TB
 - ❌ Put in `Library/` something only **one** project uses.
 - ❌ Leave a note that only says "this lives over there": fold it into one line in a note someone actually opens.
 - ❌ Edit an already-accepted **ADR** → create a new one with `supersedes`.
-- ❌ Write **tasks** directly into the vault → they go to the planner (`capturador`).
-- ❌ Hand-edit derived sections (`## Tasks activas`, Dataview views).
+- ❌ Write **tasks** directly into the vault → they go to the planner (`capturer`).
+- ❌ Hand-edit derived sections (`## Active tasks`, Dataview views).
 - ❌ Leave the `Inbox/` unprocessed (it's raw, empty it) or delete the source without archiving it.
 - ❌ Silently overwrite contradictory information → flag the contradiction in the note.
 
@@ -689,10 +687,10 @@ flowchart TB
 
 ## 14. Maintenance and vault hygiene
 
-- **Process what comes in** often (`/entrada`, which includes the Inbox) so raw doesn't pile up.
-- **Review `summary` and `tags`** when creating/editing — they're what makes the vault navigable and cheap.
-- **Promote** recurring lessons (`Lessons → Conventions`) and references cited by 2+ projects (`Referencia → Library`).
-- **Close project notes**: with no live milestones and `## Cierre` complete, the `archivador` marks them `cerrado`; if it wasn't completed, `dormido`.
+- **Process what comes in** often (`/intake`, which includes the Inbox) so raw doesn't pile up.
+- **Review `summary` and `tags`** when creating/editing: they're what makes the vault navigable and cheap.
+- **Promote** recurring lessons (`Lessons → Conventions`) and references cited by 2+ projects (`Reference → Library`).
+- **Close project notes**: with no live milestones and `## Closing` complete, the `archiver` marks them `closed`; if it wasn't completed, `dormant`.
 - **Run the checks** in `_meta/scripts/`: one looks for broken or ambiguous wikilinks; the other enforces the shape of the conventions (caps on size and rule length; no cases, quotes or dates) and runs as a `PostToolUse` hook whenever an agent edits one.
 - **Don't rely only on obsidian-git** for backup: with Obsidian closed it doesn't run.
 - **Keep the graphs separate:** a large, separable domain goes to its own vault, not here.
@@ -706,18 +704,18 @@ flowchart TB
 | **Entity** | A graph "noun": person, company, project, meeting. One note each. |
 | **Frontmatter** | The YAML block at the top of each note: type, relationships, summary, tags. |
 | **`summary`** | Mandatory 1-2 sentence summary: cheap preview for the agent. |
-| **Wikilink** | `[[Name]]` — a graph edge; resolves by file name, not path. |
-| **MOC** | Map of Content: index note by context (Trabajo/Estudio/Vida) or by theme (Viajes), made with Dataview. |
-| **Notebook (cuaderno)** | Own-work notes inside a module (`Projects/X/Mod/`, module prefix). |
-| **Referencia** | "What X is" knowledge used today by **a single** project (`Projects/X/Referencia/`). |
+| **Wikilink** | `[[Name]]`, a graph edge; resolves by file name, not path. |
+| **MOC** | Map of Content: index note by context (Work/Study/Life) or by theme (Trips), made with Dataview. |
+| **Notebook** | Own-work notes inside a module (`Projects/X/Mod/`, module prefix). |
+| **Reference** | "What X is" knowledge used today by **a single** project (`Projects/X/Reference/`). |
 | **Library** | "What X is" knowledge reusable by **2+** projects (`Library/`). |
 | **ADR** | Architecture Decision Record: prospective, immutable decision (`Brain/Decisions/`). |
 | **Lesson** | Retrospective postmortem (`Brain/Lessons/`): what happened → why → rule. |
-| **Milestone** | The planner's unit: a result with an end, a priority, a `cierra cuando:` and a next action. Points at a note with `nota:`. |
+| **Milestone** | The planner's unit: a result with an end, a priority, a `closes when:` and a next action. Points at a note with `note:`. |
 | **`module`** | Slug = project-note basename; glues `milestone ↔ note ↔ repo` with the planner. |
 | **Extractor** | `vault-extractor.js`: reads project state for the planner. |
 | **Vault MCP** | The MCP server that gives Claude the vault's read/write/search tools. |
 
 ---
 
-> **In one sentence:** the second brain is a flat-Markdown graph, governed by an explicit schema ([[taxonomy]]), that separates **durable knowledge** (git) from **operation** (planner/Drive), and that two agents — the human and Claude — keep alive under the contract of *one entity = one note, links that do the work, and start simple*.
+> **In one sentence:** the second brain is a flat-Markdown graph, governed by an explicit schema ([[taxonomy]]), that separates **durable knowledge** (git) from **operation** (planner/Drive), and that two agents (the human and Claude) keep alive under the contract of *one entity = one note, links that do the work, and start simple*.

@@ -1,9 +1,9 @@
 {
-  "_doc": "Repos y mails para el logueo desde git (scripts/git-day-scan.js) y el control de tareas. Va en state/repo-map.json (gitignored). La clave es el nombre de la carpeta del repo; `module`, el slug de la nota del vault.",
-  "author_emails": ["vos@example.com"],
+  "_doc": "Repos and emails for logging from git (scripts/git-day-scan.js) and for the task check. It goes in state/repo-map.json (gitignored). The key is the name of the repo's folder; `module`, the slug of the vault note.",
+  "author_emails": ["you@example.com"],
   "repos": {
-    "aurora-backend": { "task_id_template": "ad-hoc-backend-<fecha>", "module": "aurora-backend" },
-    "faro": { "task_id": "faro-lanzamiento", "module": "faro" }
+    "aurora-backend": { "task_id_template": "ad-hoc-backend-<date>", "module": "aurora-backend" },
+    "faro": { "task_id": "faro-launch", "module": "faro" }
   },
-  "default_template": "ad-hoc-<repo>-<fecha>"
+  "default_template": "ad-hoc-<repo>-<date>"
 }
