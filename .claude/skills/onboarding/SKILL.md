@@ -52,7 +52,7 @@ Todas son opcionales; ofrecelas juntas y configurá sólo las que quiera:
 
 - **WhatsApp** (con `wacli` ya vinculado): `wacli chats list --json --limit 1000` da nombre y JID (sin `--limit` muestra 50); armá `state/chats.txt` con el formato de `examples/chats.example.txt`, sólo con los chats que el usuario elige.
 - **Reuniones grabadas con Yogurt**: se detectan solas.
-- **Mail**: qué cuentas y por dónde se entra a cada una, en `## Entrada` de `state/context.md`.
+- **Mail**: qué cuentas, con su dirección, y por dónde se entra a cada una, en `## Entrada` de `state/context.md`.
 - **Vault y agentes**: `panorama` en `state/config.json`.
 
 En `state/context.md`, `## Entrada` dice qué no se guarda, `## Panorama` qué no se abre ni se cuenta, `## Reuniones` las carpetas de la app y los nombres que la transcripción escribe mal, y `## Herramientas propias`, las skills propias que hay que usar.

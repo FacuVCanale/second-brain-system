@@ -283,7 +283,7 @@ class Entrada(unittest.TestCase):
         base = json.loads(self.lote.read_text())
         for lado, i, r in (("local", "a", "aaaa1111-1"), ("drive", "b", "bbbb2222-1")):
             lote = {**base, "whatsapp": {J: {i: base["whatsapp"][J][i]}}, "reuniones": {r: base["reuniones"][r]}}
-            m = entrada.aplicar(json.loads((self.d / "entrada.json").read_text()), lote, set(), {"mail"})
+            m = entrada.aplicar(json.loads((self.d / "entrada.json").read_text()), lote, set())
             (self.d / f"entrada.json.conflict-{lado}").write_text(json.dumps(m))
         (self.d / "entrada.json").unlink()
         texto = self.juntar()
@@ -303,9 +303,10 @@ class Entrada(unittest.TestCase):
             for x, y in ((a, b), (b, a)):
                 chat = entrada.unir(x, y)["whatsapp"][J]
                 self.assertEqual((chat["desde"], chat.get("hasta")), (desde, hasta))
-        u = entrada.unir(m("01", "05", "ab", mail="05", reuniones={"r": 60}), m("01", "20", "c", mail="09", reuniones={"r": 10}))
-        self.assertEqual((set(u["whatsapp"][J]["vistos"]), u["mail"], u["reuniones"]), ({"a", "b", "c"}, "09", {"r": 60}))
-        self.assertEqual(entrada.unir(m("01", None), m("13", None, mail="20")).get("mail"), None)
+        u = entrada.unir(m("01", "05", "ab", mail={"x": "05", "y": "08"}, reuniones={"r": 60}),
+                         m("01", "20", "c", mail={"x": "09", "z": "07"}, reuniones={"r": 10}))
+        self.assertEqual((set(u["whatsapp"][J]["vistos"]), u["reuniones"]), ({"a", "b", "c"}, {"r": 60}))
+        self.assertEqual(u["mail"], {"x": "05", "y": "08", "z": "07"})
         self.assertEqual(set(entrada.unir({"inicio": "01"}, m("01", "05"))["whatsapp"]), {J})
 
     def test_lo_visto_en_otra_maquina_no_tapa_un_hueco(self):
@@ -323,7 +324,7 @@ class Entrada(unittest.TestCase):
         self.correr("juntar", "--salida", self.d / "solo.md", "--solo", "whatsapp")
         self.assertEqual(re.findall("^## (.*)", (self.d / "solo.md").read_text(), re.M), ["WhatsApp"])
         with self.assertRaises(SystemExit):
-            self.hecho("--con", "mail")
+            self.hecho("--mail", "yo@x")
         self.assertFalse(entrada.leer_marcas()["whatsapp"][J].get("hasta"))
         self.assertIn("Último lote completo: nunca", self.hecho())
         texto = self.juntar()
@@ -392,69 +393,67 @@ class Entrada(unittest.TestCase):
         self.pasan(9)
         self.assertIn("Mail: nunca", self.hecho())
         local = f"{T - timedelta(days=7):%Y-%m-%d}"
-        self.assertRegex(self.juntar(), rf"## Mail\n\n.* desde {local}")  # sin marcar, no se corre solo
-        viejo = self.lote
-        self.pasan(11)
-        self.juntar()
-        self.hecho("--con", "mail")
-        antes = entrada.leer_marcas()["mail"]
-        self.correr("hecho", viejo, "--con", "mail")
-        self.assertEqual(entrada.leer_marcas()["mail"], antes)
+        self.assertRegex(self.juntar(), rf"## Mail\n\n.*\n\n.* desde {local}")  # sin marcar, no se corre solo
+
+    # --- mail: lo lee el agente, acá sólo se recuerda hasta cuándo
 
     def mails(self):
-        """{cuenta o "": desde cuándo la pide el lote}, leído del `after:` que usa el agente."""
+        """{cuenta, o "" si es nueva: desde qué día de la prueba la pide el lote}, leído del `after:` que usa el agente."""
         seccion = self.juntar().split("## Mail\n\n")[1]
-        return {(c or ""): datetime.fromtimestamp(int(h), timezone.utc) for c, h in re.findall(r"(?:- En «(.*?)», )?desde [^(]*\(en Gmail, `after:(\d+)`\)", seccion)}
+        return {"" if c.startswith("Cualquier") else c: (int(h) - T.timestamp()) / 86400
+                for c, h in re.findall(r"^- (.*?): desde [^(]*\(en Gmail, `after:(\d+)`\)", seccion, re.M)}
+
+    def dia(self, n, *args):
+        """Lo que pide el lote del día n, y se marca con esos argumentos."""
+        self.pasan(n)
+        pedido = self.mails()
+        self.hecho(*args)
+        return pedido
 
     def test_al_dia_siguiente_sale_solo_lo_de_ese_dia(self):
         self.ms[J], self.reus = [msg("a", -3, "uno")], [reu("aaaa1111-1", -1)]
-        self.assertEqual(self.mails(), {"": T - timedelta(days=7)})
+        self.assertEqual(self.dia(0, "--mail", "Yo@x"), {"": -7})
         self.assertNotIn("ya se leyó", self.lote.with_suffix(".md").read_text())
-        self.hecho("--con", "mail")
-        self.pasan(1)
         self.ms[J].append(msg("b", 20, "dos"))
-        self.assertEqual(self.mails(), {"": T})
+        self.assertEqual(self.dia(1), {"yo@x": 0, "": -6})
         texto = self.lote.with_suffix(".md").read_text()
-        self.assertIn("Lo anterior ya se leyó", texto)
+        self.assertEqual(texto.count("Lo anterior ya se leyó"), 1)
         self.assertIn("## Reuniones\n\nnada nuevo", texto)
-        self.assertEqual([x for x in texto.splitlines() if "Ana: " in x and "(ya visto)" not in x], [x for x in texto.splitlines() if "Ana: dos" in x])
+        self.assertEqual([x[-3:] for x in texto.splitlines() if "Ana: " in x and "(ya visto)" not in x], ["dos"])
 
-    def test_una_cuenta_de_mail_que_no_abrio(self):
-        dia = lambda n: T + timedelta(days=n)  # noqa: E731
-        self.juntar()
-        self.hecho("--con", "mail")
-        for n, falto, sigue in ((1, ["Uni"], {"Uni": dia(0)}), (2, ["Uni", "Trabajo"], {"Uni": dia(0), "Trabajo": dia(1)}),
-                                (3, ["Trabajo"], {"Trabajo": dia(1)}), (4, [], {}),
-                                (5, ["Uni"], {"Uni": dia(4)}), (6, ["la uni"], {"la uni": dia(4)})):  # con otro nombre no se pierde
-            with self.subTest(n):
-                self.pasan(n)
-                self.juntar()
-                estado = self.hecho("--con", "mail", *(x for c in falto for x in ("--falto", c)))
-                self.assertEqual([x in estado for x in (f"Mail, {c}: hasta" for c in falto)], [True] * len(falto))
-                self.assertEqual(self.mails(), {"": dia(n), **sigue})
-        self.juntar()
-        antes = (self.d / "entrada.json").read_text()
-        with self.assertRaises(SystemExit):
-            self.hecho("--falto", "Uni")
-        self.assertEqual((self.d / "entrada.json").read_text(), antes)
+    def test_una_cuenta_de_mail_que_no_se_leyo_entera_sale_desde_donde_estaba(self):
+        self.dia(0, "--mail", "yo@x", "--falto", "uni@x")  # nunca se había leído: no pierde su primera semana
+        self.assertEqual(self.dia(1, "--mail", "yo@x", "--falto", "uni@x"), {"yo@x": 0, "uni@x": -7, "": -6})
+        self.assertEqual(self.dia(20, "--mail", "yo@x"), {"yo@x": 1, "uni@x": -7, "": 13})  # sin nombrarla, tampoco avanza
+        self.assertEqual(self.dia(21, "--mail", "uni@x"), {"yo@x": 20, "uni@x": -7, "": 14})
+        self.assertEqual(self.dia(22), {"yo@x": 20, "uni@x": 21, "": 15})
+        self.assertIn("Mail, uni@x: hasta", self.correr("estado"))
 
-    def test_un_lote_viejo_no_toca_lo_que_falta_del_mail(self):
+    def test_corregir_un_mail_marcado_por_error(self):
+        self.dia(0, "--mail", "yo@x", "--mail", "uni@x")
+        self.dia(1, "--mail", "yo@x", "--mail", "uni@x")
+        uno = self.lote
+        self.correr("hecho", uno, "--falto", "uni@x")
+        self.assertEqual(self.dia(2, "--mail", "yo@x", "--mail", "uni@x"), {"yo@x": 1, "uni@x": 0, "": -5})
+        self.pasan(3)
+        self.juntar()
+        self.correr("hecho", uno, "--falto", "uni@x")  # el lote del 3 pide uni desde el 2: no alcanza para cerrarla
+        self.hecho("--mail", "uni@x")
+        self.assertEqual(self.mails()["uni@x"], 0)
+
+    def test_un_lote_viejo_no_hace_retroceder_el_mail(self):
         self.juntar()
         viejo = self.lote
-        self.pasan(1)
-        self.juntar()
-        self.hecho("--con", "mail", "--falto", "Uni")
-        antes = entrada.leer_marcas()
-        self.correr("hecho", viejo, "--con", "mail")
-        self.assertEqual(entrada.leer_marcas()["mail_falta"], antes["mail_falta"])
+        self.dia(1, "--mail", "yo@x")
+        self.correr("hecho", viejo, "--mail", "yo@x")
+        self.assertEqual(self.mails()["yo@x"], 1)
 
-    def test_unir_lo_que_falta_del_mail(self):
-        a, b = {"inicio": "01", "mail": "05", "mail_falta": {"Uni": "03"}}, {"inicio": "01", "mail": "09", "mail_falta": {"Uni": "04", "X": "09"}}
-        for x, y in ((a, b), (b, a)):
-            self.assertEqual(entrada.unir(x, y)["mail_falta"], {"Uni": "03", "X": "09"})
-        lejos = {"inicio": "13", "mail": "20", "mail_falta": {"X": "15"}}  # entre 05 y 13 nadie leyó: vale hasta 05
-        self.assertEqual(entrada.unir(a, lejos)["mail_falta"], {"Uni": "03", "X": "05"})
-        self.assertNotIn("mail_falta", entrada.unir({"inicio": "01"}, lejos))
+    def test_sin_marcar_ninguna_no_pierde_la_primera_semana_y_acepta_la_memoria_vieja(self):
+        self.assertEqual(self.dia(0), {"": -7})
+        self.assertEqual(self.dia(9), {"": -7})
+        m = json.loads((self.d / "entrada.json").read_text())
+        (self.d / "entrada.json").write_text(json.dumps({**m, "mail": m["inicio"]}))
+        self.assertEqual(self.mails(), {"": -7})
 
 
 class Wacli(unittest.TestCase):

@@ -72,7 +72,7 @@ Cada fuente es opcional, y la que no tenés se saltea:
 |---|---|
 | Reuniones grabadas | la app [Yogurt](https://yogurt.so), en una Mac con Apple Silicon |
 | WhatsApp | [`wacli`](https://github.com/openclaw/wacli) y una lista de los chats que puede leer |
-| Calendario y mail | sus conectores de Claude |
+| Calendario y mail | sus conectores de Claude; el mail, también desde Chrome |
 | Lo que anotás al pasar | nada |
 
 Para sumar otra fuente, escribí un lector en `input/` y registralo en `input/entrada.py`.
@@ -116,7 +116,7 @@ Las skills, los hooks y los chequeos que hacen esto vienen en el repo, y `/onboa
 
 - **No están en este repo.** Los datos del planner están ignorados por git, y tu vault va en un repo privado tuyo.
 - **Son texto plano.** Se abren en cualquier editor, y ninguna empresa los puede discontinuar. El vault es Markdown con historial de git. El planner es Markdown y JSON en tu máquina, sin copia hasta que prendas el [sync con Google Drive](docs/SYNC.md), que es opcional.
-- **Vos elegís qué se lee.** Los chats se leen sólo de una lista que escribís vos. El mail, si lo conectás, se lee entero desde la última vez. Con `setup.py agente`, el conector de Gmail no puede mandar ni borrar desde la terminal ni desde el editor.
+- **Vos elegís qué se lee.** Los chats se leen sólo de una lista que escribís vos. Del mail, si lo conectás, se revisa todo lo que llegó desde la última vez. Con `setup.py agente`, el conector de Gmail no puede mandar ni borrar desde la terminal ni desde el editor.
 - **La IA sí los lee.** Lo que el agente abre le llega al proveedor del modelo que uses, como cualquier conversación con él.
 
 ## Qué hay en este repo

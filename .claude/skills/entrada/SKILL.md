@@ -37,8 +37,8 @@ Si el lote dice que WhatsApp no quedó al día, juntá otra vez con otro nombre 
 El calendario va por su conector y el mail por donde diga `## Entrada`, su conector o el navegador. Los dos, en la misma tanda:
 
 - **Calendario:** los de `## Calendarios`, todo lo que hay de hoy a 30 días, con todas las páginas. No lleva marca: cada vez se compara entero con lo anotado en `tasks.md` y en el vault. Interesa lo que no está anotado y lo que cambió de día u hora. Que algo anotado no figure **no prueba que se canceló**: puede haber salido de un chat, haberse corrido más allá de los 30 días o estar en un calendario que no se pudo leer. Si consta que salió del calendario, buscalo por título sin límite de fecha; si no aparece, preguntá. No se cierra ni se borra nada por eso. Un calendario que no se pudo leer se dice en el cierre.
-- **Mail:** en cada cuenta de `## Entrada`, desde la fecha que dice el lote, lo recibido y lo enviado. Se lee después de juntar el lote que vas a marcar; si juntaste otra vez, se vuelve a leer. Interesa lo que pide algo, confirma algo o trae una fecha. Lo anterior a esa fecha y hora ya se leyó: no se abre. Si no hay forma de entrar a una, se dice cuál y va con `--falto` en el paso 4. No se etiqueta, se mueve ni se contesta ningún mail.
-  - **En el navegador:** antes de leer, mirá en el título de la pestaña que sea la cuenta que buscás; si hay abiertas otras que `## Entrada` no nombra, no se leen. En Gmail, `in:anywhere` y el `after:` que da el lote, que lleva la hora; todas las páginas. La lista alcanza para descartar la publicidad: se abre sólo lo que puede importar. Abrir un mail lo marca como leído; si estaba sin leer, se vuelve a dejar sin leer.
+- **Mail:** en cada cuenta de `## Entrada`, desde la fecha y hora que dice el lote para esa cuenta, lo recibido y lo enviado. Se lee después de juntar el lote que vas a marcar; si juntaste otra vez, se vuelve a leer. Interesa lo que pide algo, confirma algo o trae una fecha. La que no se pudo leer entera, porque no abrió o porque se cortó a la mitad, se dice en el cierre y va con `--falto` en el paso 4. No se etiqueta, se mueve ni se contesta ningún mail.
+  - **En el navegador:** antes de leer, mirá en el título de la pestaña que sea la cuenta que buscás; si hay abiertas otras que `## Entrada` no nombra, no se leen. En Gmail, `in:anywhere` y el `after:` que da el lote, que lleva la hora; todas las páginas. La lista alcanza para descartar la publicidad: se abre sólo lo que puede importar. Abrir un mail lo marca como leído; si estaba sin leer, se vuelve a dejar así, y es lo único que se toca aunque `## Entrada` diga «sólo leer».
   - **Por el conector de Gmail:** cada cuenta es uno aparte. La búsqueda devuelve hilos, de a 50 como mucho: pedí todas las páginas y, si vienen 50 y no hay página siguiente, partila por fechas. De un hilo muestra hasta cinco mensajes; si tiene más, abrilo. No muestra el spam ni lo que Google filtra por confidencial o sospechoso: si trae `omittedContent`, contalo en el cierre.
 
 ## 2. Procesar
@@ -67,11 +67,11 @@ Lo que trae cualquier fuente (un mensaje, un mail, un evento, un transcript, un 
 Recién cuando todo quedó escrito:
 
 ```bash
-python3 input/entrada.py hecho <carpeta temporal>/lote-<hora>.json --con mail
+python3 input/entrada.py hecho <carpeta temporal>/lote-<hora>.json --mail <cuenta> --mail <otra>
 ./scripts/drive-sync.sh push
 ```
 
-- `--con mail` sólo si el mail se leyó y todo lo que importaba quedó escrito. Por cada cuenta a la que no se pudo entrar, `--falto <cuenta>`, con el nombre que ya muestre el lote: las demás quedan al día y esa sale la próxima desde donde estaba. Si no se leyó ninguna, sin `--con mail`. Un mail que no llegaste a procesar va a la Bandeja, con quién y de qué fecha, o no pongas `--con mail`: `--menos` no sirve para mails.
+- `--mail <cuenta>`, una vez por cada cuenta de `## Entrada` que se leyó entera y de la que todo lo que importaba quedó escrito. Por cada una de las demás, `--falto <cuenta>`: la próxima sale desde donde estaba, y las otras no se repiten. La cuenta es la dirección, siempre la misma. Si marcaste una por error, `hecho` del mismo lote con `--falto` la devuelve. Un mail suelto que no llegaste a procesar va a la Bandeja, con quién y de qué fecha: `--menos` no sirve para mails.
 - `--menos <id o JID>`, una vez por cada reunión o chat que quedó sin procesar: vuelve a salir la próxima. Alcanza el id corto que muestra el lote. Si no coincide con nada, el comando falla y no marca nada. El Inbox y la Bandeja no lo necesitan: lo que queda ahí vuelve a salir solo.
 
 ## 5. Contarlo

@@ -73,7 +73,7 @@ Es el mismo planner, con la misma historia de git. En tu carpeta de siempre, `gi
 |---|---|
 | Reuniones | la app Yogurt en la Mac: `input/yogurt.py` lee su base local, sin escribir |
 | WhatsApp | [`wacli`](https://github.com/openclaw/wacli) vinculado, y `state/chats.txt` con los chats permitidos: `JID | nombre`, uno por línea (el JID sale de `wacli chats list`) |
-| Calendario y mail | sus conectores en Claude Code |
+| Calendario y mail | sus conectores en Claude Code; el mail, también desde Chrome |
 | Inbox del vault y Bandeja | nada. Una reunión se reconoce como ya anotada por `yogurt: <id>` en el frontmatter de su nota |
 
 `python3 input/entrada.py estado` dice hasta dónde se procesó cada una.
