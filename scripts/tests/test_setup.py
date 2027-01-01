@@ -869,12 +869,14 @@ class Agente(Base):
         self.assertEqual(len(json.loads(self.ajustes.read_text())["hooks"]["Stop"]), 1)
 
     def test_el_conector_de_gmail_no_manda_ni_borra(self):
-        # las 30 que publica gmailmcp.googleapis.com (1/1/2027); la segunda cuenta llega con unas letras atrás
+        # las 30 que publica gmailmcp.googleapis.com y las 3 que se ven recién con una cuenta (1/1/2027): delete_* y download_*.
+        # La segunda cuenta llega con unas letras atrás.
         quedan = ("create_draft list_drafts get_draft get_thread get_message search_threads unlabel_thread "
-                  "list_labels update_message_labels unlabel_message create_label list_filters").split()
+                  "list_labels update_message_labels unlabel_message create_label list_filters download_gmail_attachment").split()
         salen = ("send_message reply forward trash_thread untrash_thread mark_thread_spam unmark_thread_spam trash_message "
                  "untrash_message mark_message_spam unmark_message_spam create_filter "
-                 "apply_sensitive_thread_label apply_sensitive_message_label label_thread label_message update_label update_draft").split()
+                 "apply_sensitive_thread_label apply_sensitive_message_label label_thread label_message update_label update_draft "
+                 "delete_draft delete_label").split()
         self.correr("agente")
         reglas = json.loads(self.ajustes.read_text())["permissions"]["deny"]
         for cuenta in ("claude_ai_Gmail", "claude_ai_Gmail_1a2b3c4d"):

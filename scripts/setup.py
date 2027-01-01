@@ -40,7 +40,7 @@ MARCA = "<!-- second-brain-system -->"
 # El asterisco de «Gmail*» es por las otras cuentas: cada una llega como un conector más, «Gmail» y unas letras. Un filtro sigue escondiendo mails después de la sesión.
 # «sensitive» es apply_sensitive_*_label, que sólo pone papelera o spam. label_* no descarta esas dos, y etiqueta también lo que
 # llegue después al hilo; para etiquetar queda update_message_labels. update_label y update_draft cambian lo que el usuario ya tenía.
-MAIL = tuple(f"mcp__claude_ai_Gmail*__{x}" for x in ("*send*", "*reply*", "*forward*", "*create_filter*", "*trash*", "*spam*", "*sensitive*", "label_*", "update_label", "update_draft"))
+MAIL = tuple(f"mcp__claude_ai_Gmail*__{x}" for x in ("*send*", "*reply*", "*forward*", "*create_filter*", "*delete*", "*trash*", "*spam*", "*sensitive*", "label_*", "update_label", "update_draft"))
 MCP = ("npx", "-y", "@bitbonsai/mcpvault@latest")
 
 PRIMER_COMMIT = tuple(("git", "-C", str(VAULT), *a) for a in (("init",), ("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "-A", "."), ("commit", "-m", "Vault inicial")))
