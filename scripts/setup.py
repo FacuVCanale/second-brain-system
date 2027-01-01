@@ -161,7 +161,7 @@ def git_del_vault():
     anda = correr("git", "--version")[0] and bool(raiz or not hay(VAULT / ".git"))
     guardo = bool(raiz and correr(*g, "log", "-1", "--format=%h", "--", ".")[1])
     if raiz and not guardo and not mismo(raiz, VAULT):
-        if mismo(raiz, CASA) or correr("git", "-C", raiz, "check-ignore", "-q", str(VAULT.resolve()))[0]:
+        if mismo(raiz, CASA) or correr("git", "-C", raiz, "check-ignore", "-q", str(VAULT.resolve() / "_meta/taxonomy.md"))[0]:
             raiz = ""
     return anda, raiz, guardo
 
@@ -284,11 +284,21 @@ def mcp_puesto():
         for nombre, s in servidores.items())
 
 
+def la_pone(s):
+    """Si `setup.py agente` puede enlazar esa skill: no hay nada con ese nombre, o es un enlace de este repo antes de moverlo."""
+    enlace = CLAUDE / "skills" / s
+    return roto(enlace) and os.readlink(enlace).endswith(f".claude/skills/{s}") or not (enlace.exists() or enlace.is_symlink())
+
+
 def agente():
     falta = "python3 scripts/setup.py agente"
     sin = [s for s in SKILLS if not (CLAUDE / "skills" / s / "SKILL.md").exists()]
     ajenas = [s for s in SKILLS if s not in sin and (CLAUDE / "skills" / s).resolve() != (REPO / ".claude/skills" / s).resolve()]
-    if sin or not ajenas:
+    estorban = [str(CLAUDE / "skills" / s) for s in sin if not la_pone(s)]
+    if estorban:
+        yield NO, "hay algo que no es una skill donde van las de este repo", f"mové o borrá {', '.join(estorban)}, y después: {falta}"
+        sin = [s for s in sin if la_pone(s)]
+    if sin or not (ajenas or estorban):
         yield SI if not sin else NO, "las skills, desde cualquier carpeta", f"faltan {', '.join(sin)}: {falta}"
     if ajenas:
         yield INFO, f"skills que no son las de este repo: {', '.join(ajenas)}", f"ya tenías otras con ese nombre en {CLAUDE / 'skills'}; las de acá andan con Claude Code abierto en {REPO}"
@@ -469,14 +479,13 @@ def poner_skills(seco):
         enlace, origen = destino / s, REPO / ".claude/skills" / s
         if enlace.exists() and enlace.resolve() == origen.resolve():
             continue
-        movida = roto(enlace) and os.readlink(enlace).endswith(f".claude/skills/{s}")
-        if (enlace.exists() or enlace.is_symlink()) and not movida:
+        if not la_pone(s):
             print(f"  skills: ya tenés otra «{s}» en {enlace}; no la toco")
             continue
         print(f"  + skill {s} → {origen}")
         if not seco:
             destino.mkdir(parents=True, exist_ok=True)
-            if movida:
+            if enlace.is_symlink():
                 enlace.unlink()
             enlace.symlink_to(origen, target_is_directory=True)
 

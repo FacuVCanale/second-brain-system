@@ -254,6 +254,31 @@ class Vault(Base):
                     subprocess.run(c, shell=True, capture_output=True)
                 self.assertEqual(self.git("rev-parse", "--show-toplevel"), str(notas / "vault"))
 
+    def test_un_repo_de_afuera_que_ignora_lo_de_adentro(self):
+        notas = self.casa / "notas"
+        (notas / "vault").mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(notas)], check=True)
+        (notas / ".gitignore").write_text("vault/*\n")
+        self.vault.symlink_to(notas / "vault")
+        (self.vault / "a.md").write_text("x")
+        self.correr("vault")
+        self.assertTrue([c for m, _, c in self.s.vault() if m == self.s.NO and "init" in c])
+        self.assertFalse([c for _, _, c in self.s.vault() if "la copia es la de ese repo" in c])
+
+    def test_algo_que_no_es_una_skill_en_el_lugar_de_una(self):
+        skills = self.s.CLAUDE / "skills"
+        skills.mkdir(parents=True)
+        (skills / "panorama").symlink_to(self.casa / "disco/que-no-esta")
+        (skills / "entrada").mkdir()
+        self.correr("vault")
+        self.correr("agente")
+        self.assertTrue((skills / "panorama").is_symlink())
+        falta = [(que, c) for m, que, c in self.s.agente() if m == self.s.NO]
+        self.assertEqual(len(falta), 1, falta)
+        self.assertFalse([que for m, que, _ in self.s.agente() if m == self.s.SI and "skills" in que])
+        for s in ("panorama", "entrada"):
+            self.assertIn(str(skills / s), falta[0][1])
+
     def test_la_casa_en_git_que_ya_guarda_el_vault(self):
         self.vault.mkdir()
         (self.vault / "a.md").write_text("x")

@@ -264,10 +264,94 @@ class DejaCerrar(Base):
         self.lineas.append({"type": "user", "timestamp": iso(self.ahora - hace), "entrypoint": "cli", "message": {"content":
             f"<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>{llamada}</tool-use-id>\n<status>{estado}</status>\n</task-notification>"}})
 
-    def otra_sesion(self):
-        """`/clear`: un transcript nuevo; lo de fondo sigue."""
-        self.transcript = self.transcript.with_name("def.jsonl")
-        self.lineas = [self.usuario("otra cosa")]
+    def otra_sesion(self, nombre="def", de=""):
+        """Un transcript nuevo; lo de fondo sigue. Con `/clear`, los primeros renglones nombran a la de antes (`de`)."""
+        if de:
+            self.transcript.write_text("".join(json.dumps(x) + "\n" for x in self.lineas))
+        self.transcript = self.transcript.with_name(f"{nombre}.jsonl")
+        self.lineas = [self.usuario("otra cosa"), *({"type": "attachment", "sessionId": nombre, "session_id": x} for x in (nombre, de) if de)]
+
+    def test_lo_que_un_subagente_lanzo_despues_del_ultimo_cierre_de_la_sesion_vieja(self):
+        self.assertIsNone(self.cerrar(background_tasks=[{"id": "a1", "type": "subagent", "status": "running"}]))
+        self.de_un_subagente("gh pr checks 3 --watch && gh pr merge 3")
+        self.otra_sesion(de="abc")
+        self.assertIsNone(self.cerrar(background_tasks=[{"id": "a1", "type": "subagent", "status": "running"}]))
+        self.de_un_subagente(corta=json.dumps({"type": "user", "isSidechain": True, "timestamp": iso(self.ahora), "message": {
+            "content": [{"type": "tool_result", "tool_use_id": "t0", "content": "ok"}]}}) + "\n")
+        self.assertIn("aurora (pr merge)", self.cerrar())
+        self.assertIsNone(self.cerrar())
+
+    def test_lo_que_quedo_sin_avisar_antes_de_un_clear(self):
+        servidor = [{"id": "b9", "type": "shell", "status": "running", "command": "npm run dev"}]
+        self.bash("git push")
+        self.assertIsNone(self.cerrar(background_tasks=servidor))
+        self.bash("gh pr merge 3 -R acme/faro")  # y un Esc: ese turno no cerró
+        self.otra_sesion(de="abc")
+        self.otra_sesion("ghi", de="def")  # dos seguidos
+        dice = self.cerrar(background_tasks=servidor)
+        self.assertIn("aurora (push)", dice)
+        self.assertIn("faro (pr merge)", dice)
+        self.assertIsNone(self.cerrar())
+        self.transcript = self.transcript.with_name("abc.jsonl")  # si la retoma, no lo repite
+        self.lineas = [json.loads(x) for x in self.transcript.read_text().splitlines()]
+        self.assertIsNone(self.cerrar())
+
+    def test_lo_que_la_sesion_vieja_ya_habia_anotado(self):
+        self.tool("mcp__gmail__get_thread", hace=100, id="1")
+        for paso in (lambda: self.tool("Write", hace=90, file_path=str(self.vault / "People/Ana.md")),
+                     lambda: self.bash(f"cd {self.vault} && git commit -m x", hace=80)):
+            paso()
+        (self.vault / "People").mkdir()
+        (self.vault / "People/Ana.md").write_text("x")
+        self.git(self.vault, "add", "-A")
+        self.git(self.vault, "commit", "-qm", "x", hace=80)
+        self.otra_sesion(de="abc")
+        self.assertIsNone(self.cerrar())
+
+    def test_la_sesion_vieja_en_otra_carpeta(self):
+        self.transcript = self.transcript.parent / "uno/abc.jsonl"
+        self.transcript.parent.mkdir()
+        (self.transcript.parents[1] / "dos").mkdir()
+        self.bash("gh pr merge 3")
+        self.otra_sesion(de="abc")
+        self.transcript = self.transcript.parents[1] / "dos/def.jsonl"
+        self.assertIsNotNone(self.cerrar())
+
+    def test_lo_chico_avisa_cada_dos_horas_tambien_con_un_clear_en_el_medio(self):
+        self.bash("git push", hace=5)
+        self.assertIsNotNone(self.cerrar())
+        self.otra_sesion(de="abc")
+        self.bash("git push")
+        self.assertIsNone(self.cerrar())
+
+    def test_la_sesion_de_otro_agente_no_le_deja_nada_a_la_que_sigue(self):
+        self.lineas = [self.usuario("Leé /tmp/brief.md")]
+        self.bash("gh pr merge 3")
+        self.assertIsNone(self.cerrar())
+        self.otra_sesion(de="abc")
+        self.assertIsNone(self.cerrar())
+
+    def test_una_sesion_que_se_nombra_a_si_misma_en_ronda(self):
+        self.lineas.append({"type": "attachment", "session_id": "def"})
+        self.otra_sesion(de="abc")
+        self.bash("gh pr merge 3")
+        self.assertIsNotNone(self.cerrar())
+
+    def test_lo_que_dice_un_comando_no_es_la_sesion_de_antes(self):
+        self.bash("gh pr merge 3")
+        self.otra_sesion(de="abc")
+        self.lineas[-1] = {"type": "user", "message": {"content": '"session_id":"abc"'}, "toolUseResult": {"session_id": "abc"}}
+        self.assertIsNone(self.cerrar())
+        for raro in ("no-existe", "../abc", "*", 3, None):
+            self.otra_sesion(de=raro)
+            self.assertIsNone(self.cerrar())
+            (self.estado / "def.json").unlink()
+
+    def test_el_merge_y_despues_algo_que_no_termina(self):
+        self.bash("gh pr merge 3 && npm run dev", hace=4 * 3600)
+        sigue = [{"id": "b1", "type": "shell", "status": "running", "command": "gh pr merge 3 && npm run dev"}]
+        self.assertIsNotNone(self.cerrar(background_tasks=sigue))
+        self.assertIsNone(self.cerrar(background_tasks=sigue))
 
     def test_un_merge_de_fondo_que_termina_despues_de_un_clear(self):
         de_antes, lineas = self.transcript, self.lineas
@@ -762,6 +846,10 @@ class Trabajo(Base):
             "op run --env-file x -- gh pr merge 3 -R acme/faro": [("faro", "pr merge", True)],
             "gh pr merge 3 --disable-auto": [],
             "gh api -X PUT repos/:owner/:repo/pulls/3/merge": [("aurora", "pr merge", True)],
+            "GH_REPO=acme/Faro gh pr merge 3; gh pr merge 4": [("faro", "pr merge", True), ("aurora", "pr merge", True)],
+            "export GH_REPO=github.com/acme/faro; gh pr merge 3; gh pr merge 4 -R acme/rotor": [("faro", "pr merge", True), ("rotor", "pr merge", True)],
+            "GH_REPO=$NO_SE gh pr merge 3": [("aurora", "pr merge", True)],
+            "GH_REPO=acme/faro gh api -X PUT repos/{owner}/{repo}/pulls/3/merge": [("faro", "pr merge", True)],
             "R=$(gh repo view --json nameWithOwner -q .nameWithOwner); gh pr merge 3 -R $R; gh pr merge 3 --repo=${R}": [("aurora", "pr merge", True)] * 2,
             "R=$(gh repo view --json nameWithOwner -q .nameWithOwner); gh api -X PUT repos/$R/pulls/3/merge": [("aurora", "pr merge", True)],
             "N=3; gh api --method=PUT /repos/{owner}/{repo}/pulls/$N/merge": [("aurora", "pr merge", True)],
