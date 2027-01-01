@@ -31,30 +31,40 @@ El sync es opcional. Con `"drive": false` en `state/config.json` (así viene el 
 - **Mac:** `brew install rclone`
 - **Linux:** `curl https://rclone.org/install.sh | sudo bash`
 
-### 2. Conectar tu Google Drive (una vez, OAuth)
+### 2. Conectar tu Google Drive (una vez)
 
-Corré en una terminal:
+**Primero, tu clave.** rclone trae una compartida entre todos sus usuarios, y [desde el 1/4/2027 queda muy limitada](https://forum.rclone.org/t/google-drive-and-google-photos-users-action-required/54005/28). La tuya es gratis y se crea con [los pasos de rclone](https://rclone.org/drive/#making-your-own-client-id). No te saltees «Publish app»: sin eso, el permiso vence a la semana. Al final te da un client ID y un client secret.
 
+**Después, la conexión**, con esos dos valores:
+
+```bash
+rclone config create gdrive drive client_id "TU_ID" client_secret "TU_SECRETO"
 ```
-rclone config create gdrive drive
+
+Abre el navegador: entrá con tu cuenta de Google y aceptá. Google avisa que la app no está verificada; es la que acabás de crear, así que podés seguir. Queda un remote llamado `gdrive`: `rclone listremotes` tiene que mostrar `gdrive:`.
+
+Si ya lo tenías conectado con la clave compartida, no hace falta empezar de nuevo:
+
+```bash
+rclone config update gdrive client_id "TU_ID" client_secret "TU_SECRETO" scope drive
 ```
 
-Esto abre el navegador → logueás con tu cuenta de Google → "Allow" → listo. Queda un remote llamado `gdrive`. Verificá con `rclone listremotes` (tiene que aparecer `gdrive:`).
-
-> Si la terminal no puede abrir navegador (server headless), usá `rclone authorize "drive"` en una máquina con navegador y pegá el token. Ver https://rclone.org/drive/.
+> Si la terminal no puede abrir un navegador (un servidor), corré `rclone authorize "drive" "TU_ID" "TU_SECRETO"` en una máquina que sí y pegá el token. Ver https://rclone.org/drive/.
 
 ### 3. Primer `resync` (sembrar el baseline)
 
 La **primera corrida en cada máquina** es `resync`: bisync no tiene baseline todavía y lo necesita para saber qué cambió después. El `resync` hace **union sin borrar** (junta lo de ambos lados) y, en conflicto, gana el más nuevo.
 
-```powershell
-# Windows
-.\scripts\drive-sync.ps1 resync
-```
+En Mac y Linux:
+
 ```bash
-# Mac / Linux
-chmod +x scripts/drive-sync.sh
 ./scripts/drive-sync.sh resync
+```
+
+En Windows:
+
+```powershell
+.\scripts\drive-sync.ps1 resync
 ```
 
 Reconcilia `state/ plans/ log/ reviews/` con `gdrive:life-planner/`. La primera vez crea las carpetas. Después de esto, el uso diario es `pull`/`push` (ver más abajo).
@@ -64,8 +74,8 @@ Reconcilia `state/ plans/ log/ reviews/` con `gdrive:life-planner/`. La primera 
 1. Cloná **este** repo. No cargues datos con `/onboarding`, no corras `/entrada` ni copies los ejemplos antes del `resync`: gana el archivo más nuevo, y uno recién creado le ganaría a tus datos.
 2. Instalá rclone (`brew install rclone`).
 3. Conectá el mismo Drive. Dos opciones:
-   - **Re-autenticar:** `rclone config create gdrive drive` (mismo flujo OAuth).
-   - **Copiar la config** desde la otra PC: copiá el archivo que imprime `rclone config file` (en Windows suele ser `%APPDATA%\rclone\rclone.conf`) al equivalente en la Mac (`~/.config/rclone/rclone.conf`). Así no re-autenticás.
+   - **Conectar de nuevo:** el mismo `rclone config create` del paso 2, con el mismo client ID y client secret.
+   - **Copiar la config** desde la otra PC: copiá el archivo que imprime `rclone config file` (en Windows suele ser `%APPDATA%\rclone\rclone.conf`) al equivalente en la Mac (`~/.config/rclone/rclone.conf`). Así no hay que volver a entrar con tu cuenta.
 4. Sembrá el baseline de **esta** máquina (cada device necesita su propio `resync` la primera vez):
    ```bash
    ./scripts/drive-sync.sh resync
@@ -80,11 +90,7 @@ La data se sincroniza on-demand, no en tiempo real. Con bisync, `pull` y `push` 
 - **`pull` al empezar** a laburar (traés lo último del Drive y subís lo pendiente).
 - **`push` al terminar** (subís lo que cambiaste y bajás lo que haya).
 
-```powershell
-.\scripts\drive-sync.ps1 pull     # arranco
-# ... trabajo, /plan-hoy, /log, etc. ...
-.\scripts\drive-sync.ps1 push     # cierro
-```
+En Mac y Linux son `./scripts/drive-sync.sh pull` y `./scripts/drive-sync.sh push`; en Windows, `.\scripts\drive-sync.ps1 pull` y `.\scripts\drive-sync.ps1 push`.
 
 Como usás una PC por vez (no las dos en paralelo) y bisync ya no pisa lo nuevo, el orden importa mucho menos que antes. Igual conviene `pull` al empezar para arrancar con lo último.
 
@@ -136,10 +142,10 @@ Si el vault lo armaste por tu cuenta, agregá `/life-planner` a su `.gitignore`,
 
 - **Windows: "script is not digitally signed / execution policy"** → corré el script con bypass puntual: `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\drive-sync.ps1 push`. O habilitá scripts para tu usuario una vez: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 - **`rclone: command not found`** → no quedó en el PATH. Reabrí la terminal o revisá la instalación.
-- **`No existe el remote 'gdrive:'`** → corré `rclone config create gdrive drive` (paso 2).
-- **OAuth no abre navegador** → `rclone authorize "drive"` en otra máquina y pegá el token; ver https://rclone.org/drive/.
+- **`No existe el remote 'gdrive:'`** → falta conectar Drive (paso 2).
+- **No se abre el navegador** → `rclone authorize "drive" "TU_ID" "TU_SECRETO"` en otra máquina y pegá el token; ver https://rclone.org/drive/.
 - **Mac: `permission denied`** → `chmod +x scripts/drive-sync.sh`.
 - **Recuperar algo pisado** → buscá en `.backups/<fecha>/` (Drive) o `.drive-backups/<fecha>/` (local).
 - **`cannot find prior Path1 or Path2 listings`** → no hay baseline en esta máquina (primera vez o se corrompió). Corré `resync`.
 - **Quedaron archivos `.conflict-local` / `.conflict-drive`** → hubo un conflicto sin resolver. Listalos con `drive-sync.sh conflicts`, mergealos en el archivo base, borrá los `.conflict-*` y `push`.
-- **`Error 403: ... rateLimitExceeded` / quota del API de Drive** → rclone usa por default un `client_id` de Google compartido y muy rate-limiteado. Los scripts ya traen `--tpslimit 10` para aflojar; si igual molesta seguido, creá tu propio `client_id` (gratis): https://rclone.org/drive/#making-your-own-client-id y agregalo al remote con `rclone config`.
+- **`Error 403: ... rateLimitExceeded` / quota del API de Drive** → casi siempre es la clave compartida de rclone: poné la tuya, como dice el paso 2. Los scripts ya van despacio (`--tpslimit 10`).

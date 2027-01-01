@@ -95,6 +95,18 @@ def brew(formula):
     return f"brew install {formula}" if MAC else "con el gestor de paquetes de tu sistema"
 
 
+def claude():
+    """Cómo se lo llama: su instalador lo deja en ~/.local/bin, donde la terminal de una Mac nueva no busca."""
+    suelto = CASA / ".local/bin/claude"
+    return "claude" if shutil.which("claude") else str(suelto) if suelto.exists() else None
+
+
+def al_path():
+    perfil = {"zsh": "~/.zshrc", "bash": "~/.bash_profile" if MAC else "~/.bashrc"}.get(Path(os.environ.get("SHELL", "")).name)
+    return "corré esto y abrí otra terminal: " + f"""echo 'export PATH="$HOME/.local/bin:$PATH"' >> {perfil}""" if perfil else \
+        "sumá ~/.local/bin al PATH"
+
+
 def identidad():
     """Sin esto git firma con un mail inventado, o no commitea. Se mira desde el vault: este repo puede tener otra."""
     donde = str(VAULT if VAULT.is_dir() else CASA)
@@ -108,14 +120,15 @@ def base():
 
     hay_git = correr("git", "--version")[0]
     yield (SI if hay_git and identidad() else NO, "git, con tu nombre y tu mail",
-           'git config --global user.name "…" y git config --global user.email "…"' if hay_git else
+           'git config --global user.name "Tu nombre" && git config --global user.email "tu@mail.com"' if hay_git else
            "xcode-select --install" if MAC else brew("git"))
     yield SI if version("node", [18]) else NO, "Node 18 o más", brew("node")
     yield SI if sys.version_info >= (3, 9) else NO, "Python 3.9 o más", brew("python")
-    yield SI if shutil.which("claude") else NO, "Claude Code", "curl -fsSL https://claude.ai/install.sh | bash"
+    yield (SI if claude() == "claude" else NO, "Claude Code",
+           f"está, pero la terminal no lo encuentra; {al_path()}" if claude() else "curl -fsSL https://claude.ai/install.sh | bash")
     hay_gh = shutil.which("gh")
     yield (SI if hay_gh and correr("gh", "auth", "status")[0] else OPCIONAL, "gh, con tu cuenta de GitHub",
-           "gh auth login" if hay_gh else f"{brew('gh')} y después gh auth login")
+           "gh auth login" if hay_gh else f"{brew('gh')} && gh auth login" if MAC else f"{brew('gh')}, y después gh auth login")
 
 
 def sin_ignorar(*lineas):
@@ -157,7 +170,7 @@ def vault():
         sueltas = [f":(glob){'' if '/' in c else '**/'}{c}" for c in sin_ignorar(*CLAVES)]
         claves = correr(*g, "ls-files", "--others", "--exclude-standard", "--", *sueltas)[1] if sueltas else ""
         if claves:
-            yield NO, f"archivos que suelen guardar claves, por entrar al historial ({len(claves.splitlines())})", "python3 scripts/setup.py vault los deja afuera"
+            yield NO, f"archivos que suelen guardar claves, por entrar al historial ({len(claves.splitlines())})", "para dejarlos afuera: python3 scripts/setup.py vault"
         elif cambios:
             yield NO, f"guardar en git lo nuevo del vault ({cambios})", f"{shlex.join((*g, 'add', '-A', '.'))} && {shlex.join((*g, 'commit', '-m', 'Mi vault'))}"
         otros = sorted({p.parent.name for n in ("*/.git", "*/*/.git") for p in VAULT.resolve().glob(n)
@@ -287,7 +300,7 @@ def fuentes():
         carpetas = (os.environ.get("WACLI_STORE_DIR"), CASA / ".wacli", CASA / ".local/state/wacli")
         ok, texto = correr("wacli", "auth", "status", "--json") if any(c and Path(c).exists() for c in carpetas) else (False, "")
         vinculado = ok and '"authenticated":true' in texto.replace(" ", "")
-        yield SI if vinculado else NO, "WhatsApp: teléfono vinculado", "wacli auth, y escanear el QR con el teléfono"
+        yield SI if vinculado else NO, "WhatsApp: teléfono vinculado", "escaneá con el teléfono el QR que muestra: wacli auth"
         chats = REPO / "state/chats.txt"
         lineas = chats.read_text(encoding="utf-8").splitlines() if chats.exists() else []
         hay = any(x.strip() and not x.startswith("#") for x in lineas)
@@ -469,13 +482,13 @@ def poner_hooks(seco):
 def poner_mcp(seco):
     if mcp_puesto():
         return 0
-    cmd = ("claude", "mcp", "add", "--scope", "user", "second-brain", "--", *MCP, str(VAULT))
+    cmd = (claude() or "claude", "mcp", "add", "--scope", "user", "second-brain", "--", *MCP, str(VAULT))
     print(f"  + {shlex.join(cmd)}")
     if seco:
         return 0
     if correr(*cmd, espera=60)[0]:
         return 0
-    print("    no salió; corré esa línea a mano")
+    print("    no salió; corré esa línea a mano" if claude() else "    falta Claude Code; python3 scripts/setup.py dice cómo instalarlo")
     return 1
 
 

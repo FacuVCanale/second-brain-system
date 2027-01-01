@@ -100,7 +100,7 @@ fi
 # Sanity: el remote existe?
 if ! rclone listremotes | grep -qx "${REMOTE}:"; then
   echo "No existe el remote '${REMOTE}:' en rclone." >&2
-  echo "Configuralo una vez con:  rclone config create $REMOTE drive" >&2
+  echo "Se conecta una sola vez: paso 2 de docs/SYNC.md." >&2
   echo 'O, si no vas a usar Drive, poné "drive": false en state/config.json.' >&2
   exit 1
 fi

@@ -38,8 +38,9 @@ Para el viewer (en otra terminal):
 
 ```bash
 node viewer/serve.js
-# abrí http://localhost:5173
 ```
+
+Y abrí http://localhost:5173.
 
 ### Setup manual (alternativa)
 

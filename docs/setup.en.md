@@ -18,11 +18,14 @@ Each part works without the ones after it. With the first four you already have 
 | 6 | [The backups](#6-the-backups) | losing nothing if the machine breaks | recommended |
 | 7 | [The first run](#7-the-first-run) | seeing it work | yes |
 
-At any point, this tells you what's there and what's missing. It only looks:
+Once the repo is cloned, this tells you at any point what's there and what's missing. It only looks:
 
 ```bash
+cd ~/code/second-brain-system
 python3 scripts/setup.py
 ```
+
+Always run this page's commands that start with `python3 scripts/` or `./scripts/` from that folder.
 
 > [!NOTE]
 > I use it on a Mac with Apple Silicon, and the commands are for that. The weekly cleanup and reading Yogurt's meetings only work on a Mac. The rest should work on Linux, but I haven't tried it. On Windows the planner works; the rest is untested too.
@@ -36,9 +39,10 @@ You need [Homebrew](https://brew.sh).
 ```bash
 brew install git node python uv ffmpeg gh rclone
 curl -fsSL https://claude.ai/install.sh | bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 ```
 
-Open another terminal, so it finds what you just installed, and continue:
+The last line is needed because `claude` ends up in a folder where a new Mac's terminal doesn't look. Open another terminal, so it finds what you just installed, and continue:
 
 ```bash
 gh auth login
@@ -70,7 +74,7 @@ If you plan to keep your own changes to the system, fork it and clone your fork.
 python3 scripts/setup.py vault
 ```
 
-It builds `~/second-brain`, ready to use: the folders, a home page, one map per context (work, study, life), the templates, the schema, two checks and a link to the planner. It gets its own git history. If you already have a vault there, it adds only what's missing and doesn't touch any of your notes: `--dry-run` shows the list first. If it already has a `.gitignore`, it adds a few lines to keep the link to the planner, and the files where plugins often store keys, out of the history. Once it's built, you can delete what you don't use: it won't create it again.
+It builds `~/second-brain`, ready to use: the folders, a home page, one map per context (work, study, life), the templates, the schema, two checks and a link to the planner. A new one gets its own git history. If you already have a vault there, it adds only what's missing and doesn't touch any of your notes: `--dry-run` shows the list first. If that vault had no git, it shows you the command that starts it: run it, because the GitHub copy comes from there. If it already has a `.gitignore`, it adds a few lines to keep the link to the planner, and the files where plugins often store keys, out of the history. Once it's built, you can delete what you don't use: it won't create it again.
 
 The path is fixed. If your vault lives somewhere else, link it first: `ln -s "/path/to/your/vault" ~/second-brain`.
 
@@ -119,7 +123,14 @@ To take it all out: delete the five links in `~/.claude/skills/`, the two entrie
 
 ## 4. Your data
 
-Open `claude` in the repo's folder and run `/onboarding`. It asks about your projects, your goals, your fixed hours and your energy, and builds the files in `state/`. You can tell it everything at once, in any order. The model of projects, milestones and tasks is explained in [PROYECTOS.md](PROYECTOS.md) (in Spanish).
+Open Claude Code in the repo's folder:
+
+```bash
+cd ~/code/second-brain-system
+claude
+```
+
+Inside, run `/onboarding`. It asks about your projects, your goals, your fixed hours and your energy, and builds the files in `state/`. You can tell it everything at once, in any order. The model of projects, milestones and tasks is explained in [PROYECTOS.md](PROYECTOS.md) (in Spanish).
 
 After that, `/plan-hoy` plans your day and opens it in the browser.
 
@@ -163,7 +174,7 @@ To bring a whole chat into the vault, with audio and photos, there's [`wa2vault`
 
 Connect them at [claude.ai/customize/connectors](https://claude.ai/customize/connectors): Google Calendar, and Gmail or Microsoft 365. If you signed in to Claude Code with your Claude plan, and not with an API key, they show up on their own; `/mcp` lists them. `state/context.md` is where you note which calendars to look at and which account to use.
 
-If your email has no connector, there's the [Claude in Chrome](https://code.claude.com/docs/en/chrome) extension: the agent reads it in your browser, in the session you already have open. Note it under `## Entrada` in `state/context.md`, as "read only".
+If your email has no connector, there's the [Claude in Chrome](https://code.claude.com/docs/en/chrome) extension: the agent reads it in your browser, in the session you already have open. To let it, start Claude Code with `claude --chrome`. Note it under `## Entrada` in `state/context.md`, as "read only".
 
 ### Audio to text
 
@@ -177,14 +188,15 @@ Nothing to install. In Claude Code, opened in this repo, `/capturar <text>`. Fro
 
 | What | Where | How |
 |---|---|---|
-| The vault | a **private** GitHub repo | `gh repo create second-brain --private --source ~/second-brain --remote origin --push` |
-| The planner's data | your Google Drive | [SYNC.md](SYNC.md) (in Spanish), with `rclone` |
+| The vault | a **private** GitHub repo | the three commands below |
+| The planner's data | your Google Drive | [SYNC.md](SYNC.md) (in Spanish), with `rclone` and a free Google key you create yourself ([rclone's steps](https://rclone.org/drive/#making-your-own-client-id), in English) |
 
-The vault's copy only uploads what's committed. Before creating it, save what you changed since you built it:
+The vault's copy only uploads what's committed. That's why the first two save what you changed since you built it, and the third creates the repo and uploads it:
 
 ```bash
 git -C ~/second-brain add -A .
 git -C ~/second-brain commit -m "My vault"
+gh repo create second-brain --private --source ~/second-brain --remote origin --push
 ```
 
 Until you do this, everything lives on a single machine. The vault holds things about you and about other people, so the repo has to say "Private". `python3 scripts/setup.py` warns you if it ended up public, and if anything is uncommitted or not uploaded.
@@ -213,7 +225,8 @@ First, [the backups](#6-the-backups) have to exist on the first machine: everyth
 
 | What happens | What it is |
 |---|---|
-| `command not found` for something you just installed | open another terminal |
+| `command not found` for something you just installed | open another terminal. If it's `claude`, the `PATH` line from [the basics](#1-the-basics) is missing |
+| `can't open file` with `scripts/setup.py` | you're not in the repo's folder: `cd ~/code/second-brain-system` |
 | The vault's home page shows code instead of tables | Dataview is missing, or not enabled |
 | The skills don't show up | `/reload-skills`, or close the session and open another |
 | `/entrada` says there's no vault | part 2 is missing, or your vault isn't in `~/second-brain` |

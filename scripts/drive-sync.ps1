@@ -87,7 +87,7 @@ if ((Test-Path $ConfigFile) -and ((Get-Content $ConfigFile -Raw) -match '"drive"
 $remotes = rclone listremotes 2>$null
 if ($remotes -notcontains "${Remote}:") {
   Write-Host "No existe el remote '${Remote}:' en rclone." -ForegroundColor Red
-  Write-Host "Configuralo una vez con:  rclone config create $Remote drive" -ForegroundColor Yellow
+  Write-Host "Se conecta una sola vez: paso 2 de docs/SYNC.md." -ForegroundColor Yellow
   exit 1
 }
 

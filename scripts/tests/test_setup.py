@@ -8,6 +8,7 @@ import os
 import plistlib
 import re
 import shlex
+import shutil
 import stat
 import subprocess
 import sys
@@ -39,7 +40,7 @@ class Base(unittest.TestCase):
         de_verdad = self.s.correr
 
         def correr(*cmd, **k):  # `claude mcp add` no se corre: se anota
-            if cmd[:3] == ("claude", "mcp", "add"):
+            if cmd[0].endswith("claude") and cmd[1:3] == ("mcp", "add"):
                 self.mcp.append(cmd)
                 (self.casa / ".claude.json").write_text(json.dumps({"mcpServers": {"second-brain": {"args": []}}}))
                 return True, ""
@@ -237,7 +238,7 @@ class Vault(Base):
         ia.write_text("clave")
         for _ in range(4):  # lo que propone, hasta que no proponga más
             como = next((c for m, n, c in self.s.vault() if m == self.s.NO and "clave" in n or "lo nuevo" in n), None)
-            if como and como.startswith("python3"):
+            if como and "setup.py vault" in como:
                 self.assertNotIn("add", como)
                 self.correr("vault")
             elif como:
@@ -537,6 +538,50 @@ class Agente(Base):
         self.assertIn("trae una fecha", r.stderr)
         (self.vault / "_meta/scripts/check_conventions.py").unlink()  # si se movió, no rompe la sesión
         self.assertEqual(subprocess.run(["sh", "-c", editar], input=evento, capture_output=True, text=True).returncode, 0)
+
+
+class MacNueva(Base):
+    """El instalador de Claude Code lo deja en ~/.local/bin, que todavía no está en el PATH."""
+
+    def setUp(self):
+        super().setUp()
+        self.programa = self.casa / ".local/bin/claude"
+        self.programa.parent.mkdir(parents=True)
+        self.programa.write_text("#!/bin/sh\necho anda\n")
+        self.programa.chmod(0o755)
+        entorno = mock.patch.dict(os.environ, {"PATH": "/usr/bin:/bin", "SHELL": "/bin/zsh"})
+        entorno.start()
+        self.addCleanup(entorno.stop)
+
+    def linea(self, salida):
+        return next(x for x in salida.splitlines() if "Claude Code" in x and "onboarding" not in x)
+
+    def test_lo_que_propone_alcanza(self):
+        linea = self.linea(self.correr())
+        self.assertIn(self.s.NO, linea)
+        self.assertNotIn("install.sh", linea)
+        zsh = shutil.which("zsh")
+        if not zsh:
+            self.skipTest("sin zsh")
+        entorno = {**os.environ, "ZDOTDIR": str(self.casa)}
+        subprocess.run([zsh, "-fc", linea.split("terminal: ")[1]], env=entorno, check=True)
+        otra = subprocess.run([zsh, "-ic", "claude"], env=entorno, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        self.assertIn("anda", otra.stdout)
+
+    def test_sin_instalar_propone_instalarlo(self):
+        self.programa.unlink()
+        self.assertIn("install.sh", self.linea(self.correr()))
+
+    def test_el_perfil_es_el_de_su_shell(self):
+        for shell, perfil in (("/bin/zsh", ">> ~/.zshrc"), ("/bin/bash", ">> ~/.bash"), ("/opt/homebrew/bin/fish", "sumá ~/.local/bin")):
+            with self.subTest(shell), mock.patch.dict(os.environ, {"SHELL": shell}):
+                self.assertIn(perfil, self.linea(self.correr()))
+
+    def test_el_mcp_se_pone_igual(self):
+        self.correr("vault")
+        self.correr("agente")
+        self.assertEqual(self.mcp[0][0], str(self.programa))
+        self.assertEqual(self.codigo, 0)
 
 
 class Estado(Base):
