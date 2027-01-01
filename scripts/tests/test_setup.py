@@ -724,7 +724,7 @@ class Agente(Base):
         for hooks, sirve in ((None, True), ([], True), ({"Stop": None}, True), ({"Stop": [None, {"hooks": [{"command": None}, {"command": "[ -f 'x ] || exit 0; exec python3 x"}]}]}, True),
                              ({"Stop": 5}, False), ({"Stop": {"a": 1}}, False), ("x", False)):
             with self.subTest(hooks):
-                texto = json.dumps({"hooks": hooks, "permissions": {"deny": ["Read(./.env)"]}})
+                texto = json.dumps({"hooks": hooks})
                 self.ajustes.write_text(texto)
                 self.correr()  # mirar tampoco se cae
                 self.correr("agente")
@@ -732,8 +732,11 @@ class Agente(Base):
                 self.assertTrue((self.claude / "CLAUDE.md").exists())  # lo demás sigue
                 if sirve:
                     self.assertEqual({m for m, *_ in self.s.agente()}, {self.s.SI})
-                else:
-                    self.assertEqual(self.ajustes.read_text(), texto)
+                else:  # las reglas del mail van igual
+                    self.assertEqual(json.loads(self.ajustes.read_text()), {"hooks": hooks, "permissions": {"deny": list(self.s.MAIL)}})
+                    self.ajustes.write_text(texto)
+                    self.correr("agente", "--sin", "mail")
+                    self.assertEqual((self.codigo, self.ajustes.read_text()), (1, texto))
 
     def test_conserva_los_permisos_y_respeta_el_de_solo_lectura(self):
         self.claude.mkdir()
@@ -866,10 +869,10 @@ class Agente(Base):
     def test_el_conector_de_gmail_no_manda_ni_borra(self):
         # las 30 que publica gmailmcp.googleapis.com (1/1/2027); la segunda cuenta llega con unas letras atrás
         quedan = ("create_draft update_draft list_drafts get_draft get_thread get_message search_threads label_thread unlabel_thread "
-                  "apply_sensitive_thread_label list_labels label_message update_message_labels unlabel_message "
-                  "apply_sensitive_message_label create_label update_label list_filters").split()
+                  "list_labels label_message update_message_labels unlabel_message create_label update_label list_filters").split()
         salen = ("send_message reply forward trash_thread untrash_thread mark_thread_spam unmark_thread_spam trash_message "
-                 "untrash_message mark_message_spam unmark_message_spam create_filter").split()
+                 "untrash_message mark_message_spam unmark_message_spam create_filter "
+                 "apply_sensitive_thread_label apply_sensitive_message_label").split()  # estas dos sólo ponen TRASH o SPAM
         self.correr("agente")
         reglas = json.loads(self.ajustes.read_text())["permissions"]["deny"]
         for cuenta in ("claude_ai_Gmail", "claude_ai_Gmail_1a2b3c4d"):
@@ -896,7 +899,10 @@ class Agente(Base):
                 self.ajustes.write_text(texto)
                 self.correr()  # mirar tampoco se cae
                 self.correr("agente")
-                self.assertEqual((self.codigo, self.ajustes.read_text()), (1, texto))
+                self.assertEqual((self.codigo, json.loads(self.ajustes.read_text())["permissions"]), (1, permisos))
+                self.ajustes.write_text(texto)
+                self.correr("agente", "--sin", "mail")  # y los hooks van igual
+                self.assertEqual((self.codigo, sorted(json.loads(self.ajustes.read_text())["hooks"])), (0, ["PostToolUse", "Stop"]))
 
     def test_sin_mail(self):
         self.correr("agente", "--sin", "mail")

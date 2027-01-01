@@ -38,7 +38,8 @@ CARPETAS = ("People", "Companies", "Projects", "Meetings", "Notes", "Inbox", "Ar
 CLAVES = (".env", ".env.*", "**/.obsidian/plugins/*/data.json", "**/.claude/settings.local.json")  # lo que suele guardar alguna, en cualquier carpeta
 MARCA = "<!-- second-brain-system -->"
 # El asterisco de «Gmail*» es por las otras cuentas: cada una llega como un conector más, «Gmail» y unas letras. Un filtro sigue escondiendo mails después de la sesión.
-MAIL = tuple(f"mcp__claude_ai_Gmail*__*{x}*" for x in ("send", "reply", "forward", "create_filter", "trash", "spam"))
+# «sensitive» es apply_sensitive_*_label: etiqueta, pero sólo con papelera o spam.
+MAIL = tuple(f"mcp__claude_ai_Gmail*__*{x}*" for x in ("send", "reply", "forward", "create_filter", "trash", "spam", "sensitive"))
 MCP = ("npx", "-y", "@bitbonsai/mcpvault@latest")
 
 PRIMER_COMMIT = tuple(("git", "-C", str(VAULT), *a) for a in (("init",), ("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "-A", "."), ("commit", "-m", "Vault inicial")))
@@ -562,28 +563,32 @@ def poner_skills(seco):
 
 def poner_ajustes(seco, sin):
     """Los hooks y las reglas del mail van en el mismo archivo: una sola escritura y una sola copia."""
-    partes = [f for nombre, f in (("hooks", sumar_hooks), ("mail", sumar_mail)) if nombre not in sin]
+    partes = [p for p in (("hooks", "hooks", [e for e, *_ in hooks()], sumar_hooks), ("mail", "permissions", ["deny"], sumar_mail)) if p[0] not in sin]
     if not partes:
         return 0
     archivo = de_verdad(CLAUDE / "settings.json")
     texto = leer(archivo)
     try:
         ajustes = json.loads("no" if texto is None else texto.strip() or "{}")
-        hoy, permisos = ajustes.get("hooks") or {}, ajustes.get("permissions") or {}
-        if not all(isinstance(x or [], list) for x in (*(hoy.get(e) for e, *_ in hooks()), permisos.get("deny"))):
+        if not isinstance(ajustes, dict):
             raise ValueError
-    except (ValueError, AttributeError):
-        print(f"  {' y '.join(x for x in ('hooks', 'mail') if x not in sin)}: no entiendo {archivo}; no lo toco")
+    except ValueError:
+        print(f"  {' y '.join(p[0] for p in partes)}: no entiendo {archivo}; no lo toco")
         return 1
-    antes = json.dumps(ajustes)
-    for sumar in partes:
-        sumar(ajustes)
+    antes, mal = json.dumps(ajustes), 0
+    for nombre, seccion, listas, sumar in partes:
+        actual = ajustes.get(seccion) or {}
+        if isinstance(actual, dict) and all(isinstance(actual.get(x) or [], list) for x in listas):
+            sumar(ajustes)
+        else:
+            print(f"  {nombre}: no entiendo `{seccion}` en {archivo}; no lo toco")
+            mal = 1
     if not seco and json.dumps(ajustes) != antes:
         nuevo = json.dumps(ajustes, ensure_ascii=False, indent=2)
         if nuevo != nuevo.encode("utf-8", "replace").decode():  # un emoji cortado a la mitad: sólo se puede escribir como \ud83d
             nuevo = json.dumps(ajustes, indent=2)
         escribir(archivo, nuevo + "\n")
-    return 0
+    return mal
 
 
 def sumar_hooks(ajustes):

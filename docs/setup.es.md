@@ -106,7 +106,7 @@ El primero muestra qué va a cambiar y el segundo lo hace. Toca cinco cosas de l
 |---|---|---|
 | **Skills** | usar `entrada`, `panorama`, `second-brain`, `yogurt-os` y `escuchar-audios` desde cualquier carpeta. Son enlaces a este repo: con un `git pull` quedan al día | `--sin skills` |
 | **Hooks** | dos avisos automáticos, abajo. Antes de tocar tu `settings.json`, deja una copia al lado | `--sin hooks` |
-| **Mail** | que el agente no pueda mandar ni borrar mails por el conector de Gmail, en ninguna cuenta ([detalle](#calendario-y-mail)). Son seis reglas, también en `settings.json` | `--sin mail` |
+| **Mail** | que el agente no pueda mandar ni borrar mails por el conector de Gmail, en ninguna cuenta ([detalle](#calendario-y-mail)). Son siete reglas, también en `settings.json` | `--sin mail` |
 | **MCP** | [`mcpvault`](https://github.com/bitbonsai/mcpvault), que le da al agente búsqueda y edición de notas | `--sin mcp` |
 | **CLAUDE.md** | una sección al final, que le dice que el vault existe y cuándo abrirlo. También deja una copia | `--sin claude-md` |
 
@@ -118,7 +118,7 @@ Los dos hooks:
   - Los chats que lee `/entrada` no cuentan, porque los anota ella.
 - **Al editar una convención.** Si dejó de ser corta, le dice al agente qué mover a una lección.
 
-Para sacar todo: borrá los cinco enlaces de `~/.claude/skills/`, las dos entradas de `settings.json` que nombran `vault-al-dia.py` y `check_conventions.py`, las seis reglas de `permissions.deny` que empiezan con `mcp__claude_ai_Gmail*`, la sección de `CLAUDE.md`, y corré `claude mcp remove --scope user second-brain`.
+Para sacar todo: borrá los cinco enlaces de `~/.claude/skills/`, las dos entradas de `settings.json` que nombran `vault-al-dia.py` y `check_conventions.py`, las siete reglas de `permissions.deny` que empiezan con `mcp__claude_ai_Gmail*`, la sección de `CLAUDE.md`, y corré `claude mcp remove --scope user second-brain`.
 
 ## 4. Tus datos
 
