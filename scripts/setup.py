@@ -216,6 +216,8 @@ def vault():
             yield (INFO, f"cambió algo que suele guardar claves y ya está en git: {nombrar(tocadas)}",
                    f"miralo antes de guardar lo nuevo. Si alguno tiene una clave: {shlex.join((*g, 'rm', '--cached', '-f', '--', *tocadas))} && python3 scripts/setup.py vault")
         claves = correr(*g, "-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "--", *por_git(CLAVES))[1].splitlines()
+        if claves and not sin_ignorar(*CLAVES):
+            yield INFO, f"por entrar al historial, porque tu .gitignore los deja pasar: {nombrar(claves)}", "miralos antes de guardar lo nuevo: suelen guardar claves"
         if claves and sin_ignorar(*CLAVES):
             yield NO, f"archivos que suelen guardar claves, por entrar al historial ({len(claves)})", "para dejarlos afuera: python3 scripts/setup.py vault"
         elif cambios and ve == "PUBLIC":
@@ -441,9 +443,8 @@ def armar_vault(seco):
             enlace.symlink_to(REPO, target_is_directory=True)
         except OSError as e:
             print(f"  no pude crear el enlace al planner ({e}); el resto quedó")
-    if ignorar:
-        with open(ignorados, "ab") as f:
-            f.write((b"\n" if previo and not previo.endswith(b"\n") else b"") + "".join(f"{c}\n" for c in ignorar).encode())
+    if ignorar:  # arriba de lo que había: en git gana la última línea, y así una excepción tuya sigue valiendo
+        ignorados.write_bytes("".join(f"{c}\n" for c in ignorar).encode() + previo.removeprefix(b"\xef\xbb\xbf"))
     if vacio and git_del_vault()[1]:
         print(f"Es una carpeta de otro repo, {git_del_vault()[1]}: su historial es el de ese repo. Guardá ahí lo nuevo.")
     elif vacio:

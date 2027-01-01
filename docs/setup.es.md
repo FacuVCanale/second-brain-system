@@ -215,7 +215,7 @@ Con eso ya está. Mi día es `/plan-hoy` a la mañana, `/entrada` cuando se junt
 Antes, en la primera, tienen que estar hechas [las copias](#6-las-copias): de ahí sale todo. El orden cambia, para no pisar lo que ya tenés:
 
 1. [Lo básico](#1-lo-básico), igual.
-2. El vault se clona, no se arma: `gh repo clone second-brain ~/second-brain`. Después, `python3 scripts/setup.py vault` le agrega sólo el enlace al planner. Los ajustes de los plugins se ponen de nuevo: no van al repo, porque ahí algunos guardan claves.
+2. El vault se clona, no se arma: `gh repo clone second-brain ~/second-brain`. Después, `python3 scripts/setup.py vault` le agrega lo que falte: el enlace al planner y, si lo armaste con una versión anterior, alguna línea del `.gitignore`. Los ajustes de los plugins se ponen de nuevo: no van al repo, porque ahí algunos guardan claves.
 3. Los datos del planner bajan de Drive con el [«segundo dispositivo»](SYNC.md#setup-segundo-dispositivo--ej-la-mac) de SYNC.md, **antes** de crear nada en `state/`: un archivo recién hecho es más nuevo y le ganaría al tuyo.
 4. `python3 scripts/setup.py agente`, y las fuentes. WhatsApp se vincula en cada máquina.
 

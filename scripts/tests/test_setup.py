@@ -151,9 +151,9 @@ class Vault(Base):
     def test_el_enlace_al_planner_no_se_sube_en_un_vault_propio(self):
         self.vault.mkdir()
         claves = ".env\n.env.*\n**/.obsidian/plugins/*/data.json\n**/.claude/settings.local.json\n"
-        for antes, despues in (("*.tmp", "*.tmp\n/life-planner\n" + claves), ("life-planner/\n" + claves, "life-planner/\n" + claves),
-                               ("/life-planner\n.obsidian/\n.env\n", "/life-planner\n.obsidian/\n.env\n.env.*\n**/.claude/settings.local.json\n"),
-                               ("/life-planner/\n/.env\n.env.*\n", "/life-planner/\n/.env\n.env.*\n.env\n**/.obsidian/plugins/*/data.json\n**/.claude/settings.local.json\n")):
+        for antes, despues in (("*.tmp", "/life-planner\n" + claves + "*.tmp"), ("\ufeff*.tmp\n", "/life-planner\n" + claves + "*.tmp\n"), ("life-planner/\n" + claves, "life-planner/\n" + claves),
+                               ("/life-planner\n.obsidian/\n.env\n", ".env.*\n**/.claude/settings.local.json\n/life-planner\n.obsidian/\n.env\n"),
+                               ("/life-planner/\n/.env\n.env.*\n", ".env\n**/.obsidian/plugins/*/data.json\n**/.claude/settings.local.json\n/life-planner/\n/.env\n.env.*\n")):
             (self.vault / ".gitignore").write_text(antes)
             self.correr("vault", "--dry-run")
             self.assertEqual((self.vault / ".gitignore").read_text(), antes)
@@ -346,7 +346,27 @@ class Vault(Base):
         self.assertIn("plugins/otro", self.git("ls-files"))  # lo que ya guardaba lo sigue guardando
         with open(self.vault / ".gitignore", "a") as f:
             f.write("!.obsidian/plugins/ia/data.json\n")  # una excepción a propósito vale
-        self.assertFalse([n for _, n, _ in self.s.vault() if "por entrar" in n])
+        self.assertEqual([m for m, n, _ in self.s.vault() if "por entrar" in n and "ia/data.json" in n], [self.s.INFO])
+
+    def test_una_excepcion_que_ya_estaba_sigue_valiendo(self):
+        plugin = self.vault / ".obsidian/plugins/dataview/data.json"
+        plugin.parent.mkdir(parents=True)
+        plugin.write_text("{}")
+        (self.vault / "web").mkdir()
+        for f in ("web/.env.local", ".env.example"):
+            (self.vault / f).write_text("x")
+        (self.vault / "_meta").mkdir()
+        (self.vault / "_meta/taxonomy.md").write_text("x")
+        (self.vault / ".gitignore").write_text(".env\n/.env.*\n!/.env.example\n.obsidian/plugins/*/data.json\n!.obsidian/plugins/dataview/data.json\n")
+        self.git("init", "-q")
+        for _ in range(2):
+            self.correr("vault")
+            self.git("add", "-A")
+            guardo = self.git("ls-files")
+            self.assertIn("dataview/data.json", guardo)
+            self.assertIn(".env.example", guardo)
+            self.assertNotIn(".env.local", guardo)
+        self.assertEqual((self.vault / ".gitignore").read_text().count("**/.obsidian"), 1)
 
     def test_un_gitignore_que_deja_afuera_los_plugins(self):
         clave = self.vault / ".obsidian/plugins/ia/data.json"
@@ -441,6 +461,7 @@ class Vault(Base):
                 (self.vault / "Projects/x/.env").write_text("clave")
                 dice = lambda: [c for _, n, c in self.s.vault() if "por entrar" in n or "ya está en git" in n]
                 primero = dice()[0]
+                self.assertEqual(len(dice()), 1 + previo)  # lo que está por entrar, con un solo aviso
                 if previo:
                     subprocess.run(primero.split("clave: ")[1].split(" && ")[0], shell=True, capture_output=True)
                 self.correr("vault")
