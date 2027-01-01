@@ -231,7 +231,7 @@ def juntar(a) -> int:
     con_wa = bool(shutil.which("wacli")) and any(fuentes.CHATS.parent.glob(fuentes.CHATS.name + "*"))
     for jid, _ in fuentes.leer_chats(fuentes.CHATS.read_text()) if con_wa and fuentes.CHATS.exists() else []:
         marcas.setdefault("whatsapp", {}).setdefault(jid, {}).setdefault("desde", inicio)
-    marcas.setdefault("mail", {}).setdefault("", inicio)
+    marcas.setdefault("mail", {}).setdefault("", marcas["inicio"])
     guardar_marcas(marcas)
     hay = {
         "Reuniones": ((yogurt.DATOS / "yogurt.db").exists(), lambda: reuniones(marcas, vault)),

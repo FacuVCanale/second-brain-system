@@ -466,6 +466,8 @@ class Entrada(unittest.TestCase):
         self.assertEqual(self.dia(0), {"": -7})
         self.assertEqual(self.dia(9), {"": -7})
         m = json.loads((self.d / "entrada.json").read_text())
+        (self.d / "entrada.json").write_text(json.dumps({k: v for k, v in m.items() if k != "mail"}))
+        self.assertEqual(self.mails(), {"": -7})
         (self.d / "entrada.json").write_text(json.dumps({**m, "mail": entrada.iso(T + timedelta(days=8))}))
         self.assertEqual(self.dia(9, "--mail", "yo@x", "--mail", "uni@x"), {"": 8})
         self.assertEqual(self.dia(10), {"yo@x": 9, "uni@x": 9, "": 8})
