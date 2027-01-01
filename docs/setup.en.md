@@ -113,7 +113,7 @@ The first shows what will change and the second does it. It touches four things 
 
 The two hooks:
 
-- **On closing.** If a session committed or pushed, created or merged a PR, or opened your chats or your email, and that project's note didn't change, the hook stops it once and tells the agent which note is missing. A merge always triggers it. Small things, every two hours at most, and while something runs in the background (another agent, a server) they wait up to three.
+- **On closing.** If a session committed or pushed, created or merged a PR, or opened your chats or your email, and that project's note didn't change, the hook stops it once and tells the agent which note is missing. A merge always triggers it, including one a subagent made. Small things, every two hours at most, and while something runs in the background (another agent, a server) they wait up to three.
   - The note is found through the `repos:` field in its header.
   - For a repo no note names, it reminds you once a week. If it doesn't need a note, exclude it in `state/config.json`: `"vault_al_dia": {"sin_nota": ["the-repo"]}`.
   - The chats `/entrada` reads don't count, because it does its own recording.

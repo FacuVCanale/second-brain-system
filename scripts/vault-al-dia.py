@@ -11,7 +11,7 @@ remoto se llama como su carpeta; en una temporal, no cuenta.
     vault-al-dia.py simular <sesion.jsonl>…  cuándo habría frenado, sin tocar nada
 
 Lo instala `scripts/setup.py agente` en `hooks.Stop` de `~/.claude/settings.json`; para sacarlo, se borra esa entrada. No
-frena a `claude -p`, ni a los subagentes, ni si no hay vault. En `state/config.json`, opcional, `vault_al_dia`: `sin_nota` (los
+frena a `claude -p`, ni a los subagentes (lo que mergean sí cuenta, al cerrar la sesión), ni si no hay vault. En `state/config.json`, opcional, `vault_al_dia`: `sin_nota` (los
 repos que no llevan nota), `agentes` (regex: cómo empieza el primer mensaje de una sesión que abrió otro agente) y
 `dias_sin_nota` (cada cuántos días insiste con un repo que ninguna nota nombra: 7; con 0, siempre).
 """
@@ -65,6 +65,7 @@ CON_ALGO_CORRIENDO = 3 * 60 * 60  # con agentes o corridas de fondo la sesión s
 VIEJO = 2 * 86400  # al retomar una sesión de hace semanas, lo de entonces ya no se reclama
 DIAS_SIN_NOTA = PROPIO["dias_sin_nota"] if isinstance(PROPIO.get("dias_sin_nota"), (int, float)) else 7
 LECTURA_MAX = 30_000_000  # primera pasada sobre una sesión ya larga: sólo el final
+SUBAGENTES_MAX = 150_000_000  # por cierre, entre todos: Claude Code corta el hook a los 20 segundos
 
 EXTERNO = "mensajes o mails de otros"
 try:
@@ -82,14 +83,16 @@ VARIABLE = re.compile(r"\$(?:(\d|[A-Za-z_]\w*)|\{(\w+)(%/|:-(?:[^{}]|\$\{\w+\})*
 ESTE_REPO = re.compile(r"""(?:\$\(|`)\s*(?:pwd|git(?:\s+-C\s+("[^"]*"|'[^']*'|[^\s"']+))?\s+rev-parse\s+--show-toplevel)\s*(?:2>\s*/dev/null\s*)?[)`]""")
 SHELLS = {"sh", "bash", "zsh"}
 ANTES = {"do", "then", "else", "elif", "if", "while", "until", "!", "{", "export", "local", "declare", "readonly"}  # y después, un comando
-ENVUELVEN = {"sudo": ("-u", "-g"), "env": ("-u", "-C"), "exec": ("-a",), "timeout": ("-s", "-k"), "caffeinate": ("-t", "-w"),
-             "nice": ("-n",), "time": (), "command": (), "nohup": ()}  # y qué opciones suyas llevan un valor
+ENVUELVEN = {"sudo": ("-u", "-g"), "env": ("-u", "-C"), "exec": ("-a",), "timeout": ("-s", "-k"), "gtimeout": ("-s", "-k"), "caffeinate": ("-t", "-w"),
+             "nice": ("-n",), "xargs": ("-n", "-P", "-I", "-L", "-s", "-a", "-d", "-E", "-J", "-R", "-S"), "time": (), "command": (), "nohup": ()}  # y qué opciones suyas llevan un valor
 CON_VALOR = {"-a", "-A", "-b", "-B", "-F", "-H", "-l", "-m", "-p", "-r", "-t", "-T", "--assignee", "--author-email", "--base", "--body",
              "--body-file", "--head", "--label", "--match-head-commit", "--milestone", "--project", "--recover", "--reviewer", "--subject",
              "--template", "--title"}  # de `gh pr create` y `gh pr merge`
 TOPE = 5000  # comandos recorridos: de ahí en más un `for` da una vuelta y una función no se abre
 NO_CORRIO = re.compile(r"\s*(?:<tool_use_error>)?(?:The user doesn't want to (?:proceed|take this action)|Claude requested permissions to use|"
                        r"Permission (?:to use|for this) |PreToolUse:\w+ hook error|Cancelled: parallel tool call)")
+MERGE_API = re.compile(r"(?:https?://[^/]+/)?/?repos/[^/]+/([^/]+)/pulls/[^/]+/merge$")
+ENTRADA = re.compile(rb'"entrypoint": ?"(sdk)?')  # cómo se abrió: `claude -p` y el SDK no se frenan
 TEMPORALES = {str(Path(d).resolve()) for d in ("/tmp", tempfile.gettempdir())}  # un repo de prueba no es un proyecto
 WORKTREES: dict[str, str] = {}  # los que creó la sesión: al cerrar, muchos ya se borraron
 
@@ -225,6 +228,10 @@ def correr_git(carpeta, *args: str) -> str:
     return subprocess.run(["git", "-c", "log.showSignature=false", "-C", str(carpeta), *args], capture_output=True, text=True, errors="replace", env=entorno).stdout
 
 
+def temporal(p: Path) -> bool:
+    return bool(TEMPORALES & {str(x) for x in p.parents})
+
+
 @functools.lru_cache(maxsize=None)
 def repo_de(carpeta: str) -> str | None:
     """Nombre del repo de una carpeta: el de su remoto `origin`, o el de la carpeta si no tiene."""
@@ -237,13 +244,15 @@ def repo_de(carpeta: str) -> str | None:
     if not real.exists():
         return repo_borrado(real)
     url = correr_git(carpeta, "remote", "get-url", "origin").strip().rstrip("/")
+    if url.startswith(("/", ".", "file:")) and temporal(Path(real, re.sub(r"^file:(//)?", "", url)).resolve()):
+        return None
     if url:
         return re.sub(r"\.git$", "", re.split(r"[/:]", url)[-1]).lower()
     comun = correr_git(carpeta, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()  # desde un worktree, el del principal
     if not comun:
         return por_nombre(real)
     raiz = Path(re.sub(r"/?\.git$", "", comun))
-    return None if TEMPORALES & {str(p) for p in raiz.parents} else raiz.name.lower()
+    return None if temporal(raiz) else raiz.name.lower()
 
 
 def por_nombre(real: Path) -> str | None:
@@ -403,6 +412,10 @@ def trabajo(comando: str, cwd: str, variables: dict | None = None) -> list[tuple
         elif que == "gh" and args[:1] == ["pr"] and args[1:2] in (["merge"], ["create"]) and not ayuda:
             repo = repo_del_pr([args[k] if len(args[k]) > 200 else valor(args[k]) for k in range(2, len(args))])
             hechos.append((None if "$" in (repo or "") else repo or repo_de(aca), f"pr {args[1]}", args[1] == "merge"))
+        elif que == "gh" and args[:1] == ["api"] and re.search(r"(?:-X|--method)[ =]?PUT\b", " ".join(args)):
+            m = next((m for m in (MERGE_API.match(valor(a)) for a in args[1:] if len(a) < 200) if m), None)
+            if m:
+                hechos.append((None if "$" in m[1] else repo_de(aca) if "{" in m[1] else m[1].lower(), "pr merge", True))
         elif que == "wacli" and args[:1] == ["messages"] and args[1:2] in (["list"], ["search"]) or \
                 any(a.endswith("wa.py") and b in ("read", "listen") for a, b in zip(w, args)):
             hechos.append((EXTERNO, "leídos", False))
@@ -424,7 +437,7 @@ def escribe_vault(nombre: str, entrada: dict) -> bool:
 
 
 def nuevo() -> dict:
-    return {"leido": 0, "agente": None, "pend": {}, "vault": 0.0, "commits": [], "aviso": 0.0, "worktrees": {}}
+    return {"leido": 0, "subagentes": {}, "agente": None, "sdk": False, "pend": {}, "vault": 0.0, "commits": [], "aviso": 0.0, "worktrees": {}}
 
 
 def texto_de(contenido) -> str:
@@ -440,21 +453,23 @@ def rechazos(linea: bytes) -> set[str]:
             and NO_CORRIO.match(texto_de(b.get("content")))} if isinstance(contenido, list) else set()
 
 
-def sumar(e: dict, d: dict, no_corrio: frozenset | set = frozenset()) -> None:
+def sumar(e: dict, d: dict, no_corrio: frozenset | set = frozenset(), subagente: bool = False) -> None:
     """Un renglón del transcript: actualiza lo pendiente de la sesión. Uno que no se entiende se saltea, y sigue el resto."""
     try:
-        _sumar(e, d, no_corrio)
+        _sumar(e, d, no_corrio, subagente)
     except Exception as ex:
         print(f"vault-al-dia: un renglón sin leer: {ex!r}", file=sys.stderr)
 
 
-def _sumar(e: dict, d: dict, no_corrio: frozenset | set) -> None:
-    if d.get("isSidechain"):
+def _sumar(e: dict, d: dict, no_corrio: frozenset | set, subagente: bool) -> None:
+    if d.get("isSidechain") and not subagente:
         return
-    if e["agente"] is None and d.get("type") == "user" and not d.get("isMeta"):
+    if d.get("entrypoint") and not subagente:
+        e["sdk"] = str(d["entrypoint"]).startswith("sdk")  # el último: una sesión se puede seguir de otra forma
+    if not subagente and e["agente"] is None and d.get("type") == "user" and not d.get("isMeta"):
         t = texto_de((d.get("message") or {}).get("content"))
         if t.strip() and not t.lstrip().startswith("<"):
-            e["agente"] = bool(AGENTE.match(t)) or str(d.get("entrypoint", "")).startswith("sdk")
+            e["agente"] = bool(AGENTE.match(t))
     if d.get("type") != "assistant":
         return
     t = segundos(d.get("timestamp", ""))
@@ -474,7 +489,7 @@ def _sumar(e: dict, d: dict, no_corrio: frozenset | set) -> None:
         for repo, que, fuerte in hechos:
             if (repo, que) == ("second-brain", "commit"):
                 e["commits"] = [*e["commits"][-50:], t]
-            if repo in SIN_NOTA:
+            if repo in SIN_NOTA or subagente and not fuerte:
                 continue
             p = e["pend"].setdefault(repo, {"desde": t, "t": t, "que": [], "fuerte": False})
             p["t"], p["fuerte"] = t, p["fuerte"] or fuerte
@@ -489,7 +504,7 @@ def notas_por_repo() -> dict[str, list[str]]:
     mapa: dict[str, list[str]] = {}
     for p in sorted(p for p in (VAULT / "Projects").rglob("*.md") if p.is_file()):
         try:
-            with open(p, encoding="utf-8", errors="replace") as f:
+            with open(p, encoding="utf-8-sig", errors="replace") as f:
                 cabeza = f.read(4000)
         except OSError:  # una nota que no se puede leer no apaga el resto
             continue
@@ -598,8 +613,38 @@ def leer_nuevo(transcript: Path, e: dict) -> None:
             if not linea.endswith(b"\n"):
                 break  # a medio escribir: se lee la próxima vez
             e["leido"] += len(linea)
-            if e["agente"] is None or b'"tool_use"' in linea:
+            como = ENTRADA.search(linea)
+            if e["agente"] is None or b'"tool_use"' in linea or como and bool(como[1]) != e["sdk"]:
                 sumar(e, cargar(linea), no_corrio)
+
+
+def leer_subagentes(transcript: Path, e: dict) -> None:
+    """Cada subagente escribe en un archivo aparte. De ahí cuentan los merges y lo que anotó en el vault."""
+    archivos = []
+    for p in (transcript.with_suffix("") / "subagents").rglob("agent-*.jsonl"):
+        try:
+            archivos.append((p.stat().st_mtime, p.stat().st_size, p))
+        except OSError:
+            continue
+    queda = SUBAGENTES_MAX
+    for fecha, tam, p in sorted(archivos, reverse=True):
+        desde = e["subagentes"].get(p.name, 0)
+        desde = max(0 if desde > tam else desde, tam - LECTURA_MAX)
+        if fecha < time.time() - VIEJO or queda <= 0:
+            break  # lo que no entró se lee en el próximo cierre
+        if desde == tam:
+            continue
+        with open(p, "rb") as f:
+            f.seek(desde)
+            datos = f.read(tam - desde)
+        datos = datos[:datos.rfind(b"\n") + 1]  # el último renglón puede estar a medio escribir
+        queda -= len(datos)
+        lineas = datos.split(b"\n")
+        no_corrio = {i for linea in lineas for i in rechazos(linea)}
+        for linea in lineas:
+            if b'"tool_use"' in linea and any(x in linea for x in (b"merge", b"worktree", VAULT.name.encode())):
+                sumar(e, cargar(linea), no_corrio, subagente=True)
+        e["subagentes"][p.name] = desde + len(datos)
 
 
 def cargar(linea: bytes) -> dict:
@@ -628,6 +673,7 @@ def hook() -> int:
     e = previo(archivo)
     WORKTREES.update(e["worktrees"])
     leer_nuevo(transcript, e)
+    leer_subagentes(transcript, e)
 
     def marca(repo, tipo="sin-nota"):  # un archivo vacío por cada cosa ya avisada: su fecha es la del aviso
         return ESTADO / tipo / re.sub(r"[^\w.-]", "_", repo)
@@ -640,7 +686,7 @@ def hook() -> int:
                  if t.get("status") not in ("completed", "failed", "killed", "stopped", "cancelled", "canceled")]
     viejo = min((p["desde"] for p in e["pend"].values()), default=time.time()) < time.time() - CON_ALGO_CORRIENDO
     merge = any(p["fuerte"] for p in e["pend"].values())
-    if not e["agente"] and e["pend"] and not evento.get("stop_hook_active") and (viejo or merge or not corriendo):
+    if not (e["agente"] or e["sdk"]) and e["pend"] and not evento.get("stop_hook_active") and (viejo or merge or not corriendo):
         lista = faltan(e, time.time(), notas_por_repo(), avisado=lambda r: marca(r).stat().st_mtime if marca(r).exists() else 0.0)
         lista = [x for x in lista if not esta_vez(x).exists()]
     if lista:
@@ -651,8 +697,11 @@ def hook() -> int:
             f.parent.mkdir(exist_ok=True)
             f.touch()
     for f in (*ESTADO.glob("*.json"), *ESTADO.glob("avisado/*")):  # Claude Code borra las sesiones a los 30 días
-        if time.time() - f.stat().st_mtime > 40 * 86400:
-            f.unlink(missing_ok=True)
+        try:
+            if time.time() - f.stat().st_mtime > 40 * 86400:
+                f.unlink()
+        except OSError:  # otra sesión que cierra a la vez ya la borró
+            continue
     tmp = archivo.with_suffix(f".{os.getpid()}.tmp")
     tmp.write_text(json.dumps(e, ensure_ascii=False))
     tmp.replace(archivo)
@@ -677,7 +726,7 @@ def simular(rutas: list[str]) -> int:
                     continue
                 cierres += 1
                 t = segundos(d.get("timestamp", ""))
-                if e["agente"] or not e["pend"]:
+                if e["agente"] or e["sdk"] or not e["pend"]:
                     continue
                 lista = faltan(e, t, mapa, hasta=t)
                 if lista:

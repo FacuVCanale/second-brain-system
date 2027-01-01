@@ -209,7 +209,7 @@ class Vault(Base):
         self.vault.symlink_to(notas / "vault")
         self.git("add", ".")
         self.git("commit", "-qm", "x")
-        self.correr("vault")
+        self.assertNotIn("git", self.correr("vault").splitlines()[-1])  # ya tiene historial: un segundo repo ahí adentro sobra
         (notas / "secreto.txt").write_text("x")
         self.assertFalse([c for _, _, c in self.s.vault() if "repo create" in c])  # la copia es la del repo de afuera
         como = next(c for _, n, c in self.s.vault() if "lo nuevo" in n)
@@ -248,6 +248,39 @@ class Vault(Base):
         self.assertIn("plugins/otro", self.git("ls-files"))  # lo que ya guardaba lo sigue guardando
         with open(self.vault / ".gitignore", "a") as f:
             f.write("!.obsidian/plugins/ia/data.json\n")  # una excepción a propósito vale
+        self.assertFalse([n for _, n, _ in self.s.vault() if "por entrar" in n])
+
+    def test_un_gitignore_que_deja_afuera_los_plugins(self):
+        clave = self.vault / ".obsidian/plugins/ia/data.json"
+        clave.parent.mkdir(parents=True)
+        clave.write_text("clave")
+        for previo, suma in ((".obsidian/*\n!.obsidian/plugins\n", True), (".obsidian/\n", False), (".obsidian/*\n", False),
+                             (".obsidian/*\n!/.obsidian/plugins/\n", True)):
+            with self.subTest(previo):
+                (self.vault / ".gitignore").write_text(previo)
+                shutil.rmtree(self.vault / "_meta", ignore_errors=True)
+                shutil.rmtree(self.vault / ".git", ignore_errors=True)
+                salida = self.correr("vault")
+                self.assertEqual(".obsidian/plugins/*/data.json" in (self.vault / ".gitignore").read_text(), suma)
+                subprocess.run(salida.split("historial: ")[1], shell=True, capture_output=True)
+                self.assertTrue(self.git("ls-files"))
+                self.assertNotIn("plugins/ia", self.git("ls-files"))
+
+    def test_avisa_las_claves_que_ya_estan_en_el_historial(self):
+        self.vault.mkdir()
+        self.git("init", "-q")
+        (self.vault / ".env").write_text("clave")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "x")
+        self.git("rm", "-q", ".env")
+        self.git("commit", "-qm", "borrada, pero sigue en el historial")
+        self.correr("vault")
+        dice = [n for _, n, _ in self.s.vault()]
+        aviso = next(k for k, n in enumerate(dice) if "historial" in n and ".env" in n)
+        self.assertLess(aviso, dice.index("copia del vault en GitHub"))
+
+    def test_en_uno_nuevo_no_avisa_claves(self):
+        self.correr("vault")
         self.assertFalse([n for _, n, _ in self.s.vault() if "claves" in n])
 
     def test_una_copia_que_no_se_puede_mirar_no_es_un_si(self):

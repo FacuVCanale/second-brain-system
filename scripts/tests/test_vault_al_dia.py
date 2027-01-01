@@ -220,8 +220,16 @@ class DejaCerrar(Base):
         self.assertIsNone(self.cerrar())
 
     def test_claude_p(self):
-        self.lineas = [self.usuario("clasificá esto", entrypoint="sdk-cli")]
-        self.bash("git push")
+        for texto in ("clasificá esto", "<command-name>/mergear</command-name>", "<tarea>mergeá el PR</tarea>"):
+            with self.subTest(texto):
+                shutil.rmtree(self.estado, ignore_errors=True)
+                self.lineas = [self.usuario(texto, entrypoint="sdk-cli")]
+                self.bash("gh pr merge 1")
+                self.assertIsNone(self.cerrar())
+        self.lineas.append(self.usuario("seguimos acá"))  # retomada a mano, ya no es de un script
+        self.assertIsNotNone(self.cerrar())
+        self.bash("gh pr merge 2", hace=30)
+        self.lineas.append(self.usuario("y ahora", entrypoint="sdk-cli"))
         self.assertIsNone(self.cerrar())
 
     def test_con_algo_de_fondo_espera_y_despues_frena(self):
@@ -274,6 +282,25 @@ class DejaCerrar(Base):
             with mock.patch.object(guarda, "TEMPORALES", set()):
                 self.assertEqual(guarda.repo_de(str(donde)), "aurora")
 
+    def test_una_copia_de_prueba_de_otra_de_prueba(self):
+        copia = self.repo.parent / "copia"
+        for origen, nombre in ((str(self.repo), None), (f"file://{self.repo}", None), ("../Aurora", None),
+                               ("/Users/ana/code/Faro", "faro"), ("https://github.com/acme/faro", "faro")):
+            with self.subTest(origen):
+                shutil.rmtree(copia, ignore_errors=True)
+                guarda.repo_de.cache_clear()
+                self.git(self.repo, "init", "-q", str(copia))
+                self.git(copia, "remote", "add", "origin", origen)
+                self.assertEqual(guarda.repo_de(str(copia)), nombre)
+
+    def test_una_nota_con_bom(self):
+        p = self.vault / NOTA
+        p.write_bytes(b"\xef\xbb\xbf" + p.read_bytes())
+        os.utime(p, (self.ahora - 86400,) * 2)
+        self.git(self.vault, "commit", "-qam", "x", hace=86400)
+        self.bash("gh pr merge 1")
+        self.assertIn(NOTA, self.cerrar())
+
     def test_una_nota_que_no_se_puede_leer_no_apaga_el_resto(self):
         otra = self.vault / "Projects/a.md"
         otra.write_text("x")
@@ -325,6 +352,61 @@ class DejaCerrar(Base):
         self.bash("git push")
         self.lineas[-1]["isSidechain"] = True
         self.assertIsNone(self.cerrar())
+
+    def de_un_subagente(self, *comandos, nombre="agent-a1.jsonl", corta=""):
+        """Lo que escribió un subagente en su archivo. `corta`: lo que quedó a medio escribir."""
+        antes, self.lineas = self.lineas, []
+        for c in comandos:
+            self.bash(c)
+        renglones = "".join(json.dumps({**x, "isSidechain": True}) + "\n" for x in self.lineas)
+        self.lineas = antes
+        p = self.transcript.with_suffix("") / "subagents" / nombre
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with open(p, "a") as f:
+            f.write(renglones + corta)
+
+    def test_el_merge_de_un_subagente(self):
+        self.de_un_subagente("git commit -m 'merge de x' && git push")
+        self.assertIsNone(self.cerrar())
+        self.de_un_subagente("gh pr merge 3", corta='{"type": "assis')
+        r = self.cerrar()
+        self.assertIn("aurora (pr merge)", r)
+        self.assertIn(NOTA, r)
+        self.assertIsNone(self.cerrar())
+        self.de_un_subagente("gh pr merge 4 -R acme/faro", nombre="workflows/wf_1/agent-b.jsonl")
+        self.assertIn("faro (pr merge)", self.cerrar())
+
+    def test_el_subagente_sigue_escribiendo(self):
+        self.de_un_subagente("ls")
+        self.assertIsNone(self.cerrar())
+        entero = json.dumps({"type": "assistant", "isSidechain": True, "timestamp": iso(self.ahora), "cwd": str(self.repo), "message": {
+            "content": [{"type": "tool_use", "id": "z", "name": "Bash", "input": {"command": "gh pr merge 3"}}]}}) + "\n"
+        self.de_un_subagente(corta=entero[:90])
+        self.assertIsNone(self.cerrar())
+        self.de_un_subagente(corta=entero[90:])
+        self.assertIsNotNone(self.cerrar())
+
+    def test_muchos_subagentes_se_leen_de_a_partes(self):
+        for k in range(4):
+            self.de_un_subagente(f"gh pr merge 1 -R acme/r{k}", nombre=f"agent-{k}.jsonl")
+        vistos = ""
+        with mock.patch.object(guarda, "SUBAGENTES_MAX", 1):
+            for k in range(4):
+                vistos += self.cerrar() or ""
+                self.assertEqual(vistos.count("pr merge"), k + 1)
+        self.assertEqual([k for k in range(4) if f"r{k} (pr merge)" in vistos], [0, 1, 2, 3])
+
+    def test_otra_sesion_que_borra_lo_viejo_a_la_vez(self):
+        vieja = self.estado / "avisado/x"
+        vieja.parent.mkdir(parents=True)
+        vieja.touch()
+        os.utime(vieja, (self.ahora - 50 * 86400,) * 2)
+        self.bash("gh pr merge 1")
+        with mock.patch.object(Path, "unlink", side_effect=FileNotFoundError):
+            self.assertIsNotNone(self.cerrar())
+        self.bash("gh pr merge 2", hace=0)
+        self.cerrar()
+        self.assertFalse(vieja.exists())
 
     def test_lo_que_no_llego_a_correr(self):
         for motivo in ("The user doesn't want to proceed with this tool use.", "PreToolUse:Bash hook error: no", "Claude requested permissions to use Bash",
@@ -483,6 +565,12 @@ class Trabajo(Base):
             "gh pr merge 3 -R=acme/faro.git": [("faro", "pr merge", True)],
             'gh pr merge 3 -R "acme/$NO_SE"': [],
             "gh pr -R acme/faro merge 3; gh pr view 3 merge; gh pr --repo acme/faro view 3": [("faro", "pr merge", True)],
+            "gh api -X PUT repos/acme/faro/pulls/12/merge -f merge_method=squash": [("faro", "pr merge", True)],
+            "N=3; gh api --method=PUT /repos/{owner}/{repo}/pulls/$N/merge": [("aurora", "pr merge", True)],
+            "gh api repos/acme/faro/pulls/12/merge; gh api -X PUT repos/acme/faro/pulls/12/reviews; gh api -X PUT repos/acme/$R/pulls/1/merge": [],
+            "echo 12 | xargs -n1 gh pr merge --squash": [("aurora", "pr merge", True)],
+            "ls | xargs -P 4 -I {} gh pr merge {} -R acme/faro": [("faro", "pr merge", True)],
+            "gtimeout -k 5 60 gh pr merge 12": [("aurora", "pr merge", True)],
             "case $x in a) git push;; esac": [("aurora", "push", False)],
             "wacli messages list --chat x": [(guarda.EXTERNO, "leídos", False)],
         }.items():

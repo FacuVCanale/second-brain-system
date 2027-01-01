@@ -132,13 +132,18 @@ def base():
 
 
 def sin_ignorar(*lineas):
-    """Cuáles de esas líneas no están en el .gitignore del vault."""
+    """Cuáles de esas líneas no están en el .gitignore del vault. El que tapa `.obsidian` entero alcanza, si no deja afuera nada."""
     try:
         estan = {x.strip().strip("/") for x in (VAULT / ".gitignore").read_text(encoding="utf-8", errors="replace").splitlines()}
     except OSError:
         estan = set()
-    return [c for c in lineas if c.strip("/") not in estan
-            and not (c.startswith(".obsidian/") and estan & {".obsidian", ".obsidian/*", ".obsidian/plugins"})]
+    tapado = estan & {".obsidian", ".obsidian/*", ".obsidian/plugins"} and not any(x[0] == "!" and ("obsidian" in x or "plugins" in x) for x in estan if x)
+    return [c for c in lineas if c.strip("/") not in estan and not (c.startswith(".obsidian/") and tapado)]
+
+
+def por_git(lineas):
+    """Las mismas líneas, como las pide un comando de git."""
+    return [f":(glob){'' if '/' in c else '**/'}{c}" for c in lineas]
 
 
 def vault():
@@ -164,10 +169,14 @@ def vault():
         elif Path(raiz).resolve() != VAULT.resolve():
             yield OPCIONAL, "copia del vault en GitHub", f"es una carpeta de otro repo, {raiz}: la copia es la de ese repo"
         else:
+            viejas = sorted(set(correr(*g, "log", "--all", "--format=", "--name-only", "--", *por_git(CLAVES))[1].splitlines()))
+            if viejas:
+                yield (INFO, f"en el historial del vault hay archivos que suelen guardar claves: {', '.join(viejas[:5])}{'…' if viejas[5:] else ''}",
+                       "miralos antes de crear la copia, que sube todo el historial. Si alguno tiene una clave, pedile al agente que lo saque de ahí")
             yield (OPCIONAL, "copia del vault en GitHub",
                    shlex.join(("gh", "repo", "create", "second-brain", "--private", "--source", str(VAULT), "--remote", "origin", "--push")))
         cambios = len(correr(*g, "status", "--porcelain", ".")[1].splitlines())  # el punto: puede ser una carpeta de otro repo
-        sueltas = [f":(glob){'' if '/' in c else '**/'}{c}" for c in sin_ignorar(*CLAVES)]
+        sueltas = por_git(sin_ignorar(*CLAVES))
         claves = correr(*g, "ls-files", "--others", "--exclude-standard", "--", *sueltas)[1] if sueltas else ""
         if claves:
             yield NO, f"archivos que suelen guardar claves, por entrar al historial ({len(claves.splitlines())})", "para dejarlos afuera: python3 scripts/setup.py vault"
@@ -387,7 +396,7 @@ def armar_vault(seco):
         else:
             print("Quedó sin commit. Si a git le falta tu nombre y tu mail, ponelos (python3 scripts/setup.py dice cómo) y después corré:")
             print("  " + " && ".join(shlex.join(c) for c in PRIMER_COMMIT))
-    elif not armado and not (VAULT / ".git").exists():
+    elif not armado and correr("git", "-C", str(VAULT), "rev-parse", "--show-toplevel")[1] in ("", str(CASA.resolve())):  # puede ser una carpeta de otro repo
         print("No tiene git. Para que tenga historial: " + " && ".join(shlex.join(c) for c in PRIMER_COMMIT))
     return 0
 
