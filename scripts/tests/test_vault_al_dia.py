@@ -41,7 +41,8 @@ class Base(unittest.TestCase):
         self.git(self.repo, "remote", "add", "origin", "git@github.com:acme/Aurora.git")
         self.ahora = time.time()
         self.nota("viejo", "- a", hace=86400)
-        self.transcript = raiz / "abc.jsonl"
+        self.transcript = raiz / "projects/uno/abc.jsonl"
+        self.transcript.parent.mkdir(parents=True)
         self.lineas = [self.usuario("che arreglá el login")]
         for k, v in (("VAULT", self.vault), ("ESTADO", self.estado), ("AGENTE", re.compile(r"^Leé [/~]"))):
             p = mock.patch.object(guarda, k, v)
@@ -265,11 +266,11 @@ class DejaCerrar(Base):
             f"<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>{llamada}</tool-use-id>\n<status>{estado}</status>\n</task-notification>"}})
 
     def otra_sesion(self, nombre="def", de=""):
-        """Un transcript nuevo; lo de fondo sigue. Con `/clear`, los primeros renglones nombran a la de antes (`de`)."""
+        """Un transcript nuevo; lo de fondo sigue. Con `/clear`, los renglones nombran a la primera sesión de la terminal (`de`)."""
         if de:
             self.transcript.write_text("".join(json.dumps(x) + "\n" for x in self.lineas))
         self.transcript = self.transcript.with_name(f"{nombre}.jsonl")
-        self.lineas = [self.usuario("otra cosa"), *({"type": "attachment", "sessionId": nombre, "session_id": x} for x in (nombre, de) if de)]
+        self.lineas = [self.usuario("otra cosa"), *([{"type": "attachment", "sessionId": nombre, "session_id": de}] if de else [])]
 
     def test_lo_que_un_subagente_lanzo_despues_del_ultimo_cierre_de_la_sesion_vieja(self):
         self.assertIsNone(self.cerrar(background_tasks=[{"id": "a1", "type": "subagent", "status": "running"}]))
@@ -287,7 +288,7 @@ class DejaCerrar(Base):
         self.assertIsNone(self.cerrar(background_tasks=servidor))
         self.bash("gh pr merge 3 -R acme/faro")  # y un Esc: ese turno no cerró
         self.otra_sesion(de="abc")
-        self.otra_sesion("ghi", de="def")  # dos seguidos
+        self.otra_sesion("ghi", de="abc")  # dos seguidos
         dice = self.cerrar(background_tasks=servidor)
         self.assertIn("aurora (push)", dice)
         self.assertIn("faro (pr merge)", dice)
@@ -309,8 +310,6 @@ class DejaCerrar(Base):
         self.assertIsNone(self.cerrar())
 
     def test_la_sesion_vieja_en_otra_carpeta(self):
-        self.transcript = self.transcript.parent / "uno/abc.jsonl"
-        self.transcript.parent.mkdir()
         (self.transcript.parents[1] / "dos").mkdir()
         self.bash("gh pr merge 3")
         self.otra_sesion(de="abc")
@@ -329,6 +328,37 @@ class DejaCerrar(Base):
         self.bash("gh pr merge 3")
         self.assertIsNone(self.cerrar())
         self.otra_sesion(de="abc")
+        self.assertIsNone(self.cerrar())
+
+    def test_lo_que_quedo_sin_avisar_en_la_segunda_de_varias(self):
+        self.bash("gh pr merge 3")
+        self.assertIn("aurora", self.cerrar())
+        self.otra_sesion(de="abc")
+        self.assertIsNone(self.cerrar())
+        self.bash("gh pr merge 3 -R acme/faro")
+        self.otra_sesion("ghi", de="abc")
+        dice = self.cerrar()
+        self.assertIn("faro", dice)
+        self.assertNotIn("aurora", dice)
+
+    def test_una_bifurcada_en_otra_terminal_no_le_saca_el_aviso_a_la_original(self):
+        self.lineas.append({"type": "attachment", "session_id": "abc"})
+        self.bash("git push")
+        original, lineas = self.transcript, self.lineas
+        self.otra_sesion(de="abc")
+        self.lineas.append({"type": "attachment", "session_id": "def"})
+        self.assertIsNone(self.cerrar())
+        self.transcript, self.lineas = original, lineas
+        self.assertIsNotNone(self.cerrar())
+
+    def test_la_primera_de_la_terminal_no_sigue_a_ninguna(self):
+        original, lineas = self.transcript, self.lineas
+        self.otra_sesion(de="abc")
+        self.bash("gh pr merge 3")
+        self.assertIsNotNone(self.cerrar())
+        self.bash("gh pr merge 3 -R acme/faro")
+        self.otra_sesion("ghi", de="abc")
+        self.transcript, self.lineas = original, lineas  # retoma la primera, que nunca había cerrado
         self.assertIsNone(self.cerrar())
 
     def test_una_sesion_que_se_nombra_a_si_misma_en_ronda(self):
@@ -352,6 +382,19 @@ class DejaCerrar(Base):
         sigue = [{"id": "b1", "type": "shell", "status": "running", "command": "gh pr merge 3 && npm run dev"}]
         self.assertIsNotNone(self.cerrar(background_tasks=sigue))
         self.assertIsNone(self.cerrar(background_tasks=sigue))
+
+    def test_el_merge_ya_anotado_y_algo_que_no_termina(self):
+        self.bash("gh pr merge 3 && npm run dev", hace=4 * 3600)
+        self.nota("mergeado", "- a", hace=3 * 3600)
+        self.assertIsNone(self.cerrar(background_tasks=[{"id": "b1", "type": "shell", "status": "running", "command": "gh pr merge 3 && npm run dev"}]))
+
+    def test_un_ci_de_muchas_horas_y_despues_el_merge(self):
+        for k, comando in enumerate(("gh pr checks 3 --watch && gh pr merge 3 --squash", "sleep 9999; gh api -X PUT repos/acme/aurora/pulls/3/merge")):
+            with self.subTest(comando):
+                self.otra_sesion(f"ci{k}")
+                self.bash(comando, hace=4 * 3600)
+                self.assertIsNone(self.cerrar(background_tasks=[{"id": "b1", "type": "shell", "status": "running", "command": comando}]))
+                self.assertIsNotNone(self.cerrar())
 
     def test_un_merge_de_fondo_que_termina_despues_de_un_clear(self):
         de_antes, lineas = self.transcript, self.lineas
@@ -770,9 +813,9 @@ class DejaCerrar(Base):
         for k in range(60):
             self.nota("viejo", f"- {k}")
         self.bash("gh pr merge 3")
-        antes = time.time()
-        self.assertTrue(self.cerrar())
-        self.assertLess(time.time() - antes, 1)
+        with mock.patch.object(guarda, "git", wraps=guarda.git) as git:
+            self.assertTrue(self.cerrar())
+        self.assertLess(git.call_count, 10)
 
     def test_un_error_no_rompe_el_cierre(self):
         with mock.patch.object(sys, "stdin", io.StringIO("no es json")), mock.patch.object(sys, "stderr", io.StringIO()):
@@ -848,7 +891,9 @@ class Trabajo(Base):
             "gh api -X PUT repos/:owner/:repo/pulls/3/merge": [("aurora", "pr merge", True)],
             "GH_REPO=acme/Faro gh pr merge 3; gh pr merge 4": [("faro", "pr merge", True), ("aurora", "pr merge", True)],
             "export GH_REPO=github.com/acme/faro; gh pr merge 3; gh pr merge 4 -R acme/rotor": [("faro", "pr merge", True), ("rotor", "pr merge", True)],
-            "GH_REPO=$NO_SE gh pr merge 3": [("aurora", "pr merge", True)],
+            "GH_REPO=$NO_SE gh pr merge 3; GH_REPO=$A/$B gh pr merge 4": [("aurora", "pr merge", True)] * 2,
+            "GH_REPO=acme/faro bash -c 'gh pr merge 3'; gh pr merge 4": [("faro", "pr merge", True), ("aurora", "pr merge", True)],
+            "declare -x GH_REPO=acme/faro; gh pr merge 3; unset GH_REPO; gh pr merge 4": [("faro", "pr merge", True), ("aurora", "pr merge", True)],
             "GH_REPO=acme/faro gh api -X PUT repos/{owner}/{repo}/pulls/3/merge": [("faro", "pr merge", True)],
             "R=$(gh repo view --json nameWithOwner -q .nameWithOwner); gh pr merge 3 -R $R; gh pr merge 3 --repo=${R}": [("aurora", "pr merge", True)] * 2,
             "R=$(gh repo view --json nameWithOwner -q .nameWithOwner); gh api -X PUT repos/$R/pulls/3/merge": [("aurora", "pr merge", True)],

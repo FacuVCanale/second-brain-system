@@ -181,6 +181,9 @@ def vault():
         yield NO, "historial de git del vault", " && ".join(shlex.join(c) for c in PRIMER_COMMIT)
     else:
         g = ("git", "-C", str(VAULT))
+
+        def con_claves(*cuales):
+            return sorted(set(correr(*g, "log", *cuales, "--format=", "--name-only", "--", *por_git(CLAVES))[1].splitlines()))
         remoto = re.sub(r"//[^/@]*@", "//", correr(*g, "remote", "get-url", "origin")[1])  # puede traer un token
         en_github = not remoto.startswith(("/", "file:")) and re.search(r"github[^/:]*[/:]+([^/]+/[^/]+?)(?:\.git)?/*$", remoto, re.I)  # también con un alias de ssh
         ve = correr("gh", "repo", "view", en_github[1], "--json", "visibility", "--jq", ".visibility")[1] if en_github else \
@@ -194,7 +197,7 @@ def vault():
         elif not mismo(raiz, VAULT):
             yield OPCIONAL, "copia del vault en GitHub", f"es una carpeta de otro repo, {raiz}: la copia es la de ese repo"
         else:
-            viejas = sorted(set(correr(*g, "log", "--all", "--format=", "--name-only", "--", *por_git(CLAVES))[1].splitlines()))
+            viejas = con_claves("--all")
             if viejas:
                 yield (INFO, f"en el historial del vault hay archivos que suelen guardar claves: {', '.join(viejas[:5])}{'…' if viejas[5:] else ''}",
                        "miralos antes de crear la copia, que sube todo el historial. Si alguno tiene una clave, pedile al agente que lo saque de ahí")
@@ -205,6 +208,8 @@ def vault():
         claves = correr(*g, "ls-files", "--others", "--exclude-standard", "--", *sueltas)[1] if sueltas else ""
         if claves:
             yield NO, f"archivos que suelen guardar claves, por entrar al historial ({len(claves.splitlines())})", "para dejarlos afuera: python3 scripts/setup.py vault"
+        elif cambios and ve == "PUBLIC":
+            yield INFO, f"hay cambios del vault sin guardar en git ({cambios})", "guardalos cuando el repo sea privado"
         elif cambios:
             yield NO, f"guardar en git lo nuevo del vault ({cambios})", f"{shlex.join((*g, 'add', '-A', '.'))} && {shlex.join((*g, 'commit', '-m', 'Mi vault'))}"
         otros = sorted({p.parent.name for n in ("*/.git", "*/*/.git") for p in VAULT.resolve().glob(n)
@@ -212,8 +217,12 @@ def vault():
         if otros and not (VAULT / ".gitmodules").exists():
             yield INFO, f"hay otro repo adentro del vault: {', '.join(otros)}", "el historial del vault no guarda lo que tiene adentro"
         if remoto and correr(*g, "log", "--format=%h", "HEAD", "--not", "--remotes")[1]:
+            viejas = con_claves("HEAD", "--not", "--remotes")
             if ve in ("PUBLIC", ""):  # subirlo no tiene vuelta atrás
                 yield INFO, "hay commits del vault sin subir", "no los subas hasta saber que la copia es privada"
+            elif viejas:
+                yield (NO, f"hay commits del vault sin subir, con archivos que suelen guardar claves: {', '.join(viejas[:5])}{'…' if viejas[5:] else ''}",
+                       "miralos antes de subirlos. Si alguno tiene una clave, pedile al agente que lo saque de esos commits")
             else:
                 yield NO, "subir a la copia los últimos commits del vault", shlex.join((*g, "push", "-u", "origin", "HEAD"))
     if roto(VAULT / "life-planner"):

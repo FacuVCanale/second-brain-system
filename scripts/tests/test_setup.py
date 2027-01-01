@@ -392,6 +392,28 @@ class Vault(Base):
             self.assertEqual(any("push" in c for _, _, c in dice), marca == self.s.SI, url)
         self.assertEqual(pedidos, ["ana/x"] * 2)
 
+    def test_no_propone_subir_claves_ni_guardar_en_un_repo_publico(self):
+        self.correr("vault")
+        self.git("remote", "add", "origin", "https://github.com/ana/second-brain.git")
+        antes, ve = self.s.correr, "PRIVATE"
+        self.s.correr = lambda *c, **k: (True, ve) if c[:3] == ("gh", "repo", "view") else antes(*c, **k)
+        self.assertTrue([c for _, _, c in self.s.vault() if "push" in c])
+        (self.vault / ".env").write_text("clave")
+        self.git("add", "-f", ".env")
+        self.git("commit", "-qm", "x")
+        dice = list(self.s.vault())
+        self.assertFalse([c for _, _, c in dice if "push" in c])
+        self.assertTrue([n for m, n, _ in dice if m == self.s.NO and "sin subir" in n and ".env" in n])
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")  # ya estaba subida: lo que sigue no la lleva
+        (self.vault / "Notes/a.md").write_text("x")
+        self.assertTrue([c for _, _, c in self.s.vault() if " commit " in c])
+        self.git("add", "Notes/a.md")
+        self.git("commit", "-qm", "x")
+        self.assertTrue([c for _, _, c in self.s.vault() if "push" in c])
+        (self.vault / "Notes/a.md").write_text("y")
+        ve = "PUBLIC"
+        self.assertFalse([c for _, _, c in self.s.vault() if " commit " in c or "push" in c])
+
     def test_otro_repo_adentro_del_vault(self):
         self.correr("vault")
         subprocess.run(["git", "init", "-q", str(self.vault / "Projects/tesis")], check=True)

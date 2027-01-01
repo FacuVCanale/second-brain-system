@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import datetime as dt
 import functools
-import itertools
 import json
 import os
 import re
@@ -360,7 +359,7 @@ def trabajo(comando: str, cwd: str, variables: dict | None = None) -> list[tuple
         """Un comando simple. Devuelve por dónde seguir: un `for` o una función se llevan su bloque entero."""
         nonlocal aca, antes
         gh_repo = variables.get("GH_REPO", "")
-        while w and w[0] in ANTES:
+        while w and (w[0] in ANTES or re.match(r"-\w+$", w[0])):  # declare -x R=…
             w = w[1:]
         define = w[:1] == ["function"] and w[1:] or lista[i:i + 2] == ["(", ")"] and len(w) == 1 and w
         if define:
@@ -389,6 +388,7 @@ def trabajo(comando: str, cwd: str, variables: dict | None = None) -> list[tuple
             return i
         variables["GH_REPO"], gh_repo = gh_repo, variables.get("GH_REPO", "")  # adelante de un comando vale sólo para ése
         que, args = os.path.basename(w[0]), w[1:]
+        el_de_aca = repo_del_pr(["-R", gh_repo]) if gh_repo and "$" not in gh_repo else repo_de(aca) if que == "gh" else None
         if que == "gh" and args[1:2] in (["-R"], ["--repo"]):  # gh pr -R acme/faro merge 3
             args = [args[0], *args[3:4], *args[1:3], *args[4:]]
         ayuda = {"--dry-run", "--help"} & set(args)
@@ -413,7 +413,10 @@ def trabajo(comando: str, cwd: str, variables: dict | None = None) -> list[tuple
         elif que in SHELLS or que == "eval":
             k = -1 if que == "eval" else next((k for k, a in enumerate(args) if re.match(r"-\w*c$", a)), len(args))
             if args[k + 1:]:
-                hechos.extend(trabajo(valor(" ".join(args)) if que == "eval" else args[k + 1], aca, variables))
+                hechos.extend(trabajo(valor(" ".join(args)) if que == "eval" else args[k + 1], aca, {**variables, "GH_REPO": gh_repo}))
+        elif que == "unset":
+            for a in args:
+                variables.pop(a, None)
         elif que == "popd":
             aca = apiladas.pop() if apiladas else aca
         elif que in ("cd", "pushd"):
@@ -437,12 +440,11 @@ def trabajo(comando: str, cwd: str, variables: dict | None = None) -> list[tuple
                 hechos.append((repo_de(donde), args[0], False))
         elif que == "gh" and args[:1] == ["pr"] and args[1:2] in (["merge"], ["create"]) and not ayuda and "--disable-auto" not in args:
             repo = repo_del_pr([args[k] if len(args[k]) > 200 else valor(args[k]) for k in range(2, len(args))])
-            repo = repo or repo_del_pr(["-R", gh_repo]) or repo_de(aca)
-            hechos.append((None if "$" in (repo or "") else repo, f"pr {args[1]}", args[1] == "merge"))
+            hechos.append((None if "$" in (repo or "") else repo or el_de_aca, f"pr {args[1]}", args[1] == "merge"))
         elif que == "gh" and args[:1] == ["api"] and re.search(r"(?:-X|--method)[ =]?PUT\b", " ".join(args)):
             m = next((m for m in (MERGE_API.match(valor(a)) for a in args[1:] if len(a) < 200) if m), None)
             if m:  # repos/{owner}/{repo}, repos/:owner/:repo y repos/$R son el de acá
-                hechos.append((repo_del_pr(["-R", gh_repo]) or repo_de(aca) if not m[1] or m[2][0] in "{:" else None if "$" in m[2] else m[2].lower(), "pr merge", True))
+                hechos.append((el_de_aca if not m[1] or m[2][0] in "{:" else None if "$" in m[2] else m[2].lower(), "pr merge", True))
         elif que == "wacli" and args[:1] == ["messages"] and args[1:2] in (["list"], ["search"]) or \
                 any(a.endswith("wa.py") and b in ("read", "listen") for a, b in zip(w, args)):
             hechos.append((EXTERNO, "leídos", False))
@@ -516,7 +518,7 @@ def _sumar(e: dict, d: dict, no_corrio: frozenset | set, subagente: str) -> None
         hechos = [h for h in hechos if h[2] or not subagente or h[0] == "second-brain"]
         tareas = de_que_depende(str(entrada.get("command") or ""), subagente) if any(h[2] for h in hechos) else []
         if tareas:  # el merge cuenta cuando ocurre; lo demás ya
-            esperar(str(b.get("id")), {"hechos": [h for h in hechos if h[2]], "t": t, "tareas": tareas, "sesion": e["sesion"],
+            esperar(str(b.get("id")), {"hechos": [h for h in hechos if h[2]], "hasta": hasta_cuando(str(entrada.get("command")), t), "tareas": tareas, "sesion": e["sesion"],
                                         "agente": not comando_de(tareas)})
             hechos = [h for h in hechos if not h[2]]
         anotar(e, t, hechos)
@@ -538,6 +540,12 @@ def de_que_depende(comando: str, subagente: str) -> list[str]:
     return [t["id"] for t in CORRIENDO if t["id"] == subagente] or [t["id"] for t in CORRIENDO if t.get("type") in ("workflow", "teammate")]
 
 
+def hasta_cuando(comando: str, t: float) -> float:
+    """`gh pr merge 3 && npm run dev`: mergeó hace rato, y lo que sigue no termina. Si el merge es lo último, se espera lo que tarde."""
+    ultimo = next((w for w in reversed(comandos(comando)) if isinstance(w, list)), [])
+    return t + (40 * 86400 if any(re.search(r"(^|/)merge$", a) for a in ultimo) else CON_ALGO_CORRIENDO)
+
+
 def esperar(llamada: str, x: dict) -> None:
     """Va a un archivo aparte: con `/clear`, lo de fondo sigue y termina en otra sesión."""
     ESPERA[llamada] = x
@@ -551,7 +559,7 @@ def cargar_espera() -> None:
     for p in (ESTADO / "espera").glob("*"):
         try:
             x = json.loads(p.read_text())
-            if {"hechos", "t", "tareas", "sesion", "agente"} <= set(x):
+            if {"hechos", "hasta", "tareas", "sesion", "agente"} <= set(x):
                 ESPERA[p.name] = {**x, "visto": p.stat().st_mtime}
         except (OSError, ValueError, TypeError):
             continue
@@ -581,8 +589,8 @@ def soltar_lo_que_ya_no_corre(e: dict) -> None:
     """Sin aviso de que terminó (se cerró Claude Code, por ejemplo): desde la última vez que se lo vio corriendo."""
     siguen = {t["id"] for t in CORRIENDO}
     for llamada, x in list(ESPERA.items()):
-        if siguen & set(x["tareas"]) and x["t"] < time.time() - CON_ALGO_CORRIENDO:
-            soltar(e, llamada, x["t"])  # gh pr merge 3 && npm run dev: mergeó hace rato, y lo que sigue no termina
+        if siguen & set(x["tareas"]) and x["hasta"] < time.time():
+            soltar(e, llamada, x["hasta"] - CON_ALGO_CORRIENDO)
         elif siguen & set(x["tareas"]):
             esperar(llamada, {**x, "sesion": e["sesion"]})
         elif x["sesion"] == e["sesion"]:
@@ -755,22 +763,37 @@ def leer_subagentes(transcript: Path, e: dict) -> None:
         e["subagentes"][p.name] = desde + len(datos)
 
 
-def anterior(transcript: Path) -> Path | None:
-    """La sesión de antes de un `/clear`: los primeros renglones de la nueva todavía la nombran."""
+def proceso(transcript: Path) -> str:
+    """Quién la escribió por última vez. El `session_id` de un renglón es el de la primera sesión de esa terminal: `/clear` no lo cambia."""
     with open(transcript, "rb") as f:
-        for linea in itertools.islice(f, 200):
-            otra = str(cargar(linea).get("session_id") or "") if b'"session_id"' in linea else ""
-            if otra != transcript.stem and re.fullmatch(r"[\w-]+", otra):
-                p = transcript.with_name(f"{otra}.jsonl")
-                return p if p.is_file() else next(transcript.parent.parent.glob(f"*/{otra}.jsonl"), None)
-    return None
+        f.seek(max(0, transcript.stat().st_size - 2_000_000))
+        for linea in reversed(f.readlines()):
+            quien = cargar(linea).get("session_id") if b'"session_id"' in linea else None
+            if quien:
+                return str(quien)
+    return transcript.stem
+
+
+def anterior(transcript: Path, siguientes: tuple) -> Path | None:
+    """La sesión de antes de un `/clear`: de las que escribió la misma terminal, la última."""
+    este, otras = proceso(transcript), []
+    if este == transcript.stem:
+        return None
+    for p in transcript.parent.parent.glob("*/*.jsonl"):
+        try:
+            fecha = p.stat().st_mtime
+        except OSError:
+            continue
+        if fecha > time.time() - VIEJO and p not in (transcript, *siguientes):
+            otras.append((fecha, p))
+    return next((p for _, p in sorted(otras, reverse=True) if proceso(p) == este), None)
 
 
 def leer(transcript: Path, siguientes: tuple = ()) -> dict:
     """Lo que se sabe de la sesión, al día. Tras un `/clear` empieza con lo que la otra no llegó a avisar: ya no va a cerrar."""
     e = previo(ESTADO / f"{transcript.stem}.json")
-    vieja = None if e["leido"] else anterior(transcript)
-    if vieja and vieja not in siguientes:
+    vieja = None if e["leido"] else anterior(transcript, siguientes)
+    if vieja:
         a = leer(vieja, (*siguientes, transcript))
         if not (a["agente"] or a["sdk"]):
             e.update({k: a[k] for k in ("pend", "vault", "commits", "aviso", "worktrees")})
