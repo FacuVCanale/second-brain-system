@@ -118,7 +118,7 @@ The skills, hooks and checks that do this come in the repo, and `/onboarding` co
 
 - **It isn't in this repo.** The planner's data is ignored by git, and your vault goes in your own private repo.
 - **It's plain text.** It opens in any editor, and no company can shut it down. The vault is Markdown with git history. The planner is Markdown and JSON on your machine, with no backup until you turn on the optional [Google Drive sync](docs/SYNC.md).
-- **You choose what gets read.** Chats are read only from a list you write. Email, if you connect it, is read in full since the last time. With `setup.py agente`, the Gmail connector can't send or delete from Claude Code.
+- **You choose what gets read.** Chats are read only from a list you write. Email, if you connect it, is read in full since the last time. With `setup.py agente`, the Gmail connector can't send or delete from the terminal or your editor.
 - **The AI does read it.** What the agent opens goes to the provider of the model you use, like any conversation with it.
 
 ## What's in this repo

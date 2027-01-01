@@ -868,11 +868,11 @@ class Agente(Base):
 
     def test_el_conector_de_gmail_no_manda_ni_borra(self):
         # las 30 que publica gmailmcp.googleapis.com (1/1/2027); la segunda cuenta llega con unas letras atrás
-        quedan = ("create_draft update_draft list_drafts get_draft get_thread get_message search_threads label_thread unlabel_thread "
-                  "list_labels label_message update_message_labels unlabel_message create_label update_label list_filters").split()
+        quedan = ("create_draft list_drafts get_draft get_thread get_message search_threads unlabel_thread "
+                  "list_labels update_message_labels unlabel_message create_label update_label list_filters").split()
         salen = ("send_message reply forward trash_thread untrash_thread mark_thread_spam unmark_thread_spam trash_message "
                  "untrash_message mark_message_spam unmark_message_spam create_filter "
-                 "apply_sensitive_thread_label apply_sensitive_message_label").split()  # estas dos sólo ponen TRASH o SPAM
+                 "apply_sensitive_thread_label apply_sensitive_message_label label_thread label_message update_draft").split()
         self.correr("agente")
         reglas = json.loads(self.ajustes.read_text())["permissions"]["deny"]
         for cuenta in ("claude_ai_Gmail", "claude_ai_Gmail_1a2b3c4d"):

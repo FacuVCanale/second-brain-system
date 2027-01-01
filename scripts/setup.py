@@ -38,8 +38,9 @@ CARPETAS = ("People", "Companies", "Projects", "Meetings", "Notes", "Inbox", "Ar
 CLAVES = (".env", ".env.*", "**/.obsidian/plugins/*/data.json", "**/.claude/settings.local.json")  # lo que suele guardar alguna, en cualquier carpeta
 MARCA = "<!-- second-brain-system -->"
 # El asterisco de «Gmail*» es por las otras cuentas: cada una llega como un conector más, «Gmail» y unas letras. Un filtro sigue escondiendo mails después de la sesión.
-# «sensitive» es apply_sensitive_*_label: etiqueta, pero sólo con papelera o spam.
-MAIL = tuple(f"mcp__claude_ai_Gmail*__*{x}*" for x in ("send", "reply", "forward", "create_filter", "trash", "spam", "sensitive"))
+# «sensitive» es apply_sensitive_*_label, que sólo pone papelera o spam. label_* no descarta esas dos, y etiqueta también lo que
+# llegue después al hilo; para etiquetar queda update_message_labels. update_draft pisa lo que el usuario haya escrito.
+MAIL = tuple(f"mcp__claude_ai_Gmail*__{x}" for x in ("*send*", "*reply*", "*forward*", "*create_filter*", "*trash*", "*spam*", "*sensitive*", "label_*", "update_draft"))
 MCP = ("npx", "-y", "@bitbonsai/mcpvault@latest")
 
 PRIMER_COMMIT = tuple(("git", "-C", str(VAULT), *a) for a in (("init",), ("symbolic-ref", "HEAD", "refs/heads/main"), ("add", "-A", "."), ("commit", "-m", "Vault inicial")))
@@ -368,7 +369,7 @@ def agente():
         yield NO, "los hooks están apagados", f"sacá `disableAllHooks` de {CLAUDE / 'settings.json'}"
     for (evento, _, script, _), nombre in zip(hooks(), ("aviso al cerrar sin anotar", "control de las convenciones")):
         yield SI if hook_puesto(ajustes, evento, script) else NO, f"hook: {nombre}", falta
-    yield SI if not reglas_que_faltan(ajustes) else NO, "el conector de Gmail no puede mandar ni borrar", falta
+    yield SI if not reglas_que_faltan(ajustes) else NO, "en la terminal, el conector de Gmail no puede mandar ni borrar", falta
     yield SI if mcp_puesto() else NO, "el vault como herramienta (MCP)", falta
     md = CLAUDE / "CLAUDE.md"
     texto = md.read_text(encoding="utf-8", errors="replace") if md.exists() else ""
