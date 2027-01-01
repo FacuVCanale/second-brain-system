@@ -90,6 +90,7 @@ CON_SEPARADOR = {"op", "doppler", "infisical", "mise"}  # op run -- comando
 CON_VALOR = {"-a", "-A", "-b", "-B", "-F", "-H", "-l", "-m", "-p", "-r", "-t", "-T", "--assignee", "--author-email", "--base", "--body",
              "--body-file", "--head", "--label", "--match-head-commit", "--milestone", "--project", "--recover", "--reviewer", "--subject",
              "--template", "--title"}  # de `gh pr create` y `gh pr merge`
+ENSEGUIDA = {"echo", "printf", "true", "git", "gh", "cd", "done", "fi", "}"}  # lo que termina solo, después de un merge
 TOPE = 5000  # comandos recorridos: de ahí en más un `for` da una vuelta y una función no se abre
 NO_CORRIO = re.compile(r"\s*(?:<tool_use_error>)?(?:The user doesn't want to (?:proceed|take this action)|Claude requested permissions to use|"
                        r"Permission (?:to use|for this) |PreToolUse:\w+ hook error|Cancelled: parallel tool call)")
@@ -99,6 +100,7 @@ ENTRADA = re.compile(rb'"entrypoint": ?"(sdk)?')  # cómo se abrió: `claude -p`
 TEMPORALES = {str(Path(d).resolve()) for d in ("/tmp", tempfile.gettempdir())}  # un repo de prueba no es un proyecto
 WORKTREES: dict[str, str] = {}  # los que creó la sesión: al cerrar, muchos ya se borraron
 CORRIENDO: list[dict] = []  # `background_tasks` del evento: lo que sigue de fondo
+YA: dict[str, dict] = {}  # los leídos en esta pasada: cuándo terminaron puede venir unos renglones después
 ESPERA: dict[str, dict] = {}  # merges que todavía no ocurrieron, de cualquier sesión, por el id de la llamada que los lanzó
 
 
@@ -521,6 +523,8 @@ def _sumar(e: dict, d: dict, no_corrio: frozenset | set, subagente: str) -> None
             esperar(str(b.get("id")), {"hechos": [h for h in hechos if h[2]], "hasta": hasta_cuando(str(entrada.get("command")), t), "tareas": tareas, "sesion": e["sesion"],
                                         "agente": not comando_de(tareas)})
             hechos = [h for h in hechos if not h[2]]
+        elif any(h[2] for h in hechos):
+            YA[str(b.get("id"))] = {"hechos": [h for h in hechos if h[2]], "agente": bool(subagente)}
         anotar(e, t, hechos)
 
 
@@ -542,8 +546,12 @@ def de_que_depende(comando: str, subagente: str) -> list[str]:
 
 def hasta_cuando(comando: str, t: float) -> float:
     """`gh pr merge 3 && npm run dev`: mergeó hace rato, y lo que sigue no termina. Si el merge es lo último, se espera lo que tarde."""
-    ultimo = next((w for w in reversed(comandos(comando)) if isinstance(w, list)), [])
-    return t + (40 * 86400 if any(re.search(r"(^|/)merge$", a) for a in ultimo) else CON_ALGO_CORRIENDO)
+    for w in reversed(comandos(comando)):
+        if any(re.search(r"(^|/)merge$", a) for a in w if isinstance(w, list)):
+            return t + 40 * 86400
+        if isinstance(w, list) and w[0] not in ENSEGUIDA:
+            break
+    return t + CON_ALGO_CORRIENDO
 
 
 def esperar(llamada: str, x: dict) -> None:
@@ -556,6 +564,7 @@ def esperar(llamada: str, x: dict) -> None:
 
 def cargar_espera() -> None:
     ESPERA.clear()
+    YA.clear()
     for p in (ESTADO / "espera").glob("*"):
         try:
             x = json.loads(p.read_text())
@@ -578,11 +587,15 @@ def soltar(e: dict, llamada: str, t: float, ocurrio: bool = True) -> None:
 
 def ver_si_termino(e: dict, linea: bytes) -> None:
     """Un comando de fondo termina con un `<task-notification>` que nombra la llamada; el de un subagente, con su resultado."""
-    for llamada in [k for k in ESPERA if k.encode() in linea]:
-        k = re.escape(llamada).encode()
-        resultado = ESPERA[llamada]["agente"] and re.search(rb'"tool_use_id": ?"' + k + rb'"', linea)
+    for llamada in [k for k in (*ESPERA, *YA) if k.encode() in linea]:
+        k, x = re.escape(llamada).encode(), ESPERA.get(llamada) or YA[llamada]
+        resultado = x["agente"] and re.search(rb'"tool_use_id": ?"' + k + rb'"', linea)
         if resultado or re.search(rb"<tool-use-id>" + k + rb"</tool-use-id>.*?<status>", linea):
-            soltar(e, llamada, segundos(str(cargar(linea).get("timestamp") or "")) or time.time(), llamada not in rechazos(linea))
+            fin = segundos(str(cargar(linea).get("timestamp") or "")) or time.time()
+            if llamada in ESPERA:
+                soltar(e, llamada, fin, llamada not in rechazos(linea))
+            else:  # el de un subagente pudo no ir de fondo: le queda el margen
+                anotar(e, fin + (0 if x["agente"] else MARGEN), YA.pop(llamada)["hechos"])
 
 
 def soltar_lo_que_ya_no_corre(e: dict) -> None:
@@ -725,7 +738,7 @@ def leer_nuevo(transcript: Path, e: dict) -> None:
             if not linea.endswith(b"\n"):
                 break  # a medio escribir: se lee la próxima vez
             e["leido"] += len(linea)
-            if ESPERA:
+            if ESPERA or YA:
                 ver_si_termino(e, linea)
             como = ENTRADA.search(linea)
             if e["agente"] is None or b'"tool_use"' in linea or como and bool(como[1]) != e["sdk"]:
@@ -756,7 +769,7 @@ def leer_subagentes(transcript: Path, e: dict) -> None:
         lineas = datos.splitlines(True)
         no_corrio = {i for linea in lineas for i in rechazos(linea)}
         for linea in lineas:
-            if ESPERA:
+            if ESPERA or YA:
                 ver_si_termino(e, linea)
             if b'"tool_use"' in linea and any(x in linea for x in claves):
                 sumar(e, cargar(linea), no_corrio, p.stem[len("agent-"):])
@@ -843,7 +856,9 @@ def hook() -> int:
     merge = any(p["fuerte"] for p in e["pend"].values())
     if not (e["agente"] or e["sdk"]) and e["pend"] and not evento.get("stop_hook_active") and (viejo or merge or not CORRIENDO):
         lista = faltan(e, time.time(), notas_por_repo(), avisado=lambda r: marca(r).stat().st_mtime if marca(r).exists() else 0.0)
-        lista = [x for x in lista if not esta_vez(x).exists()]
+        for x in [x for x in lista if esta_vez(x).exists()]:
+            lista.remove(x)
+            del e["pend"][x["repo"]]
     if lista:
         e["aviso"], e["pend"] = time.time(), {}
     ESTADO.mkdir(parents=True, exist_ok=True)

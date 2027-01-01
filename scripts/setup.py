@@ -141,6 +141,10 @@ def sin_ignorar(*lineas):
     return [c for c in lineas if c.strip("/") not in estan and not (c.startswith(".obsidian/") and tapado)]
 
 
+def nombrar(archivos):
+    return ", ".join(archivos[:5]) + ("…" if archivos[5:] else "")
+
+
 def por_git(lineas):
     """Las mismas líneas, como las pide un comando de git."""
     return [f":(glob){'' if '/' in c else '**/'}{c}" for c in lineas]
@@ -183,7 +187,10 @@ def vault():
         g = ("git", "-C", str(VAULT))
 
         def con_claves(*cuales):
-            return sorted(set(correr(*g, "log", *cuales, "--format=", "--name-only", "--", *por_git(CLAVES))[1].splitlines()))
+            """Lo que suele guardar claves en esos commits, para decirlo. Mira todo el repo, que es lo que sube un push."""
+            pudo, salida = correr("git", "-C", raiz, "log", *cuales, "--full-history", "--format=", "--name-only", "--", *por_git(CLAVES), espera=90)
+            viejas = sorted(set(salida.splitlines()))
+            return f"hay archivos que suelen guardar claves: {nombrar(viejas)}" if viejas else "" if pudo else "no pude revisar si hay claves, porque es muy largo"
         remoto = re.sub(r"//[^/@]*@", "//", correr(*g, "remote", "get-url", "origin")[1])  # puede traer un token
         en_github = not remoto.startswith(("/", "file:")) and re.search(r"github[^/:]*[/:]+([^/]+/[^/]+?)(?:\.git)?/*$", remoto, re.I)  # también con un alias de ssh
         ve = correr("gh", "repo", "view", en_github[1], "--json", "visibility", "--jq", ".visibility")[1] if en_github else \
@@ -199,11 +206,15 @@ def vault():
         else:
             viejas = con_claves("--all")
             if viejas:
-                yield (INFO, f"en el historial del vault hay archivos que suelen guardar claves: {', '.join(viejas[:5])}{'…' if viejas[5:] else ''}",
-                       "miralos antes de crear la copia, que sube todo el historial. Si alguno tiene una clave, pedile al agente que lo saque de ahí")
+                yield (INFO, f"en el historial del vault {viejas}",
+                       "miralo antes de crear la copia, que sube todo el historial. Si alguno tiene una clave, pedile al agente que lo saque de ahí")
             yield (OPCIONAL, "copia del vault en GitHub",
                    shlex.join(("gh", "repo", "create", "second-brain", "--private", "--source", str(VAULT), "--remote", "origin", "--push")))
         cambios = len(correr(*g, "status", "--porcelain", ".")[1].splitlines())  # el punto: puede ser una carpeta de otro repo
+        tocadas = correr(*g, "diff", "--relative", "--name-only", "--diff-filter=d", "HEAD", "--", *por_git(CLAVES))[1].splitlines()
+        if tocadas:
+            yield (INFO, f"cambió algo que suele guardar claves y ya está en git: {nombrar(tocadas)}",
+                   f"miralo antes de guardar lo nuevo. Si alguno tiene una clave: {shlex.join((*g, 'rm', '--cached', '--', *tocadas))} && python3 scripts/setup.py vault")
         sueltas = por_git(sin_ignorar(*CLAVES))
         claves = correr(*g, "ls-files", "--others", "--exclude-standard", "--", *sueltas)[1] if sueltas else ""
         if claves:
@@ -221,8 +232,8 @@ def vault():
             if ve in ("PUBLIC", ""):  # subirlo no tiene vuelta atrás
                 yield INFO, "hay commits del vault sin subir", "no los subas hasta saber que la copia es privada"
             elif viejas:
-                yield (NO, f"hay commits del vault sin subir, con archivos que suelen guardar claves: {', '.join(viejas[:5])}{'…' if viejas[5:] else ''}",
-                       "miralos antes de subirlos. Si alguno tiene una clave, pedile al agente que lo saque de esos commits")
+                yield (NO, f"en los commits del vault sin subir {viejas}",
+                       "miralo antes de subirlos. Si alguno tiene una clave, pedile al agente que lo saque de esos commits")
             else:
                 yield NO, "subir a la copia los últimos commits del vault", shlex.join((*g, "push", "-u", "origin", "HEAD"))
     if roto(VAULT / "life-planner"):

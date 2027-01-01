@@ -376,6 +376,70 @@ class Vault(Base):
         aviso = next(k for k, n in enumerate(dice) if "historial" in n and ".env" in n)
         self.assertLess(aviso, dice.index("copia del vault en GitHub"))
 
+    def test_las_claves_de_una_rama_mergeada_y_las_de_afuera_del_vault(self):
+        notas = self.casa / "notas"
+        for afuera in (False, True):
+            with self.subTest(afuera=afuera):
+                if afuera:
+                    shutil.rmtree(self.vault)
+                    (notas / "vault").mkdir(parents=True)
+                    subprocess.run(["git", "init", "-q", str(notas)], check=True)
+                    self.vault.symlink_to(notas / "vault")
+                self.correr("vault")
+                raiz = notas if afuera else self.vault
+                def git(*a):
+                    subprocess.run(["git", "-C", str(raiz), *a], check=True, capture_output=True)
+                git("add", "-A")
+                git("commit", "-qm", "base", "--allow-empty")
+                git("remote", "add", "origin", "https://github.com/ana/second-brain.git")
+                git("update-ref", "refs/remotes/origin/main", "HEAD")
+                git("checkout", "-qb", "rama")
+                (raiz / "backend").mkdir()
+                (raiz / "backend/.env").write_text("clave")
+                git("add", "-f", "backend/.env")
+                git("commit", "-qm", "x")
+                git("rm", "-q", "backend/.env")
+                git("commit", "-qm", "afuera")
+                git("checkout", "-q", "-")
+                git("merge", "-q", "--no-ff", "-m", "rama", "rama")
+                git("branch", "-D", "rama")
+                antes = self.s.correr
+                with mock.patch.object(self.s, "correr", lambda *c, **k: (True, "PRIVATE") if c[:3] == ("gh", "repo", "view") else antes(*c, **k)):
+                    dice = list(self.s.vault())
+                self.assertFalse([c for _, _, c in dice if "push" in c])
+                self.assertTrue([n for m, n, _ in dice if m == self.s.NO and "backend/.env" in n])
+
+    def test_un_historial_que_no_se_pudo_revisar_se_dice(self):
+        self.correr("vault")
+        antes = self.s.correr
+        with mock.patch.object(self.s, "correr", lambda *c, **k: (False, "") if "--full-history" in c else antes(*c, **k)):
+            self.assertTrue([n for m, n, _ in self.s.vault() if m == self.s.INFO and "no pude revisar" in n])
+
+    def test_una_clave_que_cambia_en_un_archivo_que_ya_estaba_en_git(self):
+        for afuera in (False, True):  # también en una carpeta de otro repo
+            with self.subTest(afuera=afuera):
+                if afuera:
+                    shutil.rmtree(self.vault)
+                    (self.casa / "notas/vault").mkdir(parents=True)
+                    self.vault.symlink_to(self.casa / "notas/vault")
+                    subprocess.run(["git", "init", "-q", str(self.casa / "notas")], check=True)
+                else:
+                    self.vault.mkdir()
+                    self.git("init", "-q")
+                (self.vault / ".env").write_text("vieja")
+                self.git("add", "-A")
+                self.git("commit", "-qm", "x")
+                self.correr("vault")
+                dice = lambda: [c for m, n, c in self.s.vault() if m == self.s.INFO and "ya está en git: .env" in n]
+                self.assertFalse(dice())
+                (self.vault / ".env").write_text("nueva")
+                subprocess.run(dice()[0].split("clave: ")[1].split(" && ")[0], shell=True, capture_output=True, check=True)
+                self.assertFalse(dice())
+                self.git("add", "-A")
+                self.git("commit", "-qm", "y")
+                self.assertEqual((self.vault / ".env").read_text(), "nueva")
+                self.assertNotIn(".env", self.git("ls-files").splitlines())
+
     def test_en_uno_nuevo_no_avisa_claves(self):
         self.correr("vault")
         self.assertFalse([n for _, n, _ in self.s.vault() if "claves" in n])
