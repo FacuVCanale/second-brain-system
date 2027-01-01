@@ -20,6 +20,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -134,11 +135,25 @@ def base():
 def sin_ignorar(*lineas):
     """Cuáles de esas líneas no están en el .gitignore del vault. El que tapa `.obsidian` entero alcanza, si no deja afuera nada."""
     try:
-        estan = {x.strip().rstrip("/") for x in (VAULT / ".gitignore").read_text(encoding="utf-8", errors="replace").splitlines()}
+        estan = {x.strip() for x in (VAULT / ".gitignore").read_text(encoding="utf-8", errors="replace").splitlines()}
     except OSError:
         estan = set()
-    tapado = ".obsidian" in estan and not any(x[0] == "!" and ("obsidian" in x or "plugins" in x) for x in estan if x)
+    tapado = estan & {".obsidian", ".obsidian/"} and not any(x[0] == "!" and ("obsidian" in x or "plugins" in x) for x in estan if x)
     return [c for c in lineas if not {c, c.lstrip("/")} & estan and not (".obsidian/" in c and tapado)]
+
+
+def claves_por_entrar(hay_commits):
+    """Lo que suele guardar claves y entraría al historial, según el .gitignore. Sin historial lo mira con uno prestado, vacío."""
+    with tempfile.TemporaryDirectory() as prestado:
+        g = ("git", "-C", str(VAULT))
+        if not hay_commits:
+            correr("git", "init", "-q", "--bare", prestado)
+            g = (*g, f"--git-dir={prestado}", f"--work-tree={VAULT}")
+        claves = correr(*g, "-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "--", *por_git(CLAVES))[1].splitlines()
+    if claves and sin_ignorar(*CLAVES):
+        return NO, f"archivos que suelen guardar claves, por entrar al historial ({len(claves)})", "para dejarlos afuera: python3 scripts/setup.py vault"
+    return claves and (INFO, f"por entrar al historial, porque tu .gitignore los deja pasar: {nombrar(claves)}",
+                       "miralos antes de guardar lo nuevo: suelen guardar claves")
 
 
 def nombrar(archivos):
@@ -182,7 +197,11 @@ def vault():
     if not anda:
         yield (NO, *NO_LEE)
     elif not guardo and (not raiz or mismo(raiz, VAULT)):
-        yield NO, "historial de git del vault", " && ".join(shlex.join(c) for c in PRIMER_COMMIT)
+        claves = claves_por_entrar(False)
+        if claves:
+            yield claves
+        if not claves or claves[0] == INFO:
+            yield NO, "historial de git del vault", " && ".join(shlex.join(c) for c in PRIMER_COMMIT)
     else:
         g = ("git", "-C", str(VAULT))
 
@@ -215,11 +234,11 @@ def vault():
         if tocadas:
             yield (INFO, f"cambió algo que suele guardar claves y ya está en git: {nombrar(tocadas)}",
                    f"miralo antes de guardar lo nuevo. Si alguno tiene una clave: {shlex.join((*g, 'rm', '--cached', '-f', '--', *tocadas))} && python3 scripts/setup.py vault")
-        claves = correr(*g, "-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "--", *por_git(CLAVES))[1].splitlines()
-        if claves and not sin_ignorar(*CLAVES):
-            yield INFO, f"por entrar al historial, porque tu .gitignore los deja pasar: {nombrar(claves)}", "miralos antes de guardar lo nuevo: suelen guardar claves"
-        if claves and sin_ignorar(*CLAVES):
-            yield NO, f"archivos que suelen guardar claves, por entrar al historial ({len(claves)})", "para dejarlos afuera: python3 scripts/setup.py vault"
+        claves = claves_por_entrar(True)
+        if claves:
+            yield claves
+        if claves and claves[0] == NO:
+            pass
         elif cambios and ve == "PUBLIC":
             yield INFO, f"hay cambios del vault sin guardar en git ({cambios})", "guardalos cuando el repo sea privado"
         elif cambios:
@@ -444,7 +463,7 @@ def armar_vault(seco):
         except OSError as e:
             print(f"  no pude crear el enlace al planner ({e}); el resto quedó")
     if ignorar:  # arriba de lo que había: en git gana la última línea, y así una excepción tuya sigue valiendo
-        ignorados.write_bytes("".join(f"{c}\n" for c in ignorar).encode() + previo.removeprefix(b"\xef\xbb\xbf"))
+        reemplazar(ignorados.resolve(), "".join(f"{c}\n" for c in ignorar).encode() + previo.removeprefix(b"\xef\xbb\xbf"))
     if vacio and git_del_vault()[1]:
         print(f"Es una carpeta de otro repo, {git_del_vault()[1]}: su historial es el de ese repo. Guardá ahí lo nuevo.")
     elif vacio:
@@ -456,6 +475,9 @@ def armar_vault(seco):
     elif not armado and not git_del_vault()[0]:
         print(": ".join(NO_LEE))
     elif not armado and not git_del_vault()[1]:
+        claves = claves_por_entrar(False)
+        if claves:
+            print(f"Ojo, {claves[1]}. Suelen guardar claves: miralos antes.")
         print("No tiene git. Para que tenga historial: " + " && ".join(shlex.join(c) for c in PRIMER_COMMIT))
     return 0
 
@@ -473,24 +495,28 @@ def leer(archivo):
         return None
 
 
-def escribir(archivo, texto):
-    """Deja una copia del anterior y reemplaza de una: si se corta, queda el viejo entero."""
-    archivo.parent.mkdir(parents=True, exist_ok=True)
+def reemplazar(archivo, datos, copiar=False):
+    """De una: si se corta, queda el viejo entero."""
     permisos = 0o644
     if archivo.exists():
         if not os.access(archivo, os.W_OK):
             raise PermissionError(f"{archivo} es de sólo lectura")
         permisos = stat.S_IMODE(archivo.stat().st_mode)
-        copia = archivo.with_name(f"{archivo.name}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
-        shutil.copy2(archivo, copia)
-        print(f"    copia del anterior: {copia}")
+        if copiar:
+            copia = archivo.with_name(f"{archivo.name}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
+            shutil.copy2(archivo, copia)
+            print(f"    copia del anterior: {copia}")
     tmp = archivo.with_name(f"{archivo.name}.tmp")
     tmp.unlink(missing_ok=True)
     tmp.touch(mode=0o600)  # puede traer claves: nadie más lo lee mientras se escribe
-    with open(tmp, "w", encoding="utf-8", newline="") as f:
-        f.write(texto)
+    tmp.write_bytes(datos)
     tmp.chmod(permisos)
     tmp.replace(archivo)
+
+
+def escribir(archivo, texto):
+    archivo.parent.mkdir(parents=True, exist_ok=True)
+    reemplazar(archivo, texto.encode("utf-8"), copiar=True)
 
 
 def poner_skills(seco):

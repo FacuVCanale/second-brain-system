@@ -151,9 +151,10 @@ class Vault(Base):
     def test_el_enlace_al_planner_no_se_sube_en_un_vault_propio(self):
         self.vault.mkdir()
         claves = ".env\n.env.*\n**/.obsidian/plugins/*/data.json\n**/.claude/settings.local.json\n"
-        for antes, despues in (("*.tmp", "/life-planner\n" + claves + "*.tmp"), ("\ufeff*.tmp\n", "/life-planner\n" + claves + "*.tmp\n"), ("life-planner/\n" + claves, "life-planner/\n" + claves),
+        for antes, despues in (("*.tmp", "/life-planner\n" + claves + "*.tmp"), ("\ufeff*.tmp\n", "/life-planner\n" + claves + "*.tmp\n"), ("life-planner/\n" + claves, "/life-planner\nlife-planner/\n" + claves),
+                               ("life-planner\n.env/\n", claves + "life-planner\n.env/\n"),
                                ("/life-planner\n.obsidian/\n.env\n", ".env.*\n**/.claude/settings.local.json\n/life-planner\n.obsidian/\n.env\n"),
-                               ("/life-planner/\n/.env\n.env.*\n", ".env\n**/.obsidian/plugins/*/data.json\n**/.claude/settings.local.json\n/life-planner/\n/.env\n.env.*\n")):
+                               ("/life-planner/\n/.env\n.env.*\n", "/life-planner\n.env\n**/.obsidian/plugins/*/data.json\n**/.claude/settings.local.json\n/life-planner/\n/.env\n.env.*\n")):
             (self.vault / ".gitignore").write_text(antes)
             self.correr("vault", "--dry-run")
             self.assertEqual((self.vault / ".gitignore").read_text(), antes)
@@ -367,6 +368,45 @@ class Vault(Base):
             self.assertIn(".env.example", guardo)
             self.assertNotIn(".env.local", guardo)
         self.assertEqual((self.vault / ".gitignore").read_text().count("**/.obsidian"), 1)
+        self.assertTrue([n for _, n, _ in self.s.vault() if "por entrar" in n and "dataview" in n])
+        self.git("commit", "-qm", "x")
+        self.assertFalse([n for _, n, _ in self.s.vault() if "por entrar" in n])  # ya entró
+
+    def test_el_primer_commit_tambien_nombra_las_claves(self):
+        ia = self.vault / ".obsidian/plugins/IA/data.json"
+        ia.parent.mkdir(parents=True)
+        ia.write_text("clave")
+        (self.vault / "_meta").mkdir()
+        (self.vault / "_meta/taxonomy.md").write_text("x")
+        (self.vault / ".gitignore").write_text("*.tmp\n")
+        for con_git in (False, True):
+            with self.subTest(con_git=con_git):
+                if con_git:
+                    self.git("init", "-q")
+                (self.vault / ".gitignore").write_text("*.tmp\n")
+                dice = lambda: [(m, c) for m, n, c in self.s.vault() if "claves" in n + c or "historial" in n]
+                self.assertEqual([(m, "setup.py vault" in c) for m, c in dice()], [(self.s.NO, True)])  # antes que el commit
+                (self.vault / ".gitignore").write_text("!.obsidian/plugins/*/data.json\n")
+                if not con_git:
+                    shutil.rmtree(self.vault / "_meta")  # recién se arma: lo dice ahí mismo
+                self.assertEqual("plugins/IA/data.json" in self.correr("vault"), not con_git)
+                self.assertEqual([m for m, _ in dice()], [self.s.INFO, self.s.NO])
+                self.assertIn("add -A", dice()[1][1])
+                self.assertEqual((self.vault / ".git").exists(), con_git)
+
+    def test_si_se_corta_queda_el_gitignore_de_antes(self):
+        aparte = self.casa / "aparte"
+        aparte.write_text("*.tmp\n")
+        aparte.chmod(0o600)
+        self.vault.mkdir()
+        (self.vault / ".gitignore").symlink_to(aparte)
+        with mock.patch.object(self.s.Path, "write_bytes", side_effect=OSError("lleno")), self.assertRaises(OSError):
+            self.s.reemplazar(aparte, b"x")
+        self.assertEqual(aparte.read_text(), "*.tmp\n")
+        self.correr("vault")
+        self.assertTrue((self.vault / ".gitignore").is_symlink())
+        self.assertIn(".env.*", aparte.read_text())
+        self.assertEqual(aparte.stat().st_mode & 0o777, 0o600)
 
     def test_un_gitignore_que_deja_afuera_los_plugins(self):
         clave = self.vault / ".obsidian/plugins/ia/data.json"
@@ -461,6 +501,7 @@ class Vault(Base):
                 (self.vault / "Projects/x/.env").write_text("clave")
                 dice = lambda: [c for _, n, c in self.s.vault() if "por entrar" in n or "ya está en git" in n]
                 primero = dice()[0]
+                self.assertFalse([c for _, _, c in self.s.vault() if "add -A" in c])
                 self.assertEqual(len(dice()), 1 + previo)  # lo que está por entrar, con un solo aviso
                 if previo:
                     subprocess.run(primero.split("clave: ")[1].split(" && ")[0], shell=True, capture_output=True)
