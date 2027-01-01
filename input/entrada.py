@@ -252,7 +252,7 @@ def juntar(a) -> int:
         partes.append("## Calendario\n\nPor su conector: todo, de hoy a 30 días, contra lo que ya está anotado.")
     for c in CONECTORES if "Mail" in pedidas else ():
         desde = datetime.fromisoformat(marcas.get(c) or marcas["inicio"]).astimezone()
-        partes.append(f"## {c.capitalize()}\n\nPor su conector: lo que llegó o cambió desde {desde:%Y-%m-%d %H:%M %Z}.")
+        partes.append(f"## {c.capitalize()}\n\nPor donde dice `## Entrada`, en cada cuenta: lo que llegó o cambió desde {desde:%Y-%m-%d %H:%M %Z}.")
     faltan = [n for n, (si, _) in hay.items() if not si]
     cabeza = f"# Entrada\n\nJuntado {ahora:%a %d/%m/%Y %H:%M %Z}." + (f" Sin configurar: {', '.join(faltan)}." if faltan else "")
     a.salida.write_text("\n\n".join([cabeza, *partes]) + "\n")

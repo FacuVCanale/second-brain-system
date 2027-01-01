@@ -179,7 +179,7 @@ Se conectan en [claude.ai/customize/connectors](https://claude.ai/customize/conn
 
 Esas reglas corren en Claude Code 2.1.166 o más nuevo, en la terminal, VS Code y JetBrains. No corren en claude.ai, en las sesiones en la nube ni en la pestaña Code de la app de escritorio, donde el conector llega [con otro nombre](https://github.com/anthropics/claude-code/issues/92787). Tampoco cubren el conector de Microsoft 365, que [también puede mandar y borrar](https://claude.com/docs/connectors/microsoft/365).
 
-Si tu mail no tiene conector, está la extensión [Claude in Chrome](https://code.claude.com/docs/en/chrome): el agente lo lee en tu navegador, con tu sesión ya abierta. Para que la use, abrí Claude Code con `claude --chrome`. Anotalo en `## Entrada` de `state/context.md`, con «sólo leer».
+**Sin conector.** Si tu mail no tiene, o son varias cuentas y no querés autorizarlas una por una, está la extensión [Claude in Chrome](https://code.claude.com/docs/en/chrome): el agente lo lee en tu navegador, con las sesiones que ya tenés abiertas. Ahí no corre ningún bloqueo: lo que lo frena es lo que le anotes. Para que la use, abrí Claude Code con `claude --chrome`. Anotalo en `## Entrada` de `state/context.md`, con las cuentas que puede abrir y «sólo leer».
 
 ### Audios a texto
 
