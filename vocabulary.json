@@ -1,0 +1,84 @@
+{
+  "_doc": "The words the scripts look for in your data. Each key is the word this repo writes; its list holds the words read as the same thing. The Spanish ones are there because the system was born in Spanish. To keep your data in another language, add your words to the lists. Used by scripts/vocabulary.py and viewer/vocabulary.js.",
+  "tasks": {
+    "priority": ["prioridad"],
+    "status": ["estado"],
+    "due": ["vence"],
+    "note": ["nota"],
+    "closes when": ["cierra cuando"],
+    "next": ["próxima"],
+    "est": [],
+    "depends": ["depende"],
+    "waiting on": ["esperando al", "esperando a"],
+    "since": ["desde"],
+    "unknown": ["sin dato"],
+    "must": ["tengo que"],
+    "should": ["debería"],
+    "could": ["puedo adelantar"],
+    "active": ["activo"],
+    "paused": ["pausado", "en pausa"],
+    "closed": ["cerrado"],
+    "Unsorted": ["Bandeja"],
+    "_empty_": ["_vacía_"]
+  },
+  "vault": {
+    "Current state": ["Estado actual"],
+    "Closing": ["Cierre"],
+    "Learnings": ["Aprendizajes"],
+    "Knowledge (Brain)": ["Conocimiento (Brain)"],
+    "Active tasks": ["Tasks activas"],
+    "active": [],
+    "dormant": ["dormido"],
+    "closed": ["cerrado"],
+    "archived": [],
+    "start": ["inicio"],
+    "end": ["fin"],
+    "trip": ["viaje"],
+    "Reference": ["Referencia"]
+  },
+  "vault_files": {
+    "MOCs/Work.md": ["MOCs/Trabajo.md"],
+    "MOCs/Study.md": ["MOCs/Estudio.md"],
+    "MOCs/Life.md": ["MOCs/Vida.md"],
+    "Templates/trip.md": ["Templates/viaje.md"]
+  },
+  "context": {
+    "Calendars": ["Calendarios"],
+    "Place and time zone": ["Lugar y zona horaria"],
+    "Daily habits": ["Hábitos diarios"],
+    "Own tools": ["Herramientas propias"],
+    "Overview": ["Panorama"],
+    "Intake": ["Entrada"],
+    "Meetings": ["Reuniones"],
+    "Calibration": ["Calibración", "Calibración del planner"]
+  },
+  "plan": {
+    "lanes": ["carriles"],
+    "alerts": ["alertas"],
+    "upcoming": ["proximos_anclas"],
+    "loose-end": ["cabo-suelto"],
+    "blocker": ["bloqueador"],
+    "Habit": ["Hábito"]
+  },
+  "config": {
+    "name": ["nombre"],
+    "categories": ["categorias"],
+    "by_module": ["por_modulo"],
+    "by_task_id": ["por_task_id"],
+    "type": ["tipo"],
+    "overview": ["panorama"],
+    "agents": ["agentes"],
+    "vault_up_to_date": ["vault_al_dia"],
+    "no_note": ["sin_nota"],
+    "days_without_note": ["dias_sin_nota"],
+    "cleanup_timezone": ["limpieza_zona"]
+  },
+  "intake": {
+    "started": ["inicio"],
+    "processed": ["procesado"],
+    "meetings": ["reuniones"],
+    "from": ["desde"],
+    "to": ["hasta"],
+    "seen": ["vistos"]
+  }
+}
