@@ -367,6 +367,12 @@ def leftovers():
             for p in sorted((d / "skills").glob("*")) if broken(p) and Path(os.path.realpath(p)).parent == here and p.name not in SKILLS]
 
 
+def under_old_name(s):
+    """Whether this repo's skill is linked under the name it had: it works the same, so the link stays as the user has it."""
+    skill = (REPO / ".claude/skills" / s).resolve()
+    return any((CLAUDE / "skills" / old).exists() and (CLAUDE / "skills" / old).resolve() == skill for old in old_names(s))
+
+
 def can_link(s):
     """Whether `setup.py agent` can link that skill: there's nothing under that name, or it's a link of this repo from before it moved."""
     return dead_link(s) or not present(CLAUDE / "skills" / s)
@@ -380,8 +386,9 @@ def missing_rules(settings):
 
 def agent():
     fix = "python3 scripts/setup.py agent"
-    missing = [s for s in SKILLS if not (CLAUDE / "skills" / s / "SKILL.md").exists()]
-    foreign = [s for s in SKILLS if s not in missing and (CLAUDE / "skills" / s).resolve() != (REPO / ".claude/skills" / s).resolve()]
+    to_check = [s for s in SKILLS if not under_old_name(s)]
+    missing = [s for s in to_check if not (CLAUDE / "skills" / s / "SKILL.md").exists()]
+    foreign = [s for s in to_check if s not in missing and (CLAUDE / "skills" / s).resolve() != (REPO / ".claude/skills" / s).resolve()]
     in_the_way = [str(CLAUDE / "skills" / s) for s in missing if not can_link(s)]
     if in_the_way:
         yield NO, "something that isn't a skill is where this repo's go", f"move or delete {', '.join(in_the_way)}, and then: {fix}"
@@ -436,7 +443,7 @@ def planner():
         yield YES if ok else NO, "copy of the planner on Google Drive", "docs/SYNC.md; if it's already configured, ./scripts/drive-sync.sh resync"
     if MAC:
         names = ("weekly-cleanup", *old_names("weekly-cleanup"))
-        plists = [(n, p, any(Path(str(a)).exists() for a in read_plist(p).get("ProgramArguments") or [] if f"{n}.sh" in str(a)))
+        plists = [(n, p, any(Path(str(a)).exists() for a in read_plist(p).get("ProgramArguments") or [] if any(f"{x}.sh" in str(a) for x in names)))
                   for n in names for p in sorted((HOME / "Library/LaunchAgents").glob(f"*{n}*.plist"))]
         yield (YES if any(ok for *_, ok in plists) else NO if plists else OPTIONAL, "Sunday cleanup",
                ("it points to a script that isn't there any more; install it again: " if plists else "") + "docs/PLANNER.md")
@@ -602,7 +609,7 @@ def add_skills(dry):
     target = CLAUDE / "skills"
     for s in SKILLS:
         link, origin = target / s, REPO / ".claude/skills" / s
-        if link.exists() and link.resolve() == origin.resolve():
+        if under_old_name(s) or link.exists() and link.resolve() == origin.resolve():
             continue
         if not can_link(s):
             print(f"  skills: you already have another `{s}` in {link}; I'm leaving it alone")

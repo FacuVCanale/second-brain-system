@@ -688,6 +688,13 @@ class Vault(Base):
         self.assertEqual([m for m, _ in says()], [self.s.YES])
         self.assertTrue((plists / "com.x.weekly-cleanup.plist").exists())
 
+    @unittest.skipUnless(sys.platform == "darwin", "launchd")
+    def test_a_cleanup_with_its_spanish_name_that_runs_the_script_of_today(self):
+        plists = self.home / "Library/LaunchAgents"
+        plists.mkdir(parents=True)
+        (plists / "com.x.limpieza-semanal.plist").write_bytes(plistlib.dumps({"ProgramArguments": ["/bin/bash", str(REPO / "scripts/weekly-cleanup.sh")]}))
+        self.assertEqual([m for m, n, _ in self.s.planner() if "cleanup" in n], [self.s.YES])
+
 
 class Agent(Base):
     def setUp(self):
@@ -771,6 +778,16 @@ class Agent(Base):
             md.write_text(md.read_text().replace(f"`{old}`", f"`{new}`"))
         self.assertEqual({m for m, *_ in self.s.agent()}, {self.s.YES})
         self.assertEqual(sorted(p.name for p in skills.iterdir()), sorted(self.s.SKILLS))
+
+    def test_old_names_that_lead_to_the_skills_of_today_are_enough(self):
+        self.run_setup("agent")
+        skills = self.claude / "skills"
+        for new, old in (("intake", "entrada"), ("overview", "panorama")):
+            (skills / new).unlink()
+            (skills / old).symlink_to(REPO / ".claude/skills" / new)
+        self.assertEqual({m for m, *_ in self.s.agent()}, {self.s.YES})
+        self.run_setup("agent")  # and it doesn't link them twice
+        self.assertFalse((skills / "intake").exists())
 
     def test_links_with_a_prefix_to_skills_that_were_renamed(self):
         self.run_setup("agent")

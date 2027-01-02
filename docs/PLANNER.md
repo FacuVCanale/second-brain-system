@@ -69,8 +69,12 @@ It is the same planner, with the same git history, and the old link redirects he
 
 **If your data is in Spanish**, there is nothing to migrate. The repo is now in English, but the scripts read your files as they are: `vocabulary.json` lists each English word with its Spanish equivalent, and the agent keeps writing in the words each file already uses. What did change:
 
-- **The names of commands, skills and scripts.** `/plan-hoy` is now `/plan-today`, `/capturar` is `/capture`, and so on: the [full list of commands](#commands) is below. The links to the skills, the hooks and the weekly cleanup you had installed point to names that no longer exist: run `python3 scripts/setup.py agent` and [install the cleanup again](#checking-and-cleaning-up-tasks). `python3 scripts/setup.py` tells you which old ones are left and how to remove them.
+- **The names of commands, skills and scripts.** `/plan-hoy` is now `/plan-today`, `/capturar` is `/capture`, and so on: the [full list of commands](#commands) is below. The links to the skills, the hooks and the weekly cleanup you had installed point to names that no longer exist: run `python3 scripts/setup.py agent` and [install the cleanup again](#checking-and-cleaning-up-tasks). `python3 scripts/setup.py` tells you which old ones are left and how to remove them. To keep a command in Spanish, add a `.md` file of your own in `.claude/commands/` that says to follow the one in English; not a link, because Claude Code treats a link and its file as one command and hides the other name.
 - **Two files have an English name.** `state/entrada.json` becomes `state/intake.json` by itself, the first time `/intake` runs; the old one is no longer used. `state/tasks-pausadas.md` can stay as it is, or be renamed to `state/tasks-paused.md`; don't keep both.
+- **The log is written with English headings.** When you log something on a day whose `log/*.md` was in Spanish, that file is written again in English. Nothing is lost: it comes out of that day's JSON.
+- **The variables of the closing reminder.** `VAULT_AL_DIA_VAULT` and `VAULT_AL_DIA_ESTADO` are now `VAULT_HOOK_VAULT` and `VAULT_HOOK_STATE`. The old ones are ignored.
+
+If you use the planner on several machines, run `git pull` on all of them before the next `/intake`: one that stays on the old version keeps its own memory in `entrada.json` and goes over things the other one already filed.
 
 ## The intake
 
