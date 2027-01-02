@@ -1157,6 +1157,11 @@ class Installed(Base):
                 self.assertIsNone(self.run_hook({"vault_al_dia": own}))
                 self.assertIsNone(self.run_hook({"vault_up_to_date": own}))
 
+    def test_an_argument_it_does_not_know_does_not_wait_for_an_event(self):
+        for args in (["--help"], ["simular", "x.jsonl"]):
+            r = subprocess.run([sys.executable, guard.__file__, *args], capture_output=True, text=True, stdin=subprocess.PIPE, timeout=20)
+            self.assertEqual((r.returncode, r.stderr.split(":")[0]), (64, "usage"))
+
     def test_a_badly_written_configuration_does_not_break_it_and_is_said(self):
         self.bash("git push")
         for config in ('{"a": 1,}', {"vault_up_to_date": ["aurora"]}, {"vault_up_to_date": {"agents": "("}}):

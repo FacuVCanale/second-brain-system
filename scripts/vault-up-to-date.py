@@ -1016,6 +1016,9 @@ def simulate(paths: list[str]) -> int:
 def main(argv: list[str]) -> int:
     if argv[:1] == ["simulate"]:
         return simulate(argv[1:])
+    if argv not in ([], ["hook"]):  # without this it would sit waiting for an event that isn't coming
+        print("usage: vault-up-to-date.py hook | simulate <session.jsonl>…", file=sys.stderr)
+        return 64
     os.umask(0o077)  # like the transcripts: only their owner reads them
     try:
         return hook()
