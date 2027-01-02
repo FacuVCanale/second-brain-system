@@ -20,10 +20,10 @@ next: wait
   - it stayed in #11
 - [ ] Depends on everything bad (id: bad-depends) — depends: fine-done, old-one, old-two, no-such-task, ms-fine, Beto getting back to us
 - [ ] Receives the answer that blocks the milestone — waiting on Beto (the paper) since 2026-11-30 (id: bad-same-wait)
-- [ ] Waiting with no date — waiting on Ceci (id: bad-no-date)
+- [ ] Waiting with no date — waiting on Beto (id: bad-no-date)
 
 ### Active with no closing condition (id: ms-no-closing)
-priority: should · status: active; with help from Ceci · due: — · note: [[other-note]]
+priority: should · status: active; with help from Beto · due: — · note: [[other-note]]
 next: something
 - [ ] Cites a PR with no telling which repo it's from, #12 (id: no-repo)
 

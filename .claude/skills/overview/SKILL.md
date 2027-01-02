@@ -45,6 +45,8 @@ Separately, with the connectors and in the same go:
 | Vault | `## Current state` of each note that changed or has something in the window, and the trip's note if they are traveling |
 | Audio | The ones the file marks `[audio]` in a chat where an answer is expected: they are transcribed, if there is something to do it with |
 
+On a local model (`LOCAL_SESSION` is set) there are no connectors: leave the calendar out and say so in one line.
+
 **What isn't opened:** a chat that isn't in `state/chats.txt`, and data about another person's money or health. If a chat about work, a trip or a new plan shows up in "With activity, not opened", propose adding it.
 
 ## 3. Look for what was left unresolved

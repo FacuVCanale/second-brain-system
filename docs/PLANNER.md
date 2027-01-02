@@ -12,7 +12,7 @@ It is the operational half of the [system](../README.md). The other half, the Ob
 2. In the morning you run `/plan-today` → it generates `plans/YYYY-MM-DD.{md,json}` with next actions of active `must` milestones and hard due dates in the next 7 days or overdue. It also brings every daily habit in `context.md` as a MUST-DO marked `[Habit]`, even with no mandatory milestones: they aren't tasks and don't count toward the cap of 6. Waits/blockers go to alerts with who is responsible and the start date. `/plan-today ahead` adds actions from `should` and then `could`, without repeating what is mandatory and keeping the habits.
 3. During the day you tell the agent what you did or what changed, and it redoes the day in the chat with the current time and the calendar. What is already done is verified in its source and closed without asking. You also open `localhost:5173` (viewer) or use `/log` from the chat to record how long each task took you.
 4. The review compares estimates with actual times when there is enough data by category; it doesn't make up a duration for each action.
-5. On Sundays the weekly cleanup leaves a proposal of what to close, update or move to waiting, with its evidence. Once a week you run `/review-week`; once a month, `/review-goals`.
+5. If you install the weekly cleanup (on a Mac, with Claude), on Sundays it leaves a proposal of what to close, update or move to waiting, with its evidence. Once a week you run `/review-week`; once a month, `/review-goals`.
 
 ## Setup
 
@@ -21,10 +21,10 @@ You need [Claude Code](https://www.anthropic.com/claude-code), Node 18 or later 
 ```bash
 git clone https://github.com/FacuVCanale/second-brain-system.git
 cd second-brain-system
-claude
+scripts/local.sh
 ```
 
-That is with Claude. For a model on your own machine, the one the setup recommends, it is `scripts/local.sh` instead of `claude`, after starting the model: [which model runs it](setup.en.md#which-model-runs-it).
+That opens it with a model on your own machine, which has to be running already: [which model runs it](setup.en.md#which-model-runs-it). With Claude, the last line is `claude`.
 
 Clone it in a folder that holds only repos (for example `~/code`): logging from git and the weekly cleanup look at the ones next to it, and the cleanup gives Claude read access to that whole folder.
 
@@ -80,7 +80,7 @@ It is the same planner, with the same git history, and the old link redirects he
 |---|---|
 | Meetings | the Yogurt app on the Mac: `input/yogurt.py` reads its local database, without writing |
 | WhatsApp | [`wacli`](https://github.com/openclaw/wacli) linked, and `state/chats.txt` with the chats allowed: `JID | name`, one per line (the JID comes from `wacli chats list`) |
-| Calendar and mail | their connectors in Claude Code; mail, also from Chrome |
+| Calendar and mail | Claude as the model, and its connectors; mail, also from Chrome |
 | Vault inbox and Unsorted | nothing. A meeting is recognized as already written up by `yogurt: <id>` in its note's frontmatter |
 
 `python3 input/intake.py status` says how far each one has been processed.
@@ -129,7 +129,7 @@ Finished tasks are saved with their line in `state/tasks-archive.md`; closed mil
 
 ## Google Calendar integration
 
-`/plan-today` reads your events for the day through the Google Calendar MCP (if it is set up) and respects them as blocks that don't move. Which calendars it looks at, and which ones belong to a team, goes in `## Calendars` of `state/context.md`. The first time you run it, it will ask you to authenticate.
+`/plan-today` reads your events for the day through the Google Calendar MCP (if it is set up) and respects them as blocks that don't move. Which calendars it looks at, and which ones belong to a team, goes in `## Calendars` of `state/context.md`. You connect it once, at [claude.ai](https://claude.ai/customize/connectors), and it needs Claude as the model.
 
 The dates in the files use Buenos Aires time (`America/Argentina/Buenos_Aires`, `-03:00`), fixed in skills and scripts. If you live in another zone, replace both across the whole repo, and also the `3 * 3600 * 1000` in the `.js` files (those are the three hours, in milliseconds).
 
@@ -151,7 +151,7 @@ viewer/     Node server + vanilla frontend              (committed)
 
 ## Privacy
 
-Every file with your personal data (`state/`, `plans/`, `log/`, `reviews/`) is in `.gitignore`. The repo is public but your data is never uploaded. Only templates, the viewer's code and skills are committed. What the skills and scripts need to know about you (calendars, place, project names) they read from `state/`, not from the code.
+Every file with your personal data (`state/`, `plans/`, `log/`, `reviews/`) is in `.gitignore`. The repo is public, but your data never goes into it. It leaves your machine only if you turn on the Drive sync, or through the model if you use Claude. Only templates, the viewer's code and skills are committed. What the skills and scripts need to know about you (calendars, place, project names) they read from `state/`, not from the code.
 
 ## Sync between devices (optional)
 

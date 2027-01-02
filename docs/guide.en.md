@@ -564,14 +564,14 @@ flowchart TB
       LOG["log/ · plans/ · reviews/"]
     end
 
-    CAP["capturer"] -->|creates note +<br/>regenerates ## Active tasks| NM
-    LOGG["logger"] -->|writes ## Current state,<br/>checks ## Closing, appends ## Learnings| NM
-    ARCH["archiver"] -->|status → closed/dormant,<br/>regenerates ## Active tasks| NM
-    NM -->|vault-extractor.js READS| PD["daily-planner"]
-    NM -->|READS ## Closing| RS["weekly-reviewer /<br/>goals-reviewer"]
-    NM -->|READ as evidence| CLN["weekly-cleanup"]
-    NM <-->|READS ## Current state,<br/>records loose decisions| OVR["overview"]
-    CLN -->|closes what is done,<br/>proposes the rest| TM
+    CAP["capturer"] -->|creates note +<br/>regenerates ## Active tasks| V
+    LOGG["logger"] -->|writes ## Current state,<br/>checks ## Closing, appends ## Learnings| V
+    ARCH["archiver"] -->|status → closed/dormant,<br/>regenerates ## Active tasks| V
+    V -->|vault-extractor.js READS| PD["daily-planner"]
+    V -->|READS ## Closing| RS["weekly-reviewer /<br/>goals-reviewer"]
+    V -->|READ as evidence| CLN["weekly-cleanup"]
+    V <-->|READS ## Current state,<br/>records loose decisions| OVR["overview"]
+    CLN -->|closes what is done,<br/>proposes the rest| PL
     TM --- MAP
     MAP --- LOG
 ```
@@ -604,9 +604,9 @@ Three persistence planes, each for a different thing:
 
 ```mermaid
 flowchart TB
-    CC["Claude Code"] -->|"writes, commits and pushes<br/>after each stretch of work"| VK
-    OBS["Obsidian (user)"] -->|"obsidian-git: every 10 min,<br/>while it is open"| VK
-    OBS -.->|"symlink life-planner (gitignored)"| DK
+    CC["Claude Code"] -->|"writes, commits and pushes<br/>after each stretch of work"| GIT
+    OBS["Obsidian (user)"] -->|"obsidian-git: every 10 min,<br/>while it is open"| GIT
+    OBS -.->|"symlink life-planner (gitignored)"| DRIVE
     subgraph GIT["git → private GitHub (vault repo)"]
       VK["Brain · People · Companies · Projects · Library · Meetings<br/>Notes · MOCs · Finances · _meta"]
     end

@@ -55,7 +55,7 @@ body::after {
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
 
-header {
+body > header {
   display: flex; align-items: center; gap: 16px;
   padding: 12px 20px; border-bottom: 1px solid var(--border-soft);
   background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(8px);
@@ -201,7 +201,7 @@ main { padding: 0; }
   .brief-section { margin-top: 40px; }
   .agenda-row { grid-template-columns: 86px 8px 1fr; gap: 10px; }
   .upcoming-list li { grid-template-columns: 86px 1fr; gap: 10px; }
-  header { flex-wrap: wrap; gap: var(--sp-2); }
+  body > header { flex-wrap: wrap; gap: var(--sp-2); }
   nav.dates { margin-left: 0; }
   nav.views { margin-left: 0; }
 }

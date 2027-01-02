@@ -218,7 +218,7 @@ class SpanishData(WithFixture):
                              (b["id"], b["priority"], b["tasks"]))
         self.assertEqual([m["status"] for m in es["milestones"]],
                          ["active", "waiting on Beto (el paper · y la revista) since 2026-11-30",
-                          "active; con ayuda de Ceci", "active", "paused"])
+                          "active; con ayuda de Beto", "active", "paused"])
 
     def test_status(self):
         for es, en in [("en pausa", "paused"), ("cerrado", "closed"),

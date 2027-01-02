@@ -100,7 +100,7 @@ test('the Spanish fixture is read whole', () => {
   const all = projects.flatMap((p) => p.milestones);
   assert.deepEqual(all.map((m) => m.priority), ['must', 'should', 'should', 'should', 'should']);
   assert.deepEqual(all.map((m) => m.status), [
-    'active', 'waiting on Beto (el paper · y la revista) since 2026-11-30', 'active; con ayuda de Ceci', 'active', 'paused',
+    'active', 'waiting on Beto (el paper · y la revista) since 2026-11-30', 'active; con ayuda de Beto', 'active', 'paused',
   ]);
   assert.deepEqual(all.map((m) => m.due), ['2026-12-15', '2026-12-14', null, null, '2026-01-01']);
   assert.equal(all.flatMap((m) => m.tasks).filter((t) => t.waiting).length, 4);

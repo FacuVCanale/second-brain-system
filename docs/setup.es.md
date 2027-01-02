@@ -4,7 +4,7 @@
 
 Todo lo que uso para que el sistema funcione, en el orden en que conviene instalarlo.
 
-**El atajo:** cloná el repo, abrí `claude` adentro (o, para un modelo en tu máquina, [`scripts/local.sh`](#qué-modelo-lo-mueve)) y corré `/onboarding`. Mira qué tenés, instala lo que falta con vos y te hace las preguntas. Esta página es lo mismo, escrito: sirve para hacerlo a mano o para saber qué va a tocar antes de empezar.
+**El atajo:** cloná el repo, prendé [el modelo](#qué-modelo-lo-mueve), abrí `scripts/local.sh` adentro del repo (o `claude`, si usás Claude) y corré `/onboarding`. Mira qué tenés, instala lo que falta con vos y te hace las preguntas. Esta página es lo mismo, escrito: sirve para hacerlo a mano o para saber qué va a tocar antes de empezar.
 
 Cada parte anda sin las que siguen. Con las cuatro primeras ya tenés un sistema que recuerda; las fuentes se suman de a una.
 
@@ -101,11 +101,11 @@ scripts/local.sh
 
 Es el mismo `claude`, apuntado a ese servidor sólo por esa sesión: no toca tu configuración y acepta los mismos argumentos, menos `--settings`. No pide cuenta. De acá en adelante, donde esta página dice `claude`, usá `scripts/local.sh`; desde otra carpeta, con la ruta completa (`~/code/second-brain-system/scripts/local.sh`, si lo clonaste ahí). `claude` a secas sigue siendo Claude.
 
-Sin el script, a mano, hay dos trampas. Claude Code supone que un modelo que no conoce tiene un millón de tokens de contexto, así que nunca hace lugar y la sesión se rompe. Y algunos de sus pedidos de fondo van a otros nombres de modelo, que tu servidor no tiene. El script resuelve los dos, y apaga la telemetría y los reportes de error.
+Sin el script, a mano, hay dos trampas. Claude Code supone que un modelo que no conoce tiene un millón de tokens de contexto, así que nunca hace lugar y la sesión se rompe. Y algunos de sus pedidos de fondo van a otros nombres de modelo, que tu servidor no tiene. El script resuelve los dos. También apaga la telemetría, los reportes de error y las actualizaciones automáticas: corré `claude update` cada tanto.
 
 `-c 65536` es el contexto. Las instrucciones del sistema y las de Claude Code ocupan unos 20.000 tokens antes de que escribas nada, así que con menos de 64.000 se queda corto enseguida.
 
-**Con otro servidor.** Estos dos salen de su documentación ([LM Studio](https://lmstudio.ai/docs/integrations/claude-code), [Ollama](https://docs.ollama.com/integrations/claude-code)); yo sólo probé llama.cpp.
+**Con otro servidor.** Estos dos salen de su documentación ([LM Studio](https://lmstudio.ai/docs/integrations/claude-code), [Ollama](https://docs.ollama.com/integrations/claude-code)); yo sólo probé llama.cpp. No avisan cuánto contexto tiene el modelo, y el script supone 64.000: si lo cargás con otra cantidad, sumá `LOCAL_CONTEXT=` con el número.
 
 | Servidor | Cómo se prende | Cómo se abre el sistema |
 |---|---|---|
@@ -129,7 +129,7 @@ Anthropic [no da soporte](https://code.claude.com/docs/en/llm-gateway) a usar Cl
 
 #### Con Claude
 
-Corré `claude` en la carpeta del repo y entrá con tu cuenta. Pide un [plan Pro o más, o una cuenta de la API](https://code.claude.com/docs/en/setup); el plan gratis no lo incluye. Es como uso el sistema todos los días.
+Corré `claude` en la carpeta del repo y entrá con tu cuenta. Pide un [plan Pro o más, o una cuenta de la API](https://code.claude.com/docs/en/setup); el plan gratis no lo incluye. Es más capaz, lee también tu calendario y tu mail, y es con el que más se usó este sistema.
 
 ## 2. El vault
 
@@ -177,7 +177,7 @@ El primero muestra qué va a cambiar y el segundo lo hace. Toca cinco cosas de l
 
 Los dos hooks:
 
-- **Al cerrar.** Si una sesión hizo un commit o un push, creó o mergeó un PR, o abrió tus chats o tu mail, y la nota de ese proyecto no cambió, la frena una vez y le dice al agente qué nota falta. Un merge avisa siempre, también el que hizo un subagente o el que terminó después de un `/clear`. Lo chico, como mucho cada dos horas, y con algo corriendo de fondo (otro agente, un servidor) espera hasta tres.
+- **Al cerrar.** Si una sesión hizo un commit o un push, creó o mergeó un PR, o abrió tus chats o tu mail, y la nota de ese proyecto no cambió, la frena una vez y le dice al agente qué nota falta. Un merge avisa siempre, también el que hizo un subagente o el que terminó después de un `/clear`. Por lo chico, avisa como mucho una vez cada dos horas. Si hay algo corriendo de fondo (otro agente, un servidor), espera hasta tres.
   - La nota se encuentra por el campo `repos:` de su encabezado.
   - Por un repo que ninguna nota nombra, avisa una vez por semana. Si no lleva nota, excluilo en `state/config.json`: `"vault_up_to_date": {"no_note": ["el-repo"]}`.
   - Los chats que lee `/intake` no cuentan, porque los anota ella.

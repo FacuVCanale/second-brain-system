@@ -36,6 +36,7 @@ cat > "$TMP/head.html" <<'HTML'
   table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 9.6px; display: table; }
   th, td { border: 1px solid #d0d7de; padding: 5px 8px; text-align: left; vertical-align: top; }
   th { background: #f6f8fa; } tr { break-inside: avoid; }
+  td:first-child, th { hyphens: none; } col { width: auto !important; }
   .mermaid { text-align: center; border: 1px solid #d0d7de; border-radius: 6px; padding: 8px; margin: 12px 0;
              break-inside: avoid; }
   .mermaid svg { max-width: 100% !important; max-height: 215mm; height: auto; }

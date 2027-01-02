@@ -20,10 +20,10 @@ próxima: esperar
   - quedó en el #11
 - [ ] Depende de todo lo malo (id: rota-depende) — depende: sano-hecha, vieja-uno, vieja-dos, no-existe-esta, ms-sano, que Beto avise
 - [ ] Recibe la respuesta que frena al milestone — esperando a Beto (el paper) desde 2026-11-30 (id: rota-misma-espera)
-- [ ] Espera sin fecha — esperando a Ceci (id: rota-sin-fecha)
+- [ ] Espera sin fecha — esperando a Beto (id: rota-sin-fecha)
 
 ### Activo sin cierre (id: ms-sin-cierre)
-prioridad: debería · estado: activo; con ayuda de Ceci · vence: — · nota: [[otra-nota]]
+prioridad: debería · estado: activo; con ayuda de Beto · vence: — · nota: [[otra-nota]]
 próxima: algo
 - [ ] Cita un PR que no se sabe de qué repo es, #12 (id: sin-repo)
 

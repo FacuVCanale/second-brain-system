@@ -4,7 +4,7 @@
 
 Everything I use to make the system work, in the order it makes sense to install it.
 
-**The shortcut:** clone the repo, open `claude` inside it (or, for a model on your machine, [`scripts/local.sh`](#which-model-runs-it)) and run `/onboarding`. It checks what you have, installs what's missing with you, and asks its questions. This page is the same thing in writing: use it to do it by hand, or to know what will be touched before you start.
+**The shortcut:** clone the repo, start [the model](#which-model-runs-it), open `scripts/local.sh` inside the repo (or `claude`, if you use Claude) and run `/onboarding`. It checks what you have, installs what's missing with you, and asks its questions. This page is the same thing in writing: use it to do it by hand, or to know what will be touched before you start.
 
 Each part works without the ones after it. With the first four you already have a system that remembers; sources are added one at a time.
 
@@ -101,11 +101,11 @@ scripts/local.sh
 
 It's the same `claude`, pointed at that server for that session only: it doesn't touch your settings, and it takes the same arguments, except `--settings`. It doesn't ask for an account. From here on, where this page says `claude`, use `scripts/local.sh`; from another folder, with its whole path (`~/code/second-brain-system/scripts/local.sh`, if you cloned it there). Plain `claude` is still Claude.
 
-Without it, by hand, there are two traps. Claude Code assumes that a model it doesn't know has a million tokens of context, so it never makes room and the session breaks. And some of its background requests go to other model names, which your server doesn't have. The script sets both, and turns off telemetry and error reports.
+Without it, by hand, there are two traps. Claude Code assumes that a model it doesn't know has a million tokens of context, so it never makes room and the session breaks. And some of its background requests go to other model names, which your server doesn't have. The script sets both. It also turns off telemetry, error reports and automatic updates: run `claude update` now and then.
 
 `-c 65536` is the context. The instructions of the system and of Claude Code take about 20,000 tokens before you write anything, so less than 64,000 falls short quickly.
 
-**With another server.** These two come from their documentation ([LM Studio](https://lmstudio.ai/docs/integrations/claude-code), [Ollama](https://docs.ollama.com/integrations/claude-code)); I've only tried llama.cpp.
+**With another server.** These two come from their documentation ([LM Studio](https://lmstudio.ai/docs/integrations/claude-code), [Ollama](https://docs.ollama.com/integrations/claude-code)); I've only tried llama.cpp. They don't say how much context the model has, and the script assumes 64,000: if you load it with another amount, add `LOCAL_CONTEXT=` with the number.
 
 | Server | How to start it | How to open the system |
 |---|---|---|
@@ -129,7 +129,7 @@ Anthropic [doesn't support](https://code.claude.com/docs/en/llm-gateway) using C
 
 #### With Claude
 
-Run `claude` in the repo's folder and sign in. It needs a [Pro plan or higher, or an API account](https://code.claude.com/docs/en/setup); the free plan doesn't include it. It's how I use the system every day.
+Run `claude` in the repo's folder and sign in. It needs a [Pro plan or higher, or an API account](https://code.claude.com/docs/en/setup); the free plan doesn't include it. It's more capable, it also reads your calendar and email, and it's the one this system has been used with the most.
 
 ## 2. The vault
 
@@ -177,7 +177,7 @@ The first shows what will change and the second does it. It touches five things 
 
 The two hooks:
 
-- **On closing.** If a session committed or pushed, created or merged a PR, or opened your chats or your email, and that project's note didn't change, the hook stops it once and tells the agent which note is missing. A merge always triggers it, including one a subagent made or one that finished after a `/clear`. Small things, every two hours at most, and while something runs in the background (another agent, a server) they wait up to three.
+- **On closing.** If a session committed or pushed, created or merged a PR, or opened your chats or your email, and that project's note didn't change, the hook stops it once and tells the agent which note is missing. A merge always triggers it, including one a subagent made or one that finished after a `/clear`. For small things, it reminds you at most once every two hours. If something is running in the background (another agent, a server), it waits up to three.
   - The note is found through the `repos:` field in its header.
   - For a repo no note names, it reminds you once a week. If it doesn't need a note, exclude it in `state/config.json`: `"vault_up_to_date": {"no_note": ["the-repo"]}`.
   - The chats `/intake` reads don't count, because it does its own recording.
