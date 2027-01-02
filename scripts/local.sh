@@ -74,8 +74,9 @@ export CLAUDE_CODE_MAX_OUTPUT_TOKENS="${CLAUDE_CODE_MAX_OUTPUT_TOKENS:-8000}"
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_ATTRIBUTION_HEADER=0
 # What that one doesn't cover: the user's own OpenTelemetry, which can carry what they write, and looking for the plugin marketplace.
 export CLAUDE_CODE_ENABLE_TELEMETRY="" ENABLE_BETA_TRACING_DETAILED="" BETA_TRACING_ENDPOINT="" CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1
-# Its own notes stay in ~/.claude, where the next session of plain `claude` in this folder reads them, and sends them to Anthropic.
-export CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
+# Nothing of the session stays in ~/.claude, neither the conversation nor the agent's own notes: there, plain `claude` can read it
+# later and send it to Anthropic, picked up by hand or by itself, when it goes over past sessions. So a local session can't be resumed.
+export CLAUDE_CODE_SKIP_PROMPT_HISTORY=1 CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
 # The same again as settings: an `env` in the user's settings.json would win over the exports, and could point elsewhere.
 # The cloud providers go off in both places: with one of them on, Claude Code ignores the address above.
 CLOUDS="BEDROCK VERTEX FOUNDRY MANTLE ANTHROPIC_AWS ANTHROPIC_GOOGLE_CLOUD GATEWAY"
@@ -87,13 +88,8 @@ ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_MODEL ANTHROPIC_DEFAULT_OPUS_M
 ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_DEFAULT_FABLE_MODEL CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_MAX_CONTEXT_TOKENS
 CLAUDE_CODE_MAX_OUTPUT_TOKENS CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC CLAUDE_CODE_ATTRIBUTION_HEADER CLAUDE_CODE_ENABLE_TELEMETRY
 ENABLE_BETA_TRACING_DETAILED BETA_TRACING_ENDPOINT
-CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL CLAUDE_CODE_DISABLE_AUTO_MEMORY NO_PROXY no_proxy LOCAL_SESSION""".split()}
+CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL CLAUDE_CODE_SKIP_PROMPT_HISTORY CLAUDE_CODE_DISABLE_AUTO_MEMORY NO_PROXY no_proxy LOCAL_SESSION""".split()}
 env.update({"CLAUDE_CODE_USE_" + c: "" for c in os.environ["CLOUDS"].split()}, ANTHROPIC_API_KEY="", ANTHROPIC_UNIX_SOCKET="")
 # Auto mode needs a Claude model to decide what is safe: without one, it asks before each change. And no list of allowed models replaces the local one.
 print(json.dumps({"skipWebFetchPreflight": True, "disableAutoMode": "disable", "enforceAvailableModels": False, "env": env}))')"
-[ -t 1 ] || exec claude --settings "$SETTINGS" "$@"
-status=0
-claude --settings "$SETTINGS" "$@" || status=$?
-# Claude Code says goodbye with `claude --resume <id>`, which would send Anthropic everything this session read.
-echo "This was a local session. To pick it up again: $0 --resume, not plain \`claude\`, which would send it to Anthropic." >&2
-exit "$status"
+exec claude --settings "$SETTINGS" "$@"

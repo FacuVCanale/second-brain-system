@@ -81,6 +81,7 @@ Claude Code es el agente: el programa que lee y escribe tus archivos. El modelo 
 | Calendario y mail | no: los conectores de Claude y su extensión de Chrome piden una cuenta de Claude | sí |
 | Buscar en la web | no | sí |
 | La limpieza semanal | no: llama a Claude | sí |
+| Retomar una sesión cerrada, y el aviso de anotar lo que falta, que la lee | no: de la conversación no se guarda nada | sí |
 
 **Recomiendo el de tu máquina**, porque este sistema lee cosas que no le darías a nadie: lo que se dijo en una reunión, tus chats, qué debés y a quién. El precio es que tarda más y se equivoca más: [qué esperar](#qué-esperar-de-un-modelo-local).
 
@@ -99,9 +100,9 @@ En otra terminal, en la carpeta del repo:
 scripts/local.sh
 ```
 
-Es el mismo `claude`, apuntado a ese servidor sólo por esa sesión: no toca tu configuración y acepta los mismos argumentos, menos `--settings`. No pide cuenta. De acá en adelante, donde esta página dice `claude`, usá `scripts/local.sh`; desde otra carpeta, con la ruta completa (`~/code/second-brain-system/scripts/local.sh`, si lo clonaste ahí). `claude` a secas sigue siendo Claude, así que no retomes con él una sesión local (`claude -c`, `claude --resume`): todo lo que esa sesión leyó le llegaría a Anthropic.
+Es el mismo `claude`, apuntado a ese servidor sólo por esa sesión: no toca tu configuración y acepta los mismos argumentos, menos `--settings`. No pide cuenta. De acá en adelante, donde esta página dice `claude`, usá `scripts/local.sh`; desde otra carpeta, con la ruta completa (`~/code/second-brain-system/scripts/local.sh`, si lo clonaste ahí). `claude` a secas sigue siendo Claude.
 
-Sin el script, a mano, hay dos trampas. Claude Code supone que un modelo que no conoce tiene un millón de tokens de contexto, así que nunca hace lugar y la sesión se rompe. Y algunos de sus pedidos de fondo van a otros nombres de modelo, que tu servidor no tiene. El script resuelve los dos. También deja la conversación afuera de tu proxy y de tu OpenTelemetry, si los tenés, y apaga la telemetría, los reportes de error y las actualizaciones automáticas: corré `claude update` cada tanto. Dos cosas cambian con respecto a `claude`: te pregunta antes de cada cambio, porque el modo automático necesita un modelo de Claude, y no guarda notas propias, que `claude` leería la próxima vez que lo abras. Lo que no puede ver es lo que le agregaste vos a Claude Code: un hook o un servidor MCP que manda cosas afuera también lo hace acá.
+Sin el script, a mano, hay dos trampas. Claude Code supone que un modelo que no conoce tiene un millón de tokens de contexto, así que nunca hace lugar y la sesión se rompe. Y algunos de sus pedidos de fondo van a otros nombres de modelo, que tu servidor no tiene. El script resuelve los dos. También deja la conversación afuera de tu proxy y de tu OpenTelemetry, si los tenés, y apaga la telemetría, los reportes de error y las actualizaciones automáticas: corré `claude update` cada tanto. Te pregunta antes de cada cambio, porque el modo automático necesita un modelo de Claude. Y no guarda nada de la conversación: lo que queda en `~/.claude`, `claude` a secas lo puede leer después y mandárselo a Anthropic. Por eso una sesión local no se retoma una vez cerrada; lo que importa ya está en el vault y en el planner. Lo que el script no puede ver es lo que le agregaste vos a Claude Code: un hook o un servidor MCP que manda cosas afuera también lo hace acá.
 
 `-c 65536` es el contexto. Las instrucciones del sistema y las de Claude Code ocupan unos 20.000 tokens antes de que escribas nada, así que con menos de 64.000 se queda corto enseguida.
 

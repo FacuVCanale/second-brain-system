@@ -797,7 +797,7 @@ class Agent(Base):
             (folder / "skills/life-planner-capturer").symlink_to(REPO / ".claude/skills/capturer")
         said = [(n, c) for m, n, c in self.s.agent() if m == self.s.INFO]
         self.assertEqual([n for n, _ in said], ["2 more links to skills that lead nowhere now: life-planner-capturador"])
-        subprocess.run(said[0][1].split("delete these: ")[1], shell=True, check=True)
+        subprocess.run(said[0][1].split("if they were for this repo: ")[1], shell=True, check=True)
         self.assertEqual({m for m, *_ in self.s.agent()}, {self.s.YES})
         self.assertTrue((self.home / ".codex/skills/life-planner-capturer").exists())
 
@@ -925,6 +925,16 @@ class Agent(Base):
         self.s.has_data = lambda: False
         self.assertNotIn("mv ", says()[0][1])  # setting aside the only copy of the data, no
         self.s.has_data = lambda: True
+        ours, self.s.latest = self.s.latest, lambda repo: 100 if repo == other else 50
+        self.assertIn("the newest data is in that one", says()[0][1])
+        self.s.latest = ours
+        (other / "state/.gitkeep").parent.mkdir()
+        (other / "state/.gitkeep").write_text("")
+        self.assertEqual(ours(other), 0)
+        (other / "state/tasks.md").write_text("x")
+        os.utime(other / "state/tasks.md", (1000, 1000))
+        self.assertEqual(ours(other), 1000)
+        self.s.latest = lambda repo: 50
         said = says()
         self.assertEqual([n for n, _ in said], [f"what still uses another copy of this repo, {other}: {', '.join(pieces)}"])
         # what it proposes is enough: with that folder set aside, the rest already knows how to fix itself
@@ -936,7 +946,7 @@ class Agent(Base):
         self.assertEqual((skills / "second-brain").resolve(), REPO / ".claude/skills/second-brain")
         dead = [c for m, n, c in self.s.agent() if "lead nowhere" in n]
         self.assertIn(".codex/skills/life-planner-capturador", dead[0])
-        subprocess.run(dead[0].split("delete these: ")[1], shell=True, check=True)
+        subprocess.run(dead[0].split("if they were for this repo: ")[1], shell=True, check=True)
         self.assertEqual([n for _, n, _ in self.s.agent() if "lead nowhere" in n], [])
         self.assertIn(str(REPO / "scripts/vault-up-to-date.py"), self.settings.read_text())
         self.assertIn(f"`{REPO}/state/tasks.md`", md.read_text())
@@ -958,15 +968,19 @@ class Agent(Base):
     def test_a_hook_by_hand_whose_script_is_gone(self):
         self.run_setup("agent")
         gone = shlex.quote(str(self.home / "old/scripts/vault-al-dia.py"))
-        for command, fixed in ((f"python3 {gone} hook", True), (f"exec /usr/bin/python3 {gone}", True), (f"python3 mine.py; python3 {gone} hook", False)):
+        theirs = [("python3 scripts/vault-al-dia.py", 0), ('python3 "$CLAUDE_PROJECT_DIR"/scripts/vault-al-dia.py', 0),  # each project's own: not ours to judge
+                  (f"python3 mine.py; python3 {gone} hook", 1), (f"[ -f {gone} ] || exit 0; echo hi; exec python3 {gone} hook", 1)]
+        ours = [f"python3 {gone} hook", f"exec /usr/bin/python3 {gone}", f"/usr/bin/env python3 -u {gone} hook", f"[ -f {gone} ] || exit 0; exec python3 {gone} hook"]
+        for command, warnings in (*theirs, *((c, None) for c in ours)):
             with self.subTest(command):
                 settings = json.loads(self.settings.read_text())
                 settings["hooks"]["Stop"] = [{"hooks": [{"type": "command", "command": command}]}]
                 self.settings.write_text(json.dumps(settings))
                 self.run_setup("agent")
                 now = [h["command"] for g in json.loads(self.settings.read_text())["hooks"]["Stop"] for h in g["hooks"]]
-                self.assertEqual(command not in now, fixed)
+                self.assertEqual(command in now, warnings is not None)
                 self.assertIn(str(REPO / "scripts/vault-up-to-date.py"), now[-1])
+                self.assertEqual(len([n for _, n, _ in self.s.agent() if "a hook of yours runs" in n]), warnings or 0)
 
     def test_a_renamed_skill_whose_folder_survives_empty(self):
         other = self.home / "moved"

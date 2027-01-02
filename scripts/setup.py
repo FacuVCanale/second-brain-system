@@ -355,12 +355,21 @@ def hook_installed(settings, event, script):
 def moved_hook(settings, event, script):
     """One that runs this script from a folder, or under a name, that no longer exists: the one `agent` left, or one by hand that does nothing else.
     The second one blocks every close, because python3 exits with a 2 when the file isn't there."""
+    around = {"[", "-f", "]", "&&", "||", "command", "-v", ">/dev/null", "exit", "0;", "exec", "/usr/bin/env", "-u", "hook", "--hook"}
     for h in entries(settings, event):
         p = split(h.get("command"))
-        paths = [x for x in p if Path(x).name in (script.name, *old_names(script.name))]
-        alone = p[:2] == ["[", "-f"] and "exec" in p or [x for x in p if x not in ("exec", "hook", "--hook")][1:] == paths
-        if paths and alone and not os.path.exists(Path(os.path.expandvars(paths[0])).expanduser()):
+        gone = gone_script(p, script)
+        if gone and all(x in around or x == gone or re.fullmatch(r"python[\d.]*", Path(x).name) for x in p):
             return h
+    return None
+
+
+def gone_script(words, script):
+    """The path in a hook's command that led to this script and no longer does. A relative one, or one inside each project, is someone else's."""
+    for x in words:
+        path = Path(os.path.expandvars(x)).expanduser()
+        if path.name in (script.name, *old_names(script.name)) and path.is_absolute() and "CLAUDE_PROJECT_DIR" not in x and not os.path.exists(path):
+            return x
     return None
 
 
@@ -476,7 +485,7 @@ def agent():
     rest = [p for p in leftovers() if p not in [CLAUDE / "skills" / old for old, _ in dead]]
     if rest:
         yield (INFO, f"{len(rest)} more links to skills that lead nowhere now: {', '.join(sorted({p.name for p in rest}))}",
-               f"the skills are in {REPO / '.claude/skills'}, under the names of today; link those, and delete these: {shlex.join(('rm', *map(str, rest)))}")
+               f"the skills are in {REPO / '.claude/skills'}, under the names of today; link those, and delete these, if they were for this repo: {shlex.join(('rm', *map(str, rest)))}")
     settings = read_json(CLAUDE / "settings.json")
     wrong = problem(CLAUDE / "settings.json")
     if wrong:  # `agent` leaves it alone: saying to run it would go in circles
@@ -485,6 +494,10 @@ def agent():
         yield NO, "the hooks are turned off", f"take `disableAllHooks` out of {CLAUDE / 'settings.json'}"
     for (event, _, script, _), name in zip(hooks(), ("reminder when closing without writing things down", "check on the conventions")):
         yield YES if hook_installed(settings, event, script) else NO, f"hook: {name}", fix
+        for h in entries(settings, event):
+            gone = gone_script(split(h.get("command")), script)
+            if gone and h is not moved_hook(settings, event, script):  # the other one, `agent` fixes
+                yield NO, f"a hook of yours runs {gone}, which isn't there any more", f"it fails every time: take it out of `hooks.{event}` in {CLAUDE / 'settings.json'}"
     no_rules = missing_rules(settings)
     yield (NO if no_rules or old_claude() else YES, "in the terminal, the Gmail connector can't send or delete",
            fix if no_rules else "this version of Claude Code doesn't understand those rules: claude update")
@@ -496,10 +509,12 @@ def agent():
     if stale and names_the_vault(text):
         yield INFO, f"your CLAUDE.md names skills that have another name now: {now_called(stale)}", f"change them by hand in {md}"
     for root, pieces in in_other_copies(settings, text).items():
-        move = (f"to bring it here, set that folder aside: {shlex.join(('mv', str(root), f'{root}-old'))} && "
-                f"python3 scripts/setup.py vault && {fix}; python3 scripts/setup.py")
-        yield (INFO, f"what still uses another copy of this repo, {root}: {', '.join(pieces)}",
-               move if has_data() else "your data isn't in this one; bring it first: docs/PLANNER.md#if-you-already-had-it")
+        how = (f"to bring it here, set that folder aside: {shlex.join(('mv', str(root), f'{root}-old'))} && "
+               f"python3 scripts/setup.py vault && {fix}; python3 scripts/setup.py")
+        if not has_data() or latest(root) > latest(REPO) + 2:  # the skills still linked to the other one went on writing there
+            how = (f"{'the newest data is in that one' if has_data() else 'your data is not in this one'}; "
+                   "bring it first, and run this again: docs/PLANNER.md#if-you-already-had-it")
+        yield INFO, f"what still uses another copy of this repo, {root}: {', '.join(pieces)}", how
 
 
 def now_called(pairs):
@@ -508,6 +523,11 @@ def now_called(pairs):
 
 def has_data():
     return all((REPO / "state" / f).exists() for f in ("config.json", "context.md", "goals.md", "tasks.md"))
+
+
+def latest(repo):
+    """When the planner's data in that copy was last written."""
+    return max((p.stat().st_mtime for d in ("state", "plans", "log", "reviews") for p in (repo / d).rglob("*") if p.is_file() and p.name != ".gitkeep"), default=0)
 
 
 def cleanups():

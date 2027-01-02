@@ -69,14 +69,14 @@ If yours is called `cc-life-planner`, it is the same planner, with the same git 
 - **Without Drive:** copy `state/`, `plans/`, `log/` and `reviews/`, and remove the `"drive"` line only when you set it up.
 - Once your data is in the new folder, the skills, the hook, the Sunday cleanup and the vault's link still use the old one. `python3 scripts/setup.py`, run in the new one, lists them and gives you the command that brings them over.
 
-**If you changed something in the code**, such as the time zone, `git pull` stops so as not to overwrite it, or leaves you with conflicts (`git merge --abort` gets you out). Save your version in a branch and go to the new one:
+**If you changed something in the code**, such as the time zone, `git pull` stops so as not to overwrite it, or leaves you with conflicts (`git merge --abort` gets you out, or `git rebase --abort`). Save your version in a branch and go to the new one:
 
 ```bash
 git add -A && git commit --allow-empty -m "My version" && git branch my-version && \
   git fetch https://github.com/FacuVCanale/second-brain-system.git main && git reset --hard FETCH_HEAD
 ```
 
-Your data isn't in git, so this doesn't touch it. Everything you had changed in the code is in `my-version`: ask the agent to change the time zone again, and to bring over the rest with `git diff main my-version` in view. If it says that `my-version` already exists, nothing was lost: use another name. In a fork, the next push needs `--force-with-lease`.
+Your data isn't in git, unless you put it there, so this doesn't touch it. Everything of yours that was in the repo's folder is in `my-version`, including new files such as a command you wrote: `git diff HEAD...my-version` shows it. Ask the agent to change the time zone again and to bring over the rest. If it says that `my-version` already exists, nothing was lost: use another name. In a fork, the next push needs `--force-with-lease`.
 
 **If your data is in Spanish**, there is nothing to migrate. The repo is now in English, but the scripts read your files as they are: `vocabulary.json` lists each English word with its Spanish equivalent, and the agent keeps writing in the words each file already uses. What did change:
 
