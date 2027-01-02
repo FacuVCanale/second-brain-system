@@ -72,6 +72,19 @@ def read_json(path):
         return {}
 
 
+def problem(path):
+    """What is wrong with a file that should hold a JSON object. Nothing, if it's empty or it isn't there."""
+    try:
+        text = path.read_text(encoding="utf-8")
+        return None if not text.strip() or isinstance(json.loads(text), dict) else "has to be a JSON object, between { and }"
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return "can't be read"
+    except ValueError:
+        return "isn't valid JSON: it takes no comments and no trailing commas"
+
+
 def present(path):
     """Also if it is a broken link: it's the user's and it isn't overwritten."""
     return path.exists() or path.is_symlink()
@@ -91,7 +104,7 @@ def broken(link):
 
 def no_skill(link):
     """A link that leads to no skill. The folder of a renamed one can survive with a `__pycache__` in it."""
-    return link.is_symlink() and not (link / "SKILL.md").exists()
+    return link.is_symlink() and not os.path.exists(link / "SKILL.md")
 
 
 def real_file(file):
@@ -197,6 +210,12 @@ def name_some(files):
 def for_git(lines):
     """The same lines, the way a git command asks for them: the vault can be a folder of the repo. An example `.env` holds no secrets."""
     return [f":(glob)**/{c}" for c in lines] + [f":(exclude,glob)**/.env.{c}" for c in ("example", "sample", "template")]
+
+
+def git_folder(folder):
+    """Where a folder keeps its history: a worktree has the one of the main checkout."""
+    there = run("git", "-C", str(folder), "rev-parse", "--git-common-dir")[1]
+    return Path(folder) / there if there else None
 
 
 def same(a, b):
@@ -334,10 +353,13 @@ def hook_installed(settings, event, script):
 
 
 def moved_hook(settings, event, script):
-    """The one `agent` left when the script was in a folder, or under a name, that no longer exists."""
+    """One that runs this script from a folder, or under a name, that no longer exists: the one `agent` left, or one by hand that does nothing else.
+    The second one blocks every close, because python3 exits with a 2 when the file isn't there."""
     for h in entries(settings, event):
         p = split(h.get("command"))
-        if p[:2] == ["[", "-f"] and "exec" in p and Path(p[2]).name in (script.name, *old_names(script.name)) and not Path(p[2]).exists():
+        paths = [x for x in p if Path(x).name in (script.name, *old_names(script.name))]
+        alone = p[:2] == ["[", "-f"] and "exec" in p or [x for x in p if x not in ("exec", "hook", "--hook")][1:] == paths
+        if paths and alone and not os.path.exists(Path(os.path.expandvars(paths[0])).expanduser()):
             return h
     return None
 
@@ -361,11 +383,13 @@ def mcp_installed():
 
 
 def other_copy(path):
-    """The other copy of this repo a path is in, if it is in one: whoever clones again leaves the old folder next to the new one."""
+    """The other copy of this repo a path is in, if it is in one: whoever clones again leaves the old folder next to the new one.
+    A worktree isn't another copy: it lives off the main checkout, and the data stays there."""
     real = Path(os.path.realpath(path))
     for root in (real, *real.parents):
-        if (root / "viewer/serve.js").exists() and (root / "scripts/drive-sync.sh").exists():
-            return root if root != REPO else None
+        if os.path.exists(root / "viewer/serve.js") and os.path.exists(root / "scripts/drive-sync.sh"):
+            theirs, ours = git_folder(root), git_folder(REPO)
+            return None if same(root, REPO) or theirs and ours and same(theirs, ours) else root
     return None
 
 
@@ -394,7 +418,7 @@ def in_other_copies(settings, text):
                 look(a, "the Sunday cleanup")
     for folder in AGENTS:
         for link in sorted((folder / "skills").glob("*")):
-            if link.is_symlink() and link.exists():
+            if link.is_symlink() and os.path.exists(link):
                 look(link, f"the skill {link.name}")
     return found
 
@@ -406,9 +430,11 @@ def dead_link(name):
 
 
 def leftovers():
-    """Links to skills that this repo no longer has, in any of the agents' folders and under any name."""
-    here = (REPO / ".claude/skills").resolve()
-    return [p for d in AGENTS for p in sorted((d / "skills").glob("*")) if no_skill(p) and Path(os.path.realpath(p)).parent == here and p.name not in SKILLS]
+    """Links to this repo's skills that lead nowhere, in any of the agents' folders and under any name: the skill was renamed, or the folder moved."""
+    ours = {n for s in (REPO / ".claude/skills").iterdir() for n in (s.name, *old_names(s.name))}
+    links = [(p, Path(os.path.realpath(p))) for d in AGENTS for p in sorted((d / "skills").glob("*")) if no_skill(p)]
+    return [p for p, to in links if to.parent.parts[-2:] == (".claude", "skills") and to.name in ours
+            and not (p.parent == CLAUDE / "skills" and p.name in SKILLS)]  # those, `agent` links again
 
 
 def under_old_name(s):
@@ -449,12 +475,12 @@ def agent():
                f"they no longer lead anywhere; delete them: {shlex.join(('rm', *(str(CLAUDE / 'skills' / old) for old, _ in dead)))}")
     rest = [p for p in leftovers() if p not in [CLAUDE / "skills" / old for old, _ in dead]]
     if rest:
-        yield (INFO, f"{len(rest)} more links to skills that have another name now: {', '.join(sorted({p.name for p in rest}))}",
-               f"the names of today are in {REPO / '.claude/skills'}; link those, and delete these: {shlex.join(('rm', *map(str, rest)))}")
-    file = CLAUDE / "settings.json"
-    settings = read_json(file)
-    if file.exists() and not settings and file.read_bytes().strip() not in (b"", b"{}"):  # `agent` leaves it alone: saying to run it would go in circles
-        yield NO, f"{file} isn't valid JSON", f"fix it by hand (it takes no comments and no trailing commas), and then: {fix}"
+        yield (INFO, f"{len(rest)} more links to skills that lead nowhere now: {', '.join(sorted({p.name for p in rest}))}",
+               f"the skills are in {REPO / '.claude/skills'}, under the names of today; link those, and delete these: {shlex.join(('rm', *map(str, rest)))}")
+    settings = read_json(CLAUDE / "settings.json")
+    wrong = problem(CLAUDE / "settings.json")
+    if wrong:  # `agent` leaves it alone: saying to run it would go in circles
+        yield NO, f"{CLAUDE / 'settings.json'} {wrong}", f"fix it by hand, and then: {fix}"
     if settings.get("disableAllHooks") is True:
         yield NO, "the hooks are turned off", f"take `disableAllHooks` out of {CLAUDE / 'settings.json'}"
     for (event, _, script, _), name in zip(hooks(), ("reminder when closing without writing things down", "check on the conventions")):
@@ -470,13 +496,18 @@ def agent():
     if stale and names_the_vault(text):
         yield INFO, f"your CLAUDE.md names skills that have another name now: {now_called(stale)}", f"change them by hand in {md}"
     for root, pieces in in_other_copies(settings, text).items():
+        move = (f"to bring it here, set that folder aside: {shlex.join(('mv', str(root), f'{root}-old'))} && "
+                f"python3 scripts/setup.py vault && {fix}; python3 scripts/setup.py")
         yield (INFO, f"what still uses another copy of this repo, {root}: {', '.join(pieces)}",
-               f"to bring it here, with your data already in this one, set that folder aside: {shlex.join(('mv', str(root), f'{root}-old'))}; "
-               f"python3 scripts/setup.py vault; {fix}; python3 scripts/setup.py")
+               move if has_data() else "your data isn't in this one; bring it first: docs/PLANNER.md#if-you-already-had-it")
 
 
 def now_called(pairs):
     return ", ".join(f"{old} (now {s})" for old, s in pairs)
+
+
+def has_data():
+    return all((REPO / "state" / f).exists() for f in ("config.json", "context.md", "goals.md", "tasks.md"))
 
 
 def cleanups():
@@ -489,8 +520,7 @@ def planner():
     config = read_json(file)
     if file.exists() and not config:
         yield NO, "state/config.json is malformed", "make it valid JSON: an object, with no trailing commas"
-    there = all((REPO / "state" / f).exists() for f in ("config.json", "context.md", "goals.md", "tasks.md"))
-    yield YES if there else NO, "your planner data", "/onboarding, in Claude Code"
+    yield YES if has_data() else NO, "your planner data", "/onboarding, in Claude Code"
     if config.get("drive") is False or not config:
         yield OPTIONAL, "copy of the planner on Google Drive", "docs/SYNC.md"
     else:

@@ -127,6 +127,8 @@ class Gate(Base):
         (old / "ultima").write_text(epoch("2026-12-20 06:05") + "\n")
         self.assertFalse(self.decides("2026-12-20 12:05"))
         self.assertTrue(self.decides("2026-12-27 06:05"))
+        self.assertTrue(self.decides("2026-12-29 10:00"))   # the Mac was asleep on Sunday
+        self.assertFalse(self.decides("2027-03-10 10:00"))  # installed again months later, on a Wednesday
         self.assertTrue(self.decides("2026-12-20 12:05", mark="2026-12-13 06:05"))  # with a new one, the old one doesn't count
 
     def test_zone(self):

@@ -796,7 +796,7 @@ class Agent(Base):
             (folder / "skills/life-planner-capturador").symlink_to(REPO / ".claude/skills/capturador")
             (folder / "skills/life-planner-capturer").symlink_to(REPO / ".claude/skills/capturer")
         said = [(n, c) for m, n, c in self.s.agent() if m == self.s.INFO]
-        self.assertEqual([n for n, _ in said], ["2 more links to skills that have another name now: life-planner-capturador"])
+        self.assertEqual([n for n, _ in said], ["2 more links to skills that lead nowhere now: life-planner-capturador"])
         subprocess.run(said[0][1].split("delete these: ")[1], shell=True, check=True)
         self.assertEqual({m for m, *_ in self.s.agent()}, {self.s.YES})
         self.assertTrue((self.home / ".codex/skills/life-planner-capturer").exists())
@@ -819,7 +819,15 @@ class Agent(Base):
     def test_a_broken_settings_file_is_left_alone(self):
         self.claude.mkdir()
         self.settings.write_text("{ this is not json")
-        self.assertIn("isn't valid JSON", [n for m, n, _ in self.s.agent() if m == self.s.NO and "settings.json" in n][0])
+        said = lambda: [n for m, n, _ in self.s.agent() if m == self.s.NO and "settings.json" in n]
+        self.assertIn("isn't valid JSON", said()[0])
+        for text, words in (("{ }", ""), ("\n", ""), ("{\n}\n", ""), ("[]", "has to be a JSON object"), ("null", "has to be a JSON object")):
+            self.settings.write_text(text)
+            self.assertEqual([words in n for n in said()], [True] if words else [], text)
+        self.settings.chmod(0)
+        self.assertIn("can't be read", said()[0])
+        self.settings.chmod(0o600)
+        self.settings.write_text("{ this is not json")
         self.run_setup("agent")
         self.assertEqual(self.code, 1)
         self.assertEqual(self.settings.read_text(), "{ this is not json")
@@ -913,17 +921,52 @@ class Agent(Base):
             (plists / "com.x.limpieza-semanal.plist").write_bytes(plistlib.dumps({"ProgramArguments": ["/bin/bash", str(other / "scripts/limpieza-semanal.sh")]}))
             pieces.append("the Sunday cleanup")
         pieces += ["the skill entrada", "the skill second-brain", "the skill life-planner-capturador"]
-        said = [(n, c) for m, n, c in self.s.agent() if "another copy" in n]
+        says = lambda: [(n, c) for m, n, c in self.s.agent() if "another copy" in n]
+        self.s.has_data = lambda: False
+        self.assertNotIn("mv ", says()[0][1])  # setting aside the only copy of the data, no
+        self.s.has_data = lambda: True
+        said = says()
         self.assertEqual([n for n, _ in said], [f"what still uses another copy of this repo, {other}: {', '.join(pieces)}"])
         # what it proposes is enough: with that folder set aside, the rest already knows how to fix itself
-        subprocess.run(said[0][1].split("set that folder aside: ")[1].split("; ")[0], shell=True, check=True)
+        subprocess.run(said[0][1].split("set that folder aside: ")[1].split(" && ")[0], shell=True, check=True)
         self.run_setup("vault")
         self.run_setup("agent")
         self.assertEqual([n for m, n, _ in self.s.agent() if m == self.s.NO or "another copy" in n], [])
         self.assertEqual((self.vault / "life-planner").resolve(), REPO)
         self.assertEqual((skills / "second-brain").resolve(), REPO / ".claude/skills/second-brain")
+        dead = [c for m, n, c in self.s.agent() if "lead nowhere" in n]
+        self.assertIn(".codex/skills/life-planner-capturador", dead[0])
+        subprocess.run(dead[0].split("delete these: ")[1], shell=True, check=True)
+        self.assertEqual([n for _, n, _ in self.s.agent() if "lead nowhere" in n], [])
         self.assertIn(str(REPO / "scripts/vault-up-to-date.py"), self.settings.read_text())
         self.assertIn(f"`{REPO}/state/tasks.md`", md.read_text())
+
+    def test_a_worktree_is_not_another_copy(self):
+        main, tree = self.home / "main", self.home / "tree"
+        for name in ("viewer/serve.js", "scripts/drive-sync.sh"):
+            (main / name).parent.mkdir(parents=True)
+            (main / name).write_text("")
+        git = lambda *a: subprocess.run(["git", "-C", str(main), "-c", "user.name=x", "-c", "user.email=x@example.com", *a], check=True, capture_output=True)
+        git("init", "-q")
+        self.s.REPO = tree
+        self.assertEqual(self.s.other_copy(main / "scripts"), main.resolve())
+        git("add", "-A")
+        git("commit", "-qm", "x")
+        git("worktree", "add", "-q", str(tree))
+        self.assertIsNone(self.s.other_copy(main / "scripts"))
+
+    def test_a_hook_by_hand_whose_script_is_gone(self):
+        self.run_setup("agent")
+        gone = shlex.quote(str(self.home / "old/scripts/vault-al-dia.py"))
+        for command, fixed in ((f"python3 {gone} hook", True), (f"exec /usr/bin/python3 {gone}", True), (f"python3 mine.py; python3 {gone} hook", False)):
+            with self.subTest(command):
+                settings = json.loads(self.settings.read_text())
+                settings["hooks"]["Stop"] = [{"hooks": [{"type": "command", "command": command}]}]
+                self.settings.write_text(json.dumps(settings))
+                self.run_setup("agent")
+                now = [h["command"] for g in json.loads(self.settings.read_text())["hooks"]["Stop"] for h in g["hooks"]]
+                self.assertEqual(command not in now, fixed)
+                self.assertIn(str(REPO / "scripts/vault-up-to-date.py"), now[-1])
 
     def test_a_renamed_skill_whose_folder_survives_empty(self):
         other = self.home / "moved"

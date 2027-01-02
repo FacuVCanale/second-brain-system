@@ -4,6 +4,7 @@ A server and a `claude` that are both fake: what matters is what the real one wo
 """
 import json
 import os
+import pty
 import subprocess
 import tempfile
 import threading
@@ -48,7 +49,8 @@ class Local(unittest.TestCase):
             return r.returncode, r.stderr.strip()
         argv, env = json.loads(r.stdout)
         self.assertEqual(argv[0], "--settings")
-        return argv[2:], env, json.loads(argv[1])["env"]
+        self.settings = json.loads(argv[1])
+        return argv[2:], env, self.settings["env"]
 
     def test_everything_goes_to_the_local_server(self):
         args, env, settings = self.run_local("-p", "it's \"this\" $HOME", ANTHROPIC_API_KEY="k", CLAUDE_CODE_USE_BEDROCK="1", CLAUDE_CODE_USE_VERTEX="1")
@@ -73,11 +75,23 @@ class Local(unittest.TestCase):
                 for name in ("CLAUDE_CODE_ENABLE_TELEMETRY", "ENABLE_BETA_TRACING_DETAILED", "BETA_TRACING_ENDPOINT"):
                     self.assertEqual(where[name], "")
                 self.assertFalse(where.get("ANTHROPIC_UNIX_SOCKET"))
+                self.assertEqual(where["CLAUDE_CODE_DISABLE_AUTO_MEMORY"], "1")  # plain `claude` would read those notes later
+        self.assertEqual((self.settings["disableAutoMode"], self.settings["enforceAvailableModels"]), ("disable", False))
+
+    def test_in_a_terminal_it_says_how_to_pick_the_session_up(self):
+        (self.d / "claude").write_text("#!/bin/sh\necho 'Resume this session with: claude --resume x'\nexit 7\n")
+        far, near = pty.openpty()
+        self.addCleanup(os.close, far)
+        r = subprocess.run(["/bin/bash", SCRIPT], stdout=near, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True, timeout=30,
+                           env={"PATH": f"{self.d}:{os.environ['PATH']}", "HOME": str(self.d), "LOCAL_URL": self.url})
+        os.close(near)
+        self.assertEqual(r.returncode, 7)
+        self.assertIn(f"{SCRIPT} --resume, not plain `claude`", r.stderr)
 
     def test_an_address_written_another_way(self):
-        for url in (self.url + "/", self.url + "/v1", self.url + "/v1/", self.url.removeprefix("http://")):
+        for url in (self.url + "/", self.url + "/v1", self.url + "/v1/", self.url.replace("http", "HTTP"), self.url.removeprefix("http://")):
             with self.subTest(url):
-                self.assertEqual(self.run_local(LOCAL_URL=url)[1]["ANTHROPIC_BASE_URL"], self.url)
+                self.assertEqual(self.run_local(LOCAL_URL=url)[1]["ANTHROPIC_BASE_URL"].lower(), self.url)
 
     def test_settings_of_their_own_would_undo_it(self):
         for args in (["--settings", "x.json"], ["--settings=x.json"]):

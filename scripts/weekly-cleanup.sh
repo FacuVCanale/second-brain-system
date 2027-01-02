@@ -78,6 +78,8 @@ KNOWN="$MARK"; [ -f "$MARK" ] || KNOWN="$OLD_MARK"
 if [ -f "$KNOWN" ]; then
   read -r LAST < "$KNOWN" || true
   case "$LAST" in ''|*[!0-9]*) LAST="" ;; esac
+  # an old one counts if that cleanup was still running: from months ago, this is a new install
+  if [ "$KNOWN" = "$OLD_MARK" ] && [ "${LAST:-0}" -lt $((CYCLE - 8 * 86400)) ]; then LAST=""; fi
 fi
 
 if [ -n "$LAST" ]; then

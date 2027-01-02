@@ -108,6 +108,12 @@
     "orchestrator": ["orquestador"]
   },
   "setup": {
+    "archiver": ["archivador"],
+    "capturer": ["capturador"],
+    "daily-planner": ["planner-diario"],
+    "goals-reviewer": ["revisor-objetivos"],
+    "logger": ["logueador"],
+    "weekly-reviewer": ["revisor-semanal"],
     "intake": ["entrada"],
     "overview": ["panorama"],
     "transcribe-audio": ["escuchar-audios"],
