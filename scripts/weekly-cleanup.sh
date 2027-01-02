@@ -28,6 +28,7 @@ LOG="${CLEANUP_LOG:-$HOME/Library/Logs/planner-weekly-cleanup.log}"
 CLAUDE="${CLEANUP_CLAUDE:-$(command -v claude || echo "$HOME/.local/bin/claude")}"
 OSASCRIPT="${CLEANUP_OSASCRIPT:-/usr/bin/osascript}"
 MARK="$CACHE/last"             # epoch of the start of the last good run
+OLD_MARK="${CACHE%/*}/planner-limpieza/ultima"   # the same, from before the repo was in English
 FAILURES="$CACHE/failures"     # "<cycle> <n>": failed claude runs in this cycle
 LOCK="$CACHE/lock"
 MAX_FAILURES=3                 # each attempt spends tokens: don't retry every hour forever
@@ -73,8 +74,9 @@ last_sunday() {
 CYCLE="$(last_sunday "$NOW")"
 TODAY="$(in_zone -r "$NOW" +%Y-%m-%d)"
 LAST=""
-if [ -f "$MARK" ]; then
-  read -r LAST < "$MARK" || true
+KNOWN="$MARK"; [ -f "$MARK" ] || KNOWN="$OLD_MARK"
+if [ -f "$KNOWN" ]; then
+  read -r LAST < "$KNOWN" || true
   case "$LAST" in ''|*[!0-9]*) LAST="" ;; esac
 fi
 

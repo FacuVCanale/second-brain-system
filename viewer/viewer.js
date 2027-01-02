@@ -35,6 +35,8 @@
   async function loadDates() {
     const r = await api('/api/dates');
     state.dates = r.data || { plans: [], logs: [] };
+    // A viewer left running since before an update gives this page less than it needs, and the board would come out short without saying so.
+    document.getElementById('old-server').hidden = state.dates.format >= 2;
   }
 
   async function loadDay(date) {

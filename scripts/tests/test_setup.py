@@ -885,6 +885,52 @@ class Agent(Base):
                 self.run_setup("agent")
                 self.assertEqual(self.snapshot(), before)
 
+    def test_what_still_uses_another_copy_of_the_repo(self):
+        other = self.home / "code/cc life planner"
+        for name in ("viewer/serve.js", "scripts/drive-sync.sh", "scripts/vault-al-dia.py", "scripts/limpieza-semanal.sh",
+                     *(f".claude/skills/{s}/SKILL.md" for s in ("entrada", "second-brain", "capturador"))):
+            (other / name).parent.mkdir(parents=True, exist_ok=True)
+            (other / name).write_text("")
+        self.run_setup("agent")
+        md, skills = self.claude / "CLAUDE.md", self.claude / "skills"
+        self.assertEqual({m for m, *_ in self.s.agent()}, {self.s.YES})
+        md.write_text(md.read_text().replace(str(REPO), str(other)))
+        settings = json.loads(self.settings.read_text())
+        script = shlex.quote(str(other / "scripts/vault-al-dia.py"))
+        settings["hooks"]["Stop"][0]["hooks"][0]["command"] = f"[ -f {script} ] || exit 0; exec python3 {script} hook"
+        self.settings.write_text(json.dumps(settings))
+        for link, target in ((self.vault / "life-planner", other), (skills / "entrada", other / ".claude/skills/entrada"),
+                             (skills / "second-brain", other / ".claude/skills/second-brain"),
+                             (self.home / ".codex/skills/life-planner-capturador", other / ".claude/skills/capturador")):
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.unlink(missing_ok=True)
+            link.symlink_to(target)
+        pieces = ["the reminder when closing", "your CLAUDE.md", "the vault's link to the planner"]
+        if sys.platform == "darwin":
+            plists = self.home / "Library/LaunchAgents"
+            plists.mkdir(parents=True)
+            (plists / "com.x.limpieza-semanal.plist").write_bytes(plistlib.dumps({"ProgramArguments": ["/bin/bash", str(other / "scripts/limpieza-semanal.sh")]}))
+            pieces.append("the Sunday cleanup")
+        pieces += ["the skill entrada", "the skill second-brain", "the skill life-planner-capturador"]
+        said = [(n, c) for m, n, c in self.s.agent() if "another copy" in n]
+        self.assertEqual([n for n, _ in said], [f"what still uses another copy of this repo, {other}: {', '.join(pieces)}"])
+        # what it proposes is enough: with that folder set aside, the rest already knows how to fix itself
+        subprocess.run(said[0][1].split("set that folder aside: ")[1].split("; ")[0], shell=True, check=True)
+        self.run_setup("vault")
+        self.run_setup("agent")
+        self.assertEqual([n for m, n, _ in self.s.agent() if m == self.s.NO or "another copy" in n], [])
+        self.assertEqual((self.vault / "life-planner").resolve(), REPO)
+        self.assertEqual((skills / "second-brain").resolve(), REPO / ".claude/skills/second-brain")
+        self.assertIn(str(REPO / "scripts/vault-up-to-date.py"), self.settings.read_text())
+        self.assertIn(f"`{REPO}/state/tasks.md`", md.read_text())
+
+    def test_a_renamed_skill_whose_folder_survives_empty(self):
+        other = self.home / "moved"
+        (other / ".claude/skills/panorama/__pycache__").mkdir(parents=True)
+        self.run_setup("agent")
+        (self.claude / "skills/panorama").symlink_to(other / ".claude/skills/panorama")
+        self.assertIn("links to skills that have another name now: panorama (now overview)", [n for m, n, _ in self.s.agent() if m == self.s.INFO])
+
     def test_a_path_with_a_tilde_is_left_alone(self):
         self.run_setup("agent")
         md = self.claude / "CLAUDE.md"

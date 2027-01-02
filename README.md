@@ -60,7 +60,7 @@ Which model to use, how to start it and what to expect from it: **[which model r
 
 **Inside Claude Code, run `/onboarding`.** It checks what you have installed, sets up what's missing with you, and asks about your projects and your schedule. You can stop at the planner, add the vault, or connect every source. Before it touches anything on your machine, it shows you.
 
-Everything it installs, what each piece is for, and how to do it by hand is in the **[full setup](docs/setup.en.md)**.
+Everything it installs, what each piece is for, and how to do it by hand is in the **[full setup](docs/setup.en.md)**. If you already had it in Spanish, or as `cc-life-planner`, [start here](docs/PLANNER.md#if-you-already-had-it).
 
 After that, day to day:
 

@@ -60,7 +60,7 @@ Qué modelo usar, cómo prenderlo y qué esperar: **[qué modelo lo mueve](docs/
 
 **Adentro de Claude Code, corré `/onboarding`.** Mira qué tenés instalado, arma con vos lo que falta y te pregunta por tus proyectos y tus horarios. Podés quedarte sólo con el planner, sumarle el vault o conectar todas las fuentes. Antes de tocar algo de tu máquina, te lo muestra.
 
-Todo lo que instala, para qué sirve cada cosa y cómo hacerlo a mano está en la **[instalación completa](docs/setup.es.md)**.
+Todo lo que instala, para qué sirve cada cosa y cómo hacerlo a mano está en la **[instalación completa](docs/setup.es.md)**. Si ya lo tenías en español, o como `cc-life-planner`, [empezá por acá](docs/PLANNER.md#if-you-already-had-it) (en inglés).
 
 Después, el día a día:
 

@@ -34,7 +34,7 @@ The real log, the activity linked to goals and the progress in `## Closing` are 
 - For each milestone that can close: items that moved forward, the minimum left and possible scope creep.
 - A milestone with no open tasks: if it met its `closes when:`, `archiver` archives it without asking; if not, propose deciding between closing it and a new next action, without closing it for lack of tasks.
 - A correction from the user wins. Don't bring back work declared done or turn plans into achievements.
-- The task-by-task check is done by `weekly-cleanup` (Sundays, `reviews/weekly-cleanup-*.md`). If the latest hasn't been applied, say so; don't repeat that work here.
+- The task-by-task check is done by `weekly-cleanup` (Sundays, `reviews/weekly-cleanup-*.md`; older ones are `reviews/limpieza-semanal-*.md`). If the latest hasn't been applied, say so; don't repeat that work here.
 
 ## Corrections of the week
 

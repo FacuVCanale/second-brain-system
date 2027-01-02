@@ -59,13 +59,23 @@ cp examples/chats.example.txt state/chats.txt
 
 Edit each one with your real data. You need `repo-map.json` only if you are going to log from git, and `chats.txt` only if you use WhatsApp.
 
-### If you were using cc-life-planner
+### If you already had it
 
-It is the same planner, with the same git history, and the old link redirects here. In your usual folder, `git pull` brings it (to leave the new link in place: `git remote set-url origin https://github.com/FacuVCanale/second-brain-system.git`): your data and the sync stay the same, because no folder moved. What was renamed has to be installed again, as the list below says. If you cloned before the history was rewritten (2026-12-31), `git pull` will fail and you have to clone again:
+On 2027-01-02 the repo went from Spanish to English, and what you had installed keeps the old names. After a `git pull`, run `python3 scripts/setup.py`: it says what stopped working and how to fix it.
+
+If yours is called `cc-life-planner`, it is the same planner, with the same git history, and the old link redirects here. In your usual folder, `git pull` brings it (to leave the new link in place: `git remote set-url origin https://github.com/FacuVCanale/second-brain-system.git`): your data and the sync stay the same, because no folder moved. What was renamed has to be installed again, as the list below says. If you cloned before the history was rewritten (2026-12-31), `git pull` will fail and you have to clone again:
 
 - **With Drive:** run `./scripts/drive-sync.sh pull` in the old folder, and `./scripts/drive-sync.sh resync` in the new one, without copying anything. A copy gets today's date and would win over whatever another machine uploaded later.
 - **Without Drive:** copy `state/`, `plans/`, `log/` and `reviews/`, and remove the `"drive"` line only when you set it up.
-- Whatever is scheduled and the links to the skills point to the old folder: redo them.
+- Once your data is in the new folder, the skills, the hook, the Sunday cleanup and the vault's link still use the old one. `python3 scripts/setup.py`, run in the new one, lists them and gives you the command that brings them over.
+
+**If you changed the time zone in the code**, `git pull` stops so as not to overwrite it. Your data is not in git, so this doesn't touch it: undo that change with `git checkout .`, run `git pull`, and ask the agent to change the zone again. If you had committed it, keep your version in a branch and go to the new one; whatever else you had changed, copy it from that branch. In a fork, the next push needs `--force-with-lease`.
+
+```bash
+git branch mine
+git fetch https://github.com/FacuVCanale/second-brain-system.git main
+git reset --hard FETCH_HEAD
+```
 
 **If your data is in Spanish**, there is nothing to migrate. The repo is now in English, but the scripts read your files as they are: `vocabulary.json` lists each English word with its Spanish equivalent, and the agent keeps writing in the words each file already uses. What did change:
 
@@ -74,7 +84,7 @@ It is the same planner, with the same git history, and the old link redirects he
 - **The log is written with English headings.** When you log something on a day whose `log/*.md` was in Spanish, that file is written again in English. Nothing is lost: it comes out of that day's JSON.
 - **The variables of the closing reminder.** `VAULT_AL_DIA_VAULT` and `VAULT_AL_DIA_ESTADO` are now `VAULT_HOOK_VAULT` and `VAULT_HOOK_STATE`. The old ones are ignored.
 
-If you use the planner on several machines, run `git pull` on all of them before the next `/intake`: one that stays on the old version keeps its own memory in `entrada.json` and goes over things the other one already filed.
+If you use the planner on several machines, run `git pull` on all of them before the next `/intake`: one that stays on the old version keeps its own memory in `entrada.json` and goes over things the other one already filed. If the viewer was open, `bash scripts/open-viewer.sh` starts the new one.
 
 ## The intake
 
@@ -123,7 +133,7 @@ Finished tasks are saved with their line in `state/tasks-archive.md`; closed mil
   launchctl bootstrap gui/$(id -u) "$P"
   ```
 
-  If you had installed it under its old name, remove that one first:
+  If you had installed it under its old name, remove that one first. The new one knows when the old one last ran, so it doesn't repeat this week's:
 
   ```bash
   launchctl bootout gui/$(id -u)/com.cc-life-planner.limpieza-semanal 2>/dev/null

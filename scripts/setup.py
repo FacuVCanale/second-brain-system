@@ -32,6 +32,7 @@ HOME = Path.home()
 VAULT = HOME / "second-brain"
 CLAUDE = Path(os.environ.get("CLAUDE_CONFIG_DIR") or HOME / ".claude").expanduser()
 CLAUDE_JSON = (CLAUDE if os.environ.get("CLAUDE_CONFIG_DIR") else HOME) / ".claude.json"
+AGENTS = (CLAUDE, *(HOME / x for x in (".codex", ".gemini", ".agents")))  # the folders with skills
 MAC = sys.platform == "darwin"
 
 SKILLS = ("intake", "overview", "second-brain", "yogurt-os", "transcribe-audio")
@@ -86,6 +87,11 @@ def read_plist(path):
 
 def broken(link):
     return link.is_symlink() and not link.exists()
+
+
+def no_skill(link):
+    """A link that leads to no skill. The folder of a renamed one can survive with a `__pycache__` in it."""
+    return link.is_symlink() and not (link / "SKILL.md").exists()
 
 
 def real_file(file):
@@ -354,17 +360,55 @@ def mcp_installed():
         for name, s in servers.items())
 
 
+def other_copy(path):
+    """The other copy of this repo a path is in, if it is in one: whoever clones again leaves the old folder next to the new one."""
+    real = Path(os.path.realpath(path))
+    for root in (real, *real.parents):
+        if (root / "viewer/serve.js").exists() and (root / "scripts/drive-sync.sh").exists():
+            return root if root != REPO else None
+    return None
+
+
+def in_other_copies(settings, text):
+    """{another copy: what still uses it}. Those pieces work, so nothing else gives them away: they read and write the data over there."""
+    found = {}
+
+    def look(path, what):
+        root = other_copy(path)
+        if root and what not in found.setdefault(root, []):
+            found[root].append(what)
+
+    for event, _, script, _ in hooks():
+        for h in entries(settings, event):
+            if runs(h.get("command", ""), script):
+                for p in split(h["command"]):
+                    if p.endswith(".py"):
+                        look(Path(os.path.expandvars(p)).expanduser(), "the reminder when closing")
+    section = re.search(rf"{MARK}.*?`([^`\n]+)/state/tasks\.md`.*?{MARK}", text, re.S)
+    if section:
+        look(Path(section[1]).expanduser(), "your CLAUDE.md")
+    look(VAULT / "life-planner", "the vault's link to the planner")
+    for plist in cleanups():
+        for a in read_plist(plist).get("ProgramArguments") or []:
+            if str(a).endswith(".sh"):
+                look(a, "the Sunday cleanup")
+    for folder in AGENTS:
+        for link in sorted((folder / "skills").glob("*")):
+            if link.is_symlink() and link.exists():
+                look(link, f"the skill {link.name}")
+    return found
+
+
 def dead_link(name):
     """A link to a skill of this repo that leads nowhere: the repo moved, or the skill has another name now."""
     link = CLAUDE / "skills" / name
-    return broken(link) and os.readlink(link).endswith(f".claude/skills/{name}")
+    return no_skill(link) and os.readlink(link).endswith(f".claude/skills/{name}")
 
 
 def leftovers():
     """Links to skills that this repo no longer has, in any of the agents' folders and under any name."""
     here = (REPO / ".claude/skills").resolve()
-    return [p for d in (CLAUDE, *(HOME / x for x in (".codex", ".gemini", ".agents")))
-            for p in sorted((d / "skills").glob("*")) if broken(p) and Path(os.path.realpath(p)).parent == here and p.name not in SKILLS]
+    return [p for d in AGENTS for p in sorted((d / "skills").glob("*")) if no_skill(p) and Path(os.path.realpath(p)).parent == here and p.name not in SKILLS]
 
 
 def under_old_name(s):
@@ -388,12 +432,13 @@ def agent():
     fix = "python3 scripts/setup.py agent"
     to_check = [s for s in SKILLS if not under_old_name(s)]
     missing = [s for s in to_check if not (CLAUDE / "skills" / s / "SKILL.md").exists()]
-    foreign = [s for s in to_check if s not in missing and (CLAUDE / "skills" / s).resolve() != (REPO / ".claude/skills" / s).resolve()]
+    elsewhere = [s for s in to_check if s not in missing and other_copy(CLAUDE / "skills" / s)]
+    foreign = [s for s in to_check if s not in (*missing, *elsewhere) and (CLAUDE / "skills" / s).resolve() != (REPO / ".claude/skills" / s).resolve()]
     in_the_way = [str(CLAUDE / "skills" / s) for s in missing if not can_link(s)]
     if in_the_way:
         yield NO, "something that isn't a skill is where this repo's go", f"move or delete {', '.join(in_the_way)}, and then: {fix}"
         missing = [s for s in missing if can_link(s)]
-    if missing or not (foreign or in_the_way):
+    if missing or not (foreign or in_the_way or elsewhere):
         yield YES if not missing else NO, "the skills, from any folder", f"missing {', '.join(missing)}: {fix}"
     if foreign:
         yield INFO, f"skills that aren't this repo's: {', '.join(foreign)}", f"you already had others with that name in {CLAUDE / 'skills'}; the ones here work with Claude Code open in {REPO}"
@@ -421,10 +466,19 @@ def agent():
     stale = [(old, s) for old, s in renamed if f"`{old}`" in text and not (CLAUDE / "skills" / old / "SKILL.md").exists()]
     if stale and names_the_vault(text):
         yield INFO, f"your CLAUDE.md names skills that have another name now: {now_called(stale)}", f"change them by hand in {md}"
+    for root, pieces in in_other_copies(settings, text).items():
+        yield (INFO, f"what still uses another copy of this repo, {root}: {', '.join(pieces)}",
+               f"to bring it here, with your data already in this one, set that folder aside: {shlex.join(('mv', str(root), f'{root}-old'))}; "
+               f"python3 scripts/setup.py vault; {fix}; python3 scripts/setup.py")
 
 
 def now_called(pairs):
     return ", ".join(f"{old} (now {s})" for old, s in pairs)
+
+
+def cleanups():
+    """The Sunday cleanup, as it was installed: under today's name or the one it had."""
+    return [p for n in ("weekly-cleanup", *old_names("weekly-cleanup")) for p in sorted((HOME / "Library/LaunchAgents").glob(f"*{n}*.plist"))] if MAC else []
 
 
 def planner():
@@ -443,11 +497,11 @@ def planner():
         yield YES if ok else NO, "copy of the planner on Google Drive", "docs/SYNC.md; if it's already configured, ./scripts/drive-sync.sh resync"
     if MAC:
         names = ("weekly-cleanup", *old_names("weekly-cleanup"))
-        plists = [(n, p, any(Path(str(a)).exists() for a in read_plist(p).get("ProgramArguments") or [] if any(f"{x}.sh" in str(a) for x in names)))
-                  for n in names for p in sorted((HOME / "Library/LaunchAgents").glob(f"*{n}*.plist"))]
-        yield (YES if any(ok for *_, ok in plists) else NO if plists else OPTIONAL, "Sunday cleanup",
+        plists = [(p, any(Path(str(a)).exists() for a in read_plist(p).get("ProgramArguments") or [] if any(f"{x}.sh" in str(a) for x in names)))
+                  for p in cleanups()]
+        yield (YES if any(ok for _, ok in plists) else NO if plists else OPTIONAL, "Sunday cleanup",
                ("it points to a script that isn't there any more; install it again: " if plists else "") + "docs/PLANNER.md")
-        dead = shlex.join(str(p) for n, p, ok in plists if n != names[0] and not ok)
+        dead = shlex.join(str(p) for p, ok in plists if names[0] not in p.name and not ok)
         if dead:  # the new one is another file: installing it doesn't take this one out
             yield INFO, "the Sunday cleanup is still installed under its old name, and does nothing", f"remove it: launchctl bootout gui/$(id -u) {dead}; rm {dead}"
 

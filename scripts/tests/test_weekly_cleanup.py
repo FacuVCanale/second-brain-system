@@ -121,6 +121,14 @@ class Gate(Base):
         self.assertFalse(self.decides("2026-12-16 10:00"))  # just installed, on a Wednesday
         self.assertTrue(self.decides("2026-12-20 06:01"))
 
+    def test_the_mark_from_before_the_repo_was_in_english(self):
+        old = self.cache.parent / "planner-limpieza"
+        old.mkdir()
+        (old / "ultima").write_text(epoch("2026-12-20 06:05") + "\n")
+        self.assertFalse(self.decides("2026-12-20 12:05"))
+        self.assertTrue(self.decides("2026-12-27 06:05"))
+        self.assertTrue(self.decides("2026-12-20 12:05", mark="2026-12-13 06:05"))  # with a new one, the old one doesn't count
+
     def test_zone(self):
         for config in (None, "{}", "{"):  # no config, without the key and broken: Buenos Aires
             with self.subTest(config=config):
