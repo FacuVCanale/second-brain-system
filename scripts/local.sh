@@ -12,7 +12,13 @@
 set -euo pipefail
 
 URL="${LOCAL_URL:-http://localhost:8080}"
-URL="${URL%/}"
+URL="${URL%/}"; URL="${URL%/v1}"
+case "$URL" in http://*|https://*) ;; *) URL="http://$URL" ;; esac
+# With a proxy configured, Claude Code sends it even what goes to localhost: the whole conversation would leave the machine.
+host="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.urlsplit(sys.argv[1]).hostname or "")' "$URL")"
+NO_PROXY="${NO_PROXY:-${no_proxy:-}}"
+export NO_PROXY="${NO_PROXY:+$NO_PROXY,}localhost,127.0.0.1,$host"
+export no_proxy="$NO_PROXY"
 for arg in "$@"; do
   case "$arg" in
     --settings|--settings=*) echo "scripts/local.sh needs --settings for itself. Put yours in .claude/settings.local.json." >&2; exit 64 ;;
@@ -42,7 +48,10 @@ if not m:
 if context and not context.isdigit():
     sys.exit(f"LOCAL_CONTEXT is a number of tokens, like 64000, not {context}.")
 print(name or m["id"])
-print(context or (m.get("meta") or {}).get("n_ctx") or 64000)
+try:
+    print(context or int(m["meta"]["n_ctx"]) or 64000)
+except (KeyError, TypeError, ValueError):
+    print(64000)
 ' <<<"$models")" || exit 1
 MODEL="$(sed -n 1p <<<"$found")"
 CONTEXT="$(sed -n 2p <<<"$found")"
@@ -52,7 +61,7 @@ if [ "$CONTEXT" -lt 32000 ]; then
 fi
 echo "Model: $MODEL at $URL, $CONTEXT tokens of context." >&2
 
-unset ANTHROPIC_API_KEY
+unset ANTHROPIC_API_KEY ANTHROPIC_UNIX_SOCKET
 export ANTHROPIC_BASE_URL="$URL" ANTHROPIC_AUTH_TOKEN=local
 export LOCAL_SESSION=1  # input/intake.py skips the calendar and the mail, which need a Claude account
 # Every name Claude Code can ask for, including the ones it uses in the background, is the same local model.
@@ -63,6 +72,8 @@ export CLAUDE_CODE_MAX_CONTEXT_TOKENS="$CONTEXT"
 export CLAUDE_CODE_MAX_OUTPUT_TOKENS="${CLAUDE_CODE_MAX_OUTPUT_TOKENS:-8000}"
 # No telemetry, error reports or updates, and no header that changes on each call and spoils the server's cache.
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_ATTRIBUTION_HEADER=0
+# What that one doesn't cover: the user's own OpenTelemetry, which can carry what they write, and looking for the plugin marketplace.
+export CLAUDE_CODE_ENABLE_TELEMETRY="" ENABLE_BETA_TRACING_DETAILED="" BETA_TRACING_ENDPOINT="" CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1
 # The same again as settings: an `env` in the user's settings.json would win over the exports, and could point elsewhere.
 # The cloud providers go off in both places: with one of them on, Claude Code ignores the address above.
 CLOUDS="BEDROCK VERTEX FOUNDRY MANTLE ANTHROPIC_AWS ANTHROPIC_GOOGLE_CLOUD GATEWAY"
@@ -72,7 +83,9 @@ import json, os
 env = {k: v for k, v in os.environ.items() if k in """
 ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_MODEL ANTHROPIC_DEFAULT_OPUS_MODEL ANTHROPIC_DEFAULT_SONNET_MODEL
 ANTHROPIC_DEFAULT_HAIKU_MODEL ANTHROPIC_DEFAULT_FABLE_MODEL CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_MAX_CONTEXT_TOKENS
-CLAUDE_CODE_MAX_OUTPUT_TOKENS CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC CLAUDE_CODE_ATTRIBUTION_HEADER LOCAL_SESSION""".split()}
-env.update({"CLAUDE_CODE_USE_" + c: "" for c in os.environ["CLOUDS"].split()}, ANTHROPIC_API_KEY="")
+CLAUDE_CODE_MAX_OUTPUT_TOKENS CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC CLAUDE_CODE_ATTRIBUTION_HEADER CLAUDE_CODE_ENABLE_TELEMETRY
+ENABLE_BETA_TRACING_DETAILED BETA_TRACING_ENDPOINT
+CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL NO_PROXY no_proxy LOCAL_SESSION""".split()}
+env.update({"CLAUDE_CODE_USE_" + c: "" for c in os.environ["CLOUDS"].split()}, ANTHROPIC_API_KEY="", ANTHROPIC_UNIX_SOCKET="")
 print(json.dumps({"skipWebFetchPreflight": True, "env": env}))')"
 exec claude --settings "$SETTINGS" "$@"

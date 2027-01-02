@@ -819,6 +819,7 @@ class Agent(Base):
     def test_a_broken_settings_file_is_left_alone(self):
         self.claude.mkdir()
         self.settings.write_text("{ this is not json")
+        self.assertIn("isn't valid JSON", [n for m, n, _ in self.s.agent() if m == self.s.NO and "settings.json" in n][0])
         self.run_setup("agent")
         self.assertEqual(self.code, 1)
         self.assertEqual(self.settings.read_text(), "{ this is not json")

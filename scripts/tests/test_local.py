@@ -62,6 +62,23 @@ class Local(unittest.TestCase):
         for cloud in ("BEDROCK", "VERTEX", "FOUNDRY", "MANTLE", "ANTHROPIC_AWS", "ANTHROPIC_GOOGLE_CLOUD", "GATEWAY"):
             self.assertEqual(settings[f"CLAUDE_CODE_USE_{cloud}"], "")
 
+    def test_nothing_goes_around_the_local_server(self):
+        for theirs, before in (({}, ""), ({"NO_PROXY": "intranet"}, "intranet,"), ({"no_proxy": "intranet"}, "intranet,")):
+            _, env, settings = self.run_local(HTTPS_PROXY="http://127.0.0.1:1", http_proxy="http://127.0.0.1:1", CLAUDE_CODE_ENABLE_TELEMETRY="1",
+                                              ENABLE_BETA_TRACING_DETAILED="1", BETA_TRACING_ENDPOINT="http://127.0.0.1:1",
+                                              ANTHROPIC_UNIX_SOCKET="/tmp/x.sock", **theirs)
+            for where in (env, settings):
+                for name in ("NO_PROXY", "no_proxy"):  # without it the proxy gets the conversation, even for localhost
+                    self.assertEqual(where[name], before + "localhost,127.0.0.1,127.0.0.1")
+                for name in ("CLAUDE_CODE_ENABLE_TELEMETRY", "ENABLE_BETA_TRACING_DETAILED", "BETA_TRACING_ENDPOINT"):
+                    self.assertEqual(where[name], "")
+                self.assertFalse(where.get("ANTHROPIC_UNIX_SOCKET"))
+
+    def test_an_address_written_another_way(self):
+        for url in (self.url + "/", self.url + "/v1", self.url + "/v1/", self.url.removeprefix("http://")):
+            with self.subTest(url):
+                self.assertEqual(self.run_local(LOCAL_URL=url)[1]["ANTHROPIC_BASE_URL"], self.url)
+
     def test_settings_of_their_own_would_undo_it(self):
         for args in (["--settings", "x.json"], ["--settings=x.json"]):
             self.assertEqual(self.run_local(*args)[0], 64)
@@ -72,6 +89,9 @@ class Local(unittest.TestCase):
                                     ({"LOCAL_MODEL": "other", "LOCAL_CONTEXT": "90000"}, "other", "90000")):
             settings = self.run_local(**env)[2]
             self.assertEqual((settings["ANTHROPIC_MODEL"], settings["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]), (model, context))
+        for meta, context in (({"n_ctx": 65536.0}, "65536"), ({"n_ctx": "a lot"}, "64000"), (None, "64000"), ("x", "64000")):
+            self.answer = json.dumps({"data": [{"id": "x", "meta": meta}]})
+            self.assertEqual(self.run_local()[2]["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], context)
 
     def test_it_says_what_is_wrong(self):
         for answer, env, words in (

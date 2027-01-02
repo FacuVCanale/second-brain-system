@@ -99,9 +99,9 @@ In another terminal, in the repo's folder:
 scripts/local.sh
 ```
 
-It's the same `claude`, pointed at that server for that session only: it doesn't touch your settings, and it takes the same arguments, except `--settings`. It doesn't ask for an account. From here on, where this page says `claude`, use `scripts/local.sh`; from another folder, with its whole path (`~/code/second-brain-system/scripts/local.sh`, if you cloned it there). Plain `claude` is still Claude.
+It's the same `claude`, pointed at that server for that session only: it doesn't touch your settings, and it takes the same arguments, except `--settings`. It doesn't ask for an account. From here on, where this page says `claude`, use `scripts/local.sh`; from another folder, with its whole path (`~/code/second-brain-system/scripts/local.sh`, if you cloned it there). Plain `claude` is still Claude, so don't use it to pick up a local session (`claude -c`, `claude --resume`): everything that session had read would go to Anthropic.
 
-Without it, by hand, there are two traps. Claude Code assumes that a model it doesn't know has a million tokens of context, so it never makes room and the session breaks. And some of its background requests go to other model names, which your server doesn't have. The script sets both. It also turns off telemetry, error reports and automatic updates: run `claude update` now and then.
+Without it, by hand, there are two traps. Claude Code assumes that a model it doesn't know has a million tokens of context, so it never makes room and the session breaks. And some of its background requests go to other model names, which your server doesn't have. The script sets both. It also keeps the conversation out of your proxy and your OpenTelemetry, if you have them, and turns off telemetry, error reports and automatic updates: run `claude update` now and then. What it can't see is what you added to Claude Code yourself: a hook or an MCP server that sends things out does it here too.
 
 `-c 65536` is the context. The instructions of the system and of Claude Code take about 20,000 tokens before you write anything, so less than 64,000 falls short quickly.
 

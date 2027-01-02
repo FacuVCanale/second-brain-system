@@ -99,9 +99,9 @@ En otra terminal, en la carpeta del repo:
 scripts/local.sh
 ```
 
-Es el mismo `claude`, apuntado a ese servidor sólo por esa sesión: no toca tu configuración y acepta los mismos argumentos, menos `--settings`. No pide cuenta. De acá en adelante, donde esta página dice `claude`, usá `scripts/local.sh`; desde otra carpeta, con la ruta completa (`~/code/second-brain-system/scripts/local.sh`, si lo clonaste ahí). `claude` a secas sigue siendo Claude.
+Es el mismo `claude`, apuntado a ese servidor sólo por esa sesión: no toca tu configuración y acepta los mismos argumentos, menos `--settings`. No pide cuenta. De acá en adelante, donde esta página dice `claude`, usá `scripts/local.sh`; desde otra carpeta, con la ruta completa (`~/code/second-brain-system/scripts/local.sh`, si lo clonaste ahí). `claude` a secas sigue siendo Claude, así que no retomes con él una sesión local (`claude -c`, `claude --resume`): todo lo que esa sesión leyó le llegaría a Anthropic.
 
-Sin el script, a mano, hay dos trampas. Claude Code supone que un modelo que no conoce tiene un millón de tokens de contexto, así que nunca hace lugar y la sesión se rompe. Y algunos de sus pedidos de fondo van a otros nombres de modelo, que tu servidor no tiene. El script resuelve los dos. También apaga la telemetría, los reportes de error y las actualizaciones automáticas: corré `claude update` cada tanto.
+Sin el script, a mano, hay dos trampas. Claude Code supone que un modelo que no conoce tiene un millón de tokens de contexto, así que nunca hace lugar y la sesión se rompe. Y algunos de sus pedidos de fondo van a otros nombres de modelo, que tu servidor no tiene. El script resuelve los dos. También deja la conversación afuera de tu proxy y de tu OpenTelemetry, si los tenés, y apaga la telemetría, los reportes de error y las actualizaciones automáticas: corré `claude update` cada tanto. Lo que no puede ver es lo que le agregaste vos a Claude Code: un hook o un servidor MCP que manda cosas afuera también lo hace acá.
 
 `-c 65536` es el contexto. Las instrucciones del sistema y las de Claude Code ocupan unos 20.000 tokens antes de que escribas nada, así que con menos de 64.000 se queda corto enseguida.
 

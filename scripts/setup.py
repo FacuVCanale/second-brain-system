@@ -451,7 +451,10 @@ def agent():
     if rest:
         yield (INFO, f"{len(rest)} more links to skills that have another name now: {', '.join(sorted({p.name for p in rest}))}",
                f"the names of today are in {REPO / '.claude/skills'}; link those, and delete these: {shlex.join(('rm', *map(str, rest)))}")
-    settings = read_json(CLAUDE / "settings.json")
+    file = CLAUDE / "settings.json"
+    settings = read_json(file)
+    if file.exists() and not settings and file.read_bytes().strip() not in (b"", b"{}"):  # `agent` leaves it alone: saying to run it would go in circles
+        yield NO, f"{file} isn't valid JSON", f"fix it by hand (it takes no comments and no trailing commas), and then: {fix}"
     if settings.get("disableAllHooks") is True:
         yield NO, "the hooks are turned off", f"take `disableAllHooks` out of {CLAUDE / 'settings.json'}"
     for (event, _, script, _), name in zip(hooks(), ("reminder when closing without writing things down", "check on the conventions")):
