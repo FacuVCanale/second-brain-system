@@ -470,7 +470,7 @@ flowchart TD
 
 ## 9. Integración con Claude Code
 
-Claude no "ve" el vault por casualidad: hay cuatro mecanismos deliberados. Andan igual con Claude y con [un modelo en tu máquina](setup.es.md#qué-modelo-lo-mueve).
+Claude no "ve" el vault por casualidad: hay cuatro mecanismos deliberados. Son los mismos con Claude y con [un modelo en tu máquina](https://github.com/FacuVCanale/second-brain-system/blob/main/docs/setup.es.md#qué-modelo-lo-mueve).
 
 ### 9.1 El MCP del vault
 

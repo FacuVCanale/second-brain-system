@@ -68,7 +68,7 @@ class Local(unittest.TestCase):
 
     def test_which_model_and_how_much_context(self):
         self.answer = json.dumps({"data": [{"id": "qwen3.5:latest"}, {"id": "other"}]})
-        for env, model, context in (({}, "qwen3.5:latest", "64000"), ({"LOCAL_MODEL": "qwen3.5"}, "qwen3.5", "64000"),
+        for env, model, context in (({"LOCAL_MODEL": "qwen3.5"}, "qwen3.5", "64000"),
                                     ({"LOCAL_MODEL": "other", "LOCAL_CONTEXT": "90000"}, "other", "90000")):
             settings = self.run_local(**env)[2]
             self.assertEqual((settings["ANTHROPIC_MODEL"], settings["CLAUDE_CODE_MAX_CONTEXT_TOKENS"]), (model, context))
@@ -76,7 +76,9 @@ class Local(unittest.TestCase):
     def test_it_says_what_is_wrong(self):
         for answer, env, words in (
                 (self.answer, {"LOCAL_URL": "http://127.0.0.1:1"}, "No model server answers"),
-                ("<html>", {}, "is not a model server"), ("[]", {}, "is not a model server"), ('{"data": []}', {}, "no model loaded"),
+                ("<html>", {}, "is not a model server"), ("[]", {}, "is not a model server"), ('{"data": []}', {}, "has no model. Load one"),
+                # LM Studio lists everything downloaded: the first one can be for embeddings
+                (json.dumps({"data": [{"id": "nomic-embed"}, {"id": "qwen3.5"}]}), {}, "several models: nomic-embed, qwen3.5. Say which one with LOCAL_MODEL"),
                 (self.answer, {"LOCAL_MODEL": "qwen"}, "does not have qwen. It has: gemma-4-26b"),
                 (self.answer, {"LOCAL_CONTEXT": "64k"}, "a number of tokens"),
                 (json.dumps({"data": [{"id": "x", "meta": {"n_ctx": 4096}}]}), {}, "4096 tokens of context")):

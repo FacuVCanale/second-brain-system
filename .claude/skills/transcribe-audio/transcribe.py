@@ -11,7 +11,7 @@
 Pipeline: ffmpeg decodes any format to 16 kHz mono PCM WAV -> ASR engine -> text.
 
 Engines (--engine):
-  whisper   faster-whisper (CTranslate2) on CPU, int8, VAD. Default large-v3, --lang es.
+  whisper   faster-whisper (CTranslate2) on CPU, int8, VAD. Default large-v3; detects the language, --lang sets it.
   parakeet  parakeet-mlx on Apple Silicon GPU. Default mlx-community/parakeet-tdt-0.6b-v3
             (multilingual, detects the language itself; --lang doesn't apply).
 
@@ -452,7 +452,7 @@ def main() -> int:
     ap.add_argument("--json", action="store_true", help="JSON output instead of formatted text.")
 
     g = ap.add_argument_group("whisper")
-    g.add_argument("--lang", default="es", help="Language (ISO-639-1). Default: es.")
+    g.add_argument("--lang", help="Language (ISO-639-1). Default: the one it detects.")
     g.add_argument("--model", default="large-v3", help="faster-whisper model. Default: large-v3.")
     g.add_argument("--compute-type", default="int8", help="CTranslate2 compute_type. Default: int8.")
     g.add_argument("--no-vad", action="store_true", help="Turns the VAD filter off (more faithful, more loops).")

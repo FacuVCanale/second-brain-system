@@ -7,7 +7,7 @@
 #
 # It expects a server that speaks Anthropic's API (llama.cpp, LM Studio, Ollama). If yours isn't the default:
 #   LOCAL_URL       where it listens (http://localhost:8080)
-#   LOCAL_MODEL     which of its models (the first one it lists)
+#   LOCAL_MODEL     which of its models, if it has more than one
 #   LOCAL_CONTEXT   the context it was started with, in tokens (llama.cpp says it; for the others, 64000)
 set -euo pipefail
 
@@ -31,11 +31,13 @@ try:
 except (ValueError, AttributeError):
     sys.exit(f"What answers at {url} is not a model server. Set LOCAL_URL.")
 if not models:
-    sys.exit(f"The server at {url} has no model loaded.")
+    sys.exit(f"The server at {url} has no model. Load one, or download it first. How: docs/setup.en.md#which-model-runs-it")
+have = ", ".join(x["id"] for x in models)
+if not name and len(models) > 1:
+    sys.exit(f"The server at {url} has several models: {have}. Say which one with LOCAL_MODEL.")
 # Ollama lists qwen3.5:latest and also takes qwen3.5.
 m = next((m for m in models if not name or name in (m["id"], m["id"].split(":")[0])), None)
 if not m:
-    have = ", ".join(x["id"] for x in models)
     sys.exit(f"The server at {url} does not have {name}. It has: {have}.")
 if context and not context.isdigit():
     sys.exit(f"LOCAL_CONTEXT is a number of tokens, like 64000, not {context}.")

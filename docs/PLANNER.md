@@ -24,6 +24,8 @@ cd second-brain-system
 claude
 ```
 
+That is with Claude. For a model on your own machine, the one the setup recommends, it is `scripts/local.sh` instead of `claude`, after starting the model: [which model runs it](setup.en.md#which-model-runs-it).
+
 Clone it in a folder that holds only repos (for example `~/code`): logging from git and the weekly cleanup look at the ones next to it, and the cleanup gives Claude read access to that whole folder.
 
 Inside Claude Code, run:
@@ -59,7 +61,7 @@ Edit each one with your real data. You need `repo-map.json` only if you are goin
 
 ### If you were using cc-life-planner
 
-It is the same planner, with the same git history, and the old link redirects here. In your usual folder, `git pull` is enough (to leave the new link in place: `git remote set-url origin https://github.com/FacuVCanale/second-brain-system.git`): your data and the sync stay the same, because no folder moved. If you cloned before the history was rewritten (2026-12-31), `git pull` will fail and you have to clone again:
+It is the same planner, with the same git history, and the old link redirects here. In your usual folder, `git pull` brings it (to leave the new link in place: `git remote set-url origin https://github.com/FacuVCanale/second-brain-system.git`): your data and the sync stay the same, because no folder moved. What was renamed has to be installed again, as the list below says. If you cloned before the history was rewritten (2026-12-31), `git pull` will fail and you have to clone again:
 
 - **With Drive:** run `./scripts/drive-sync.sh pull` in the old folder, and `./scripts/drive-sync.sh resync` in the new one, without copying anything. A copy gets today's date and would win over whatever another machine uploaded later.
 - **Without Drive:** copy `state/`, `plans/`, `log/` and `reviews/`, and remove the `"drive"` line only when you set it up.

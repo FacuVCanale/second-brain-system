@@ -42,7 +42,7 @@ Hace falta [Claude Code](https://www.anthropic.com/claude-code), Node 18 o más 
 
 Claude Code es el agente: el programa que lee y escribe tus archivos. El modelo con el que piensa puede ser uno de dos, y los comandos, las skills y tus archivos son los mismos con cualquiera:
 
-- **Un modelo en tu propia máquina. Es el que recomiendo.** Va a leer tus reuniones, tus chats y tus notas, y así no le llegan a ninguna empresa. No pide cuenta, no tiene costo mensual y el modelo anda con internet apagado. Sí pide una máquina con memoria de sobra.
+- **Un modelo en tu propia máquina. Es el que recomiendo.** Va a leer tus reuniones, tus chats y tus notas, y así no le llegan a ninguna empresa de IA. Las copias, si las prendés, van a tu GitHub y a tu Google Drive. No pide cuenta, no tiene costo mensual y el modelo anda con internet apagado. Sí pide una máquina con memoria de sobra.
 - **Claude**, con un plan pago. Es más capaz, y además puede leer tu calendario y tu mail, con sus conectores. Lo que lee va a Anthropic.
 
 ```bash

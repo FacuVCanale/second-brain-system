@@ -4,7 +4,7 @@
 
 Todo lo que uso para que el sistema funcione, en el orden en que conviene instalarlo.
 
-**El atajo:** cloná el repo, abrí `claude` adentro y corré `/onboarding`. Mira qué tenés, instala lo que falta con vos y te hace las preguntas. Esta página es lo mismo, escrito: sirve para hacerlo a mano o para saber qué va a tocar antes de empezar.
+**El atajo:** cloná el repo, abrí `claude` adentro (o, para un modelo en tu máquina, [`scripts/local.sh`](#qué-modelo-lo-mueve)) y corré `/onboarding`. Mira qué tenés, instala lo que falta con vos y te hace las preguntas. Esta página es lo mismo, escrito: sirve para hacerlo a mano o para saber qué va a tocar antes de empezar.
 
 Cada parte anda sin las que siguen. Con las cuatro primeras ya tenés un sistema que recuerda; las fuentes se suman de a una.
 
@@ -74,9 +74,9 @@ Claude Code es el agente: el programa que lee y escribe tus archivos. El modelo 
 
 | | Un modelo en tu máquina (recomendado) | Claude |
 |---|---|---|
-| A quién le llega lo que lee | a nadie: el modelo corre en tu máquina | a Anthropic |
+| A quién le llega lo que lee | a nadie: el modelo corre en tu máquina. [Las copias](#6-las-copias) van aparte, y son opcionales | a Anthropic |
 | Qué cuesta | nada por mes | un plan pago, o una cuenta de la API |
-| Qué necesita | memoria: una Mac con 32 GB o más, o una placa de video con 24 GB | internet |
+| Qué necesita | memoria: yo lo probé en una Mac con 48 GB. Por el tamaño del modelo, debería alcanzar con una Mac de 32 GB o una placa de video de 24 GB | internet |
 | Reuniones, WhatsApp, el vault, tareas y planes | sí | sí |
 | Calendario y mail | no: los conectores de Claude y su extensión de Chrome piden una cuenta de Claude | sí |
 | Buscar en la web | no | sí |
@@ -86,7 +86,7 @@ Claude Code es el agente: el programa que lee y escribe tus archivos. El modelo 
 
 #### Con un modelo en tu máquina
 
-[llama.cpp](https://github.com/ggml-org/llama.cpp) corre el modelo y habla el mismo idioma que Claude Code. La primera vez, esto baja 14 GB. Dejalo abierto:
+[llama.cpp](https://github.com/ggml-org/llama.cpp) corre el modelo y habla el mismo idioma que Claude Code. La primera vez, esto baja unos 16 GB. Dejalo abierto:
 
 ```bash
 brew install llama.cpp
@@ -99,7 +99,7 @@ En otra terminal, en la carpeta del repo:
 scripts/local.sh
 ```
 
-Es el mismo `claude`, apuntado a ese servidor sólo por esa sesión: no toca tu configuración y acepta los mismos argumentos. No pide cuenta. De acá en adelante, donde esta página dice `claude`, usá `scripts/local.sh`.
+Es el mismo `claude`, apuntado a ese servidor sólo por esa sesión: no toca tu configuración y acepta los mismos argumentos, menos `--settings`. No pide cuenta. De acá en adelante, donde esta página dice `claude`, usá `scripts/local.sh`; desde otra carpeta, con la ruta completa (`~/code/second-brain-system/scripts/local.sh`, si lo clonaste ahí). `claude` a secas sigue siendo Claude.
 
 Sin el script, a mano, hay dos trampas. Claude Code supone que un modelo que no conoce tiene un millón de tokens de contexto, así que nunca hace lugar y la sesión se rompe. Y algunos de sus pedidos de fondo van a otros nombres de modelo, que tu servidor no tiene. El script resuelve los dos, y apaga la telemetría y los reportes de error.
 
@@ -109,12 +109,12 @@ Sin el script, a mano, hay dos trampas. Claude Code supone que un modelo que no 
 
 | Servidor | Cómo se prende | Cómo se abre el sistema |
 |---|---|---|
-| LM Studio | `lms server start --port 1234`, con un modelo cargado con 64.000 tokens de contexto | `LOCAL_URL=http://localhost:1234 scripts/local.sh` |
-| Ollama | `OLLAMA_CONTEXT_LENGTH=64000 ollama serve`. Sin eso, en casi todas las máquinas le da al modelo 4.000 o 32.000 y corta el resto | `LOCAL_URL=http://localhost:11434 LOCAL_MODEL=qwen3.5 scripts/local.sh` |
+| LM Studio | `lms server start --port 1234`, con un modelo cargado con 64.000 tokens de contexto | `LOCAL_URL=http://localhost:1234 scripts/local.sh`. Si muestra varios modelos, sumá `LOCAL_MODEL=` con el que cargaste |
+| Ollama | `OLLAMA_CONTEXT_LENGTH=64000 ollama serve` y, la primera vez, `ollama pull qwen3.5` en otra terminal. Sin lo primero, en casi todas las máquinas le da al modelo 4.000 o 32.000 y corta el resto | `LOCAL_URL=http://localhost:11434 LOCAL_MODEL=qwen3.5 scripts/local.sh` |
 
 #### Qué esperar de un modelo local
 
-Corrí los cuatro comandos de todos los días con este modelo en una Mac con M5 Pro y 48 GB, con la red cortada salvo el servidor del propio modelo. Los datos eran inventados: el ejemplo del planner, y un vault con un proyecto y una reunión esperando en el Inbox. No lo probé con WhatsApp ni con reuniones grabadas en Yogurt.
+Corrí los cuatro comandos de todos los días con este modelo en una Mac con M5 Pro y 48 GB, con la red cortada salvo el servidor del propio modelo. Los datos eran inventados: el ejemplo del planner, y un vault con un proyecto y una reunión esperando en el Inbox. No lo probé con WhatsApp, con reuniones grabadas en Yogurt ni con imágenes.
 
 - **`/capture`**, 1 minuto. Anotó la tarea en su lugar, con la fecha bien.
 - **`/intake`**, 4 minutos. Hizo las notas de la reunión, la persona y la empresa, con lo que se decidió, archivó la captura y dejó la tarea. Pero no actualizó la nota del proyecto, que quedó con la fecha vieja de la demo, y le erró por uno al día de la tarea.
@@ -250,7 +250,7 @@ Esas reglas corren en Claude Code 2.1.166 o más nuevo, en la terminal, VS Code 
 
 ### Audios a texto
 
-Con `uv` y `ffmpeg` ya está. La primera vez baja un modelo de unos 3 GB y después corre en tu máquina, sin mandar nada afuera. Se usa para notas de voz y para volver a escuchar el tramo dudoso de una reunión.
+Con `uv` y `ffmpeg` ya está. La primera vez baja un modelo de unos 3 GB y después corre en tu máquina, sin mandar nada afuera. Detecta el idioma; si en uno corto le erra, se lo fijás con `--lang es`. Se usa para notas de voz y para volver a escuchar el tramo dudoso de una reunión.
 
 ### Lo que anotás al pasar
 

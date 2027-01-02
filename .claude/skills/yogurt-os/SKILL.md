@@ -62,7 +62,7 @@ The section "What was shown on screen" says where each fact came from: screensho
 caffeinate -i uv run .claude/skills/transcribe-audio/transcribe.py <temporary folder>/stretch.wav
 ```
 
-That second model makes mistakes too: if the two differ and the context doesn't settle it, ask.
+If the stretch is short, pass it the language that is spoken there (`--lang es`). That second model makes mistakes too: if the two differ and the context doesn't settle it, ask.
 
 ## 4. Kind of session and structure
 

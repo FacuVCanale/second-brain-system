@@ -4,7 +4,7 @@
 
 Everything I use to make the system work, in the order it makes sense to install it.
 
-**The shortcut:** clone the repo, open `claude` inside it and run `/onboarding`. It checks what you have, installs what's missing with you, and asks its questions. This page is the same thing in writing: use it to do it by hand, or to know what will be touched before you start.
+**The shortcut:** clone the repo, open `claude` inside it (or, for a model on your machine, [`scripts/local.sh`](#which-model-runs-it)) and run `/onboarding`. It checks what you have, installs what's missing with you, and asks its questions. This page is the same thing in writing: use it to do it by hand, or to know what will be touched before you start.
 
 Each part works without the ones after it. With the first four you already have a system that remembers; sources are added one at a time.
 
@@ -74,9 +74,9 @@ Claude Code is the agent: the program that reads and writes your files. The mode
 
 | | A model on your machine (recommended) | Claude |
 |---|---|---|
-| Who receives what it reads | nobody: the model runs on your machine | Anthropic |
+| Who receives what it reads | nobody: the model runs on your machine. [The backups](#6-the-backups) are separate, and optional | Anthropic |
 | What it costs | nothing per month | a paid plan, or an API account |
-| What it needs | memory: a Mac with 32 GB or more, or a graphics card with 24 GB | internet |
+| What it needs | memory: I tested it on a Mac with 48 GB. By the size of the model, a Mac with 32 GB or a graphics card with 24 GB should be enough | internet |
 | Meetings, WhatsApp, the vault, tasks and plans | yes | yes |
 | Calendar and email | no: Claude's connectors and its Chrome extension need a Claude account | yes |
 | Searching the web | no | yes |
@@ -86,7 +86,7 @@ Claude Code is the agent: the program that reads and writes your files. The mode
 
 #### With a model on your machine
 
-[llama.cpp](https://github.com/ggml-org/llama.cpp) runs the model and speaks the same language as Claude Code. The first time, this downloads 14 GB. Leave it open:
+[llama.cpp](https://github.com/ggml-org/llama.cpp) runs the model and speaks the same language as Claude Code. The first time, this downloads about 16 GB. Leave it open:
 
 ```bash
 brew install llama.cpp
@@ -99,7 +99,7 @@ In another terminal, in the repo's folder:
 scripts/local.sh
 ```
 
-It's the same `claude`, pointed at that server for that session only: it doesn't touch your settings, and it takes the same arguments. It doesn't ask for an account. From here on, where this page says `claude`, use `scripts/local.sh`.
+It's the same `claude`, pointed at that server for that session only: it doesn't touch your settings, and it takes the same arguments, except `--settings`. It doesn't ask for an account. From here on, where this page says `claude`, use `scripts/local.sh`; from another folder, with its whole path (`~/code/second-brain-system/scripts/local.sh`, if you cloned it there). Plain `claude` is still Claude.
 
 Without it, by hand, there are two traps. Claude Code assumes that a model it doesn't know has a million tokens of context, so it never makes room and the session breaks. And some of its background requests go to other model names, which your server doesn't have. The script sets both, and turns off telemetry and error reports.
 
@@ -109,12 +109,12 @@ Without it, by hand, there are two traps. Claude Code assumes that a model it do
 
 | Server | How to start it | How to open the system |
 |---|---|---|
-| LM Studio | `lms server start --port 1234`, with a model loaded with 64,000 tokens of context | `LOCAL_URL=http://localhost:1234 scripts/local.sh` |
-| Ollama | `OLLAMA_CONTEXT_LENGTH=64000 ollama serve`. Without that, on most machines it gives the model 4,000 or 32,000 and cuts off the rest | `LOCAL_URL=http://localhost:11434 LOCAL_MODEL=qwen3.5 scripts/local.sh` |
+| LM Studio | `lms server start --port 1234`, with a model loaded with 64,000 tokens of context | `LOCAL_URL=http://localhost:1234 scripts/local.sh`. If it lists several models, add `LOCAL_MODEL=` with the one you loaded |
+| Ollama | `OLLAMA_CONTEXT_LENGTH=64000 ollama serve` and, the first time, `ollama pull qwen3.5` in another terminal. Without the first part, on most machines it gives the model 4,000 or 32,000 and cuts off the rest | `LOCAL_URL=http://localhost:11434 LOCAL_MODEL=qwen3.5 scripts/local.sh` |
 
 #### What to expect from a local model
 
-I ran the four daily commands with this model on a Mac with an M5 Pro and 48 GB, with the network cut except for the model's own server. The data was invented: the planner's example, and a vault with one project and one meeting waiting in the Inbox. I didn't test it with WhatsApp or with meetings recorded in Yogurt.
+I ran the four daily commands with this model on a Mac with an M5 Pro and 48 GB, with the network cut except for the model's own server. The data was invented: the planner's example, and a vault with one project and one meeting waiting in the Inbox. I didn't test it with WhatsApp, with meetings recorded in Yogurt or with images.
 
 - **`/capture`**, 1 minute. It wrote the task down in its place, with the right date.
 - **`/intake`**, 4 minutes. It made the notes for the meeting, the person and the company, with what was decided, archived the capture and left the task. But it didn't update the project's note, which kept the old date for the demo, and it got the day of the task wrong by one.
@@ -250,7 +250,7 @@ Those rules apply in Claude Code 2.1.166 or newer, in the terminal, VS Code and 
 
 ### Audio to text
 
-With `uv` and `ffmpeg` you're set. The first time it downloads a model of about 3 GB, and from then on it runs on your machine, sending nothing out. It's used for voice notes and for listening again to an unclear stretch of a meeting.
+With `uv` and `ffmpeg` you're set. The first time it downloads a model of about 3 GB, and from then on it runs on your machine, sending nothing out. It detects the language; if it gets a short one wrong, `--lang en` sets it. It's used for voice notes and for listening again to an unclear stretch of a meeting.
 
 ### What you jot down
 

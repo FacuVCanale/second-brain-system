@@ -82,7 +82,7 @@ If a skill needs to write outside its row, it requires explicit confirmation.
 
 ## Vault and Projects
 
-The projects are the folders in `~/second-brain/Projects/`. Inside live vault notes (`<Project>/<module>.md`, such as `aurora-app.md` or `faro.md`) with `type: project`; a planner milestone refers to them through `note:`. Find them by slug with `viewer/vault-extractor.js`; don't hardcode the folder or confuse note, project and milestone.
+The projects are the folders in `~/second-brain/Projects/`. Inside them are the vault notes (`<Project>/<module>.md`, such as `aurora-app.md` or `faro.md`) with `type: project`; a planner milestone refers to them through `note:`. Find them by slug with `viewer/vault-extractor.js`; don't hardcode the folder or confuse note, project and milestone.
 
 Order of the body: `## Current state`, `## Closing` if it applies, `## Learnings`, `## Knowledge (Brain)`, `## Active tasks`. Regenerate `Active tasks` from all the milestones in `tasks.md` whose `note:` points to that note's slug: one line per milestone (name, priority, status) with its open tasks below. The `module` field of plans/logs identifies that slug; it isn't inferred from the milestone's id. `task-module-map.json` is a historical artifact; the skills resolve the relation through `note:`.
 

@@ -42,7 +42,7 @@ You need [Claude Code](https://www.anthropic.com/claude-code), Node 18 or newer 
 
 Claude Code is the agent: the program that reads and writes your files. The model it thinks with can be one of two, and the commands, the skills and your files are the same with both:
 
-- **A model on your own machine. This is the one I recommend.** It's going to read your meetings, your chats and your notes, and this way no company receives them. It needs no account, has no monthly cost, and the model works with the internet off. It does need a machine with memory to spare.
+- **A model on your own machine. This is the one I recommend.** It's going to read your meetings, your chats and your notes, and this way no AI company receives them. The backups, if you turn them on, go to your GitHub and your Google Drive. It needs no account, has no monthly cost, and the model works with the internet off. It does need a machine with memory to spare.
 - **Claude**, with a paid plan. It's more capable, and it can also read your calendar and your email, through its connectors. What it reads goes to Anthropic.
 
 ```bash

@@ -11,14 +11,14 @@ It needs `uv` and `ffmpeg`. `uv` downloads the dependencies and they don't touch
 
 ```bash
 S=.claude/skills/transcribe-audio/transcribe.py         # from the root of the repo; linked: ~/.claude/skills/transcribe-audio/transcribe.py
-caffeinate -i uv run $S "audio 1.opus" b.m4a            # one or several files
+caffeinate -i uv run $S --lang es "audio 1.opus" b.m4a  # one or several files, in Spanish
 caffeinate -i uv run $S --dir ~/Downloads --last 2      # the 2 newest in a folder
 caffeinate -i uv run $S --json a.opus                   # text, duration and language, for another script
 ```
 
 `caffeinate -i` keeps the Mac from falling asleep halfway: on CPU it takes about as long as the audio lasts. On Linux, leave it out.
 
-- `--lang en`: language of the audio for Whisper (default `es`).
+- `--lang es`: language of the audio for Whisper (`en`, `pt`…). **Pass it whenever you know it**, from the chat or from who is speaking. Without it, Whisper detects it, and in short notes it can get it wrong: then it drops words or mishears them, with no error.
 - `--model medium`: a smaller, faster model.
 - `--no-vad`: doesn't trim silences. With the filter on, Whisper repeats itself less in long notes.
 - `--bench`: runs the two engines on the same files and compares them (`--help`).

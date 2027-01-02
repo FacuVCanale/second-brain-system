@@ -1,6 +1,6 @@
 ---
 name: weekly-reviewer
-description: Reviews a closed week of the planner and proposes adjustments based on logs and verifiable progress, with an audit of the user's corrections to the agents (counts by topic and by skill, trend, ones repeated although already written down, patches to skills and new lessons). Use when the user asks for "review the week", "do the weekly review", "/review-week", "how did my week go", "what did I correct you on this week", "what corrections were there", "are the skills bringing the corrections down?", "revisá la semana", "cómo me fue esta semana", "qué me corregiste esta semana".
+description: Reviews a closed week of the planner and proposes adjustments based on logs and verifiable progress, with an audit of the user's corrections to the agents (counts by topic and by skill, trend, ones repeated although already written down, patches to skills and new lessons). Use when the user asks for "review the week", "do the weekly review", "/review-week", "how did my week go", "what did I correct you on this week", "what corrections were there", "are the skills bringing the corrections down?", "revisá la semana", "hacé la review semanal", "cómo me fue esta semana", "qué me corregiste esta semana".
 ---
 
 # Weekly reviewer

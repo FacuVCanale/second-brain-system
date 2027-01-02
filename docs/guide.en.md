@@ -470,7 +470,7 @@ flowchart TD
 
 ## 9. Claude Code integration
 
-Claude doesn't "see" the vault by accident: there are four deliberate mechanisms. They work the same with Claude and with [a model on your machine](setup.en.md#which-model-runs-it).
+Claude doesn't "see" the vault by accident: there are four deliberate mechanisms. They are the same with Claude and with [a model on your machine](https://github.com/FacuVCanale/second-brain-system/blob/main/docs/setup.en.md#which-model-runs-it).
 
 ### 9.1 The vault MCP
 

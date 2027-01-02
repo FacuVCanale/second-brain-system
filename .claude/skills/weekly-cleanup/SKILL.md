@@ -1,6 +1,6 @@
 ---
 name: weekly-cleanup
-description: Checks every task of the `must` and `should` milestones against PRs, issues, commits, evidence, meetings and logs, and leaves a single list of what to close, update, merge or move to waiting; what is already done is closed directly and the user approves the rest. `scripts/weekly-cleanup.sh` generates it by itself on Sundays; in the chat it is used to approve and apply it. Use when the user says "approve the cleanup", "apply the cleanup", "what do I close from the cleanup", "Sunday's cleanup", "clean up the tasks", "which tasks are already done", "aplicá la limpieza", "limpiá las tareas", "qué tareas ya están hechas".
+description: Checks every task of the `must` and `should` milestones against PRs, issues, commits, evidence, meetings and logs, and leaves a single list of what to close, update, merge or move to waiting; what is already done is closed directly and the user approves the rest. `scripts/weekly-cleanup.sh` generates it by itself on Sundays; in the chat it is used to approve and apply it. Use when the user says "approve the cleanup", "apply the cleanup", "what do I close from the cleanup", "Sunday's cleanup", "clean up the tasks", "which tasks are already done", "aprobá la limpieza", "aplicá la limpieza", "la limpieza del domingo", "limpiá las tareas", "qué tareas ya están hechas".
 ---
 
 # Weekly cleanup

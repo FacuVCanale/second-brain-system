@@ -1,6 +1,6 @@
 ---
 name: intake
-description: Process everything new in one go - recorded meetings, WhatsApp, calendar, mail, the vault's Inbox and Unsorted - and send each thing to its place, the vault if it is something to know or the planner if it is something to do. It remembers how far it read. Use with /intake and when the user says "process what's new", "process everything", "bring everything up to date", "what came in", "empty the inbox", "procesá lo nuevo", "poné todo al día", "qué entró", or before an overview if there are things left to process. For a single meeting or a single chat that the user names, use that source's skill.
+description: Process everything new in one go - recorded meetings, WhatsApp, calendar, mail, the vault's Inbox and Unsorted - and send each thing to its place, the vault if it is something to know or the planner if it is something to do. It remembers how far it read. Use with /intake and when the user says "process what's new", "process everything", "bring everything up to date", "what came in", "empty the inbox", "procesá lo nuevo", "procesá todo", "poné todo al día", "qué entró", "vaciá el inbox", or before an overview if there are things left to process. For a single meeting or a single chat that the user names, use that source's skill.
 ---
 
 # Intake

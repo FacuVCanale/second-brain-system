@@ -1,6 +1,6 @@
 ---
 name: overview
-description: Tell the user how everything is going, across every project and not just the planner - what was left unresolved from past days, what is on today and what is on in the coming days (7 unless they say otherwise), with tasks, meetings, trips, waits, promises and things left hanging in a chat. Use when they say "tell me about today and the next few days", "how am I doing", "how is the week looking", "what do I have pending", "what was left hanging", "what am I missing", "catch me up", "what's on these days", "cómo vengo", "qué tengo pendiente", "poneme al día", or come back after a few days without looking. To plan the day with times, decide what to do now or write the board, use `daily-planner`.
+description: Tell the user how everything is going, across every project and not just the planner - what was left unresolved from past days, what is on today and what is on in the coming days (7 unless they say otherwise), with tasks, meetings, trips, waits, promises and things left hanging in a chat. Use when they say "tell me about today and the next few days", "how am I doing", "how is the week looking", "what do I have pending", "what was left hanging", "what am I missing", "catch me up", "what's on these days", "contame hoy y los próximos días", "cómo vengo", "cómo viene la semana", "qué tengo pendiente", "qué quedó colgado", "qué me falta", "poneme al día", or come back after a few days without looking. To plan the day with times, decide what to do now or write the board, use `daily-planner`.
 ---
 
 # Overview
