@@ -354,7 +354,7 @@ def hook_installed(settings, event, script):
 
 def moved_hook(settings, event, script):
     """One that runs this script from a folder, or under a name, that no longer exists: the one `agent` left, or one by hand that does nothing else.
-    The second one blocks every close, because python3 exits with a 2 when the file isn't there."""
+    The second one gives an error at every close."""
     around = {"[", "-f", "]", "&&", "||", "command", "-v", ">/dev/null", "exit", "0;", "exec", "/usr/bin/env", "-u", "hook", "--hook"}
     for h in entries(settings, event):
         p = split(h.get("command"))
@@ -496,8 +496,8 @@ def agent():
         yield YES if hook_installed(settings, event, script) else NO, f"hook: {name}", fix
         for h in entries(settings, event):
             gone = gone_script(split(h.get("command")), script)
-            if gone and h is not moved_hook(settings, event, script):  # the other one, `agent` fixes
-                yield NO, f"a hook of yours runs {gone}, which isn't there any more", f"it fails every time: take it out of `hooks.{event}` in {CLAUDE / 'settings.json'}"
+            if gone and (hook_installed(settings, event, script) or h is not moved_hook(settings, event, script)):  # the rest, `agent` fixes
+                yield NO, f"a hook of yours runs {gone}, which isn't there any more", f"take it out of `hooks.{event}` in {CLAUDE / 'settings.json'}"
     no_rules = missing_rules(settings)
     yield (NO if no_rules or old_claude() else YES, "in the terminal, the Gmail connector can't send or delete",
            fix if no_rules else "this version of Claude Code doesn't understand those rules: claude update")
@@ -511,9 +511,10 @@ def agent():
     for root, pieces in in_other_copies(settings, text).items():
         how = (f"to bring it here, set that folder aside: {shlex.join(('mv', str(root), f'{root}-old'))} && "
                f"python3 scripts/setup.py vault && {fix}; python3 scripts/setup.py")
-        if not has_data() or latest(root) > latest(REPO) + 2:  # the skills still linked to the other one went on writing there
-            how = (f"{'the newest data is in that one' if has_data() else 'your data is not in this one'}; "
-                   "bring it first, and run this again: docs/PLANNER.md#if-you-already-had-it")
+        newer = newer_there(root)
+        if newer or not has_data():  # the skills still linked to the other one went on writing there
+            what = f"that one has newer data: {', '.join(newer[:5])}{f' and {len(newer) - 5} more' if len(newer) > 5 else ''}" if has_data() else "your data isn't in this one"
+            how = f"{what}. Bring it first, and run this again: docs/PLANNER.md#if-you-already-had-it"
         yield INFO, f"what still uses another copy of this repo, {root}: {', '.join(pieces)}", how
 
 
@@ -525,9 +526,18 @@ def has_data():
     return all((REPO / "state" / f).exists() for f in ("config.json", "context.md", "goals.md", "tasks.md"))
 
 
-def latest(repo):
-    """When the planner's data in that copy was last written."""
-    return max((p.stat().st_mtime for d in ("state", "plans", "log", "reviews") for p in (repo / d).rglob("*") if p.is_file() and p.name != ".gitkeep"), default=0)
+def written(repo):
+    """The planner's data in a copy of the repo: {file: when it was last written}."""
+    return {str(p.relative_to(repo)): p.stat().st_mtime for d in ("state", "plans", "log", "reviews") for p in sorted((repo / d).rglob("*"))
+            if p.is_file() and not p.name.startswith(".")}
+
+
+def newer_there(root):
+    """What the other copy has and this one doesn't: what was written later, and the days that are only there. In `state/`, a file that is
+    only there can be one that changed its name: it counts if it's the last thing written."""
+    there, here = written(root), written(REPO)
+    last = max(here.values(), default=0)
+    return [f for f, when in there.items() if (when > here[f] + 2 if f in here else not f.startswith("state/") or when > last + 2)]
 
 
 def cleanups():

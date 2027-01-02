@@ -74,8 +74,8 @@ export CLAUDE_CODE_MAX_OUTPUT_TOKENS="${CLAUDE_CODE_MAX_OUTPUT_TOKENS:-8000}"
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_ATTRIBUTION_HEADER=0
 # What that one doesn't cover: the user's own OpenTelemetry, which can carry what they write, and looking for the plugin marketplace.
 export CLAUDE_CODE_ENABLE_TELEMETRY="" ENABLE_BETA_TRACING_DETAILED="" BETA_TRACING_ENDPOINT="" CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1
-# Nothing of the session stays in ~/.claude, neither the conversation nor the agent's own notes: there, plain `claude` can read it
-# later and send it to Anthropic, picked up by hand or by itself, when it goes over past sessions. So a local session can't be resumed.
+# Neither the conversation nor the agent's own notes are saved in ~/.claude: there, plain `claude` can read them later and send them
+# to Anthropic, picked up by hand or by itself, when it goes over past sessions. So a local session can't be resumed.
 export CLAUDE_CODE_SKIP_PROMPT_HISTORY=1 CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
 # The same again as settings: an `env` in the user's settings.json would win over the exports, and could point elsewhere.
 # The cloud providers go off in both places: with one of them on, Claude Code ignores the address above.

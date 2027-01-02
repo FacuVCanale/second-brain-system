@@ -925,16 +925,9 @@ class Agent(Base):
         self.s.has_data = lambda: False
         self.assertNotIn("mv ", says()[0][1])  # setting aside the only copy of the data, no
         self.s.has_data = lambda: True
-        ours, self.s.latest = self.s.latest, lambda repo: 100 if repo == other else 50
-        self.assertIn("the newest data is in that one", says()[0][1])
-        self.s.latest = ours
-        (other / "state/.gitkeep").parent.mkdir()
-        (other / "state/.gitkeep").write_text("")
-        self.assertEqual(ours(other), 0)
-        (other / "state/tasks.md").write_text("x")
-        os.utime(other / "state/tasks.md", (1000, 1000))
-        self.assertEqual(ours(other), 1000)
-        self.s.latest = lambda repo: 50
+        self.s.newer_there = lambda root: ["state/tasks.md"]
+        self.assertIn("newer data: state/tasks.md. Bring it first", says()[0][1])
+        self.s.newer_there = lambda root: []
         said = says()
         self.assertEqual([n for n, _ in said], [f"what still uses another copy of this repo, {other}: {', '.join(pieces)}"])
         # what it proposes is enough: with that folder set aside, the rest already knows how to fix itself
@@ -950,6 +943,18 @@ class Agent(Base):
         self.assertEqual([n for _, n, _ in self.s.agent() if "lead nowhere" in n], [])
         self.assertIn(str(REPO / "scripts/vault-up-to-date.py"), self.settings.read_text())
         self.assertIn(f"`{REPO}/state/tasks.md`", md.read_text())
+
+    def test_what_the_other_copy_has_and_this_one_does_not(self):
+        here, there = self.home / "here", self.home / "there"
+        self.s.REPO = here
+        for root, files in ((here, {"state/tasks.md": 50, "state/goals.md": 50, "state/intake.json": 90, "log/2026-12-30.json": 80}),
+                            (there, {"state/tasks.md": 60, "state/goals.md": 51, "state/entrada.json": 70, "state/.DS_Store": 99, "log/2026-12-29.json": 40})):
+            for name, when in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text("x")
+                os.utime(root / name, (when, when))
+        self.assertEqual(self.s.newer_there(there), ["state/tasks.md", "log/2026-12-29.json"])
+        self.assertEqual(self.s.newer_there(here.with_name("nothing")), [])
 
     def test_a_worktree_is_not_another_copy(self):
         main, tree = self.home / "main", self.home / "tree"
@@ -981,6 +986,10 @@ class Agent(Base):
                 self.assertEqual(command in now, warnings is not None)
                 self.assertIn(str(REPO / "scripts/vault-up-to-date.py"), now[-1])
                 self.assertEqual(len([n for _, n, _ in self.s.agent() if "a hook of yours runs" in n]), warnings or 0)
+        settings = json.loads(self.settings.read_text())  # next to one that works, `agent` doesn't touch it: it has to be said
+        settings["hooks"]["Stop"].append({"hooks": [{"type": "command", "command": ours[0]}]})
+        self.settings.write_text(json.dumps(settings))
+        self.assertEqual(len([n for _, n, _ in self.s.agent() if "a hook of yours runs" in n]), 1)
 
     def test_a_renamed_skill_whose_folder_survives_empty(self):
         other = self.home / "moved"

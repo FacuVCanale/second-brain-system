@@ -76,7 +76,7 @@ git add -A && git commit --allow-empty -m "My version" && git branch my-version 
   git fetch https://github.com/FacuVCanale/second-brain-system.git main && git reset --hard FETCH_HEAD
 ```
 
-Your data isn't in git, unless you put it there, so this doesn't touch it. Everything of yours that was in the repo's folder is in `my-version`, including new files such as a command you wrote: `git diff HEAD...my-version` shows it. Ask the agent to change the time zone again and to bring over the rest. If it says that `my-version` already exists, nothing was lost: use another name. In a fork, the next push needs `--force-with-lease`.
+Your data isn't in git, so this doesn't touch it. If you did put it in git, it leaves the folder too, and `git checkout my-version -- state plans log reviews` brings it back. Everything of yours that was in the repo's folder is in `my-version`, including new files such as a command you wrote: `git diff HEAD...my-version` shows it. Ask the agent to change the time zone again and to bring over the rest. If it says that `my-version` already exists, nothing was lost: use another name. In a fork, the next push needs `--force-with-lease`.
 
 **If your data is in Spanish**, there is nothing to migrate. The repo is now in English, but the scripts read your files as they are: `vocabulary.json` lists each English word with its Spanish equivalent, and the agent keeps writing in the words each file already uses. What did change:
 

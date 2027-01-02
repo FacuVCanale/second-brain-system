@@ -81,7 +81,7 @@ Claude Code is the agent: the program that reads and writes your files. The mode
 | Calendar and email | no: Claude's connectors and its Chrome extension need a Claude account | yes |
 | Searching the web | no | yes |
 | The weekly cleanup | no: it calls Claude | yes |
-| Picking up a closed session, and the reminder to write things down, which reads it | no: nothing of the conversation is saved | yes |
+| Picking up a closed session, and the reminder to write things down, which reads it | no: the conversation isn't saved | yes |
 
 **I recommend the one on your machine**, because this system reads things you wouldn't hand to anybody: what was said in a meeting, your chats, what you owe and to whom. The price is that it's slower and makes more mistakes: [what to expect](#what-to-expect-from-a-local-model).
 
@@ -102,7 +102,7 @@ scripts/local.sh
 
 It's the same `claude`, pointed at that server for that session only: it doesn't touch your settings, and it takes the same arguments, except `--settings`. It doesn't ask for an account. From here on, where this page says `claude`, use `scripts/local.sh`; from another folder, with its whole path (`~/code/second-brain-system/scripts/local.sh`, if you cloned it there). Plain `claude` is still Claude.
 
-Without it, by hand, there are two traps. Claude Code assumes that a model it doesn't know has a million tokens of context, so it never makes room and the session breaks. And some of its background requests go to other model names, which your server doesn't have. The script sets both. It also keeps the conversation out of your proxy and your OpenTelemetry, if you have them, and turns off telemetry, error reports and automatic updates: run `claude update` now and then. It asks you before each change, because auto mode needs a Claude model. And it saves nothing of the conversation: what stays in `~/.claude`, plain `claude` can read later and send to Anthropic. So a local session can't be picked up once you close it; what matters is already in the vault and the planner. What the script can't see is what you added to Claude Code yourself: a hook or an MCP server that sends things out does it here too.
+Without it, by hand, there are two traps. Claude Code assumes that a model it doesn't know has a million tokens of context, so it never makes room and the session breaks. And some of its background requests go to other model names, which your server doesn't have. The script sets both. It also keeps the conversation out of your proxy and your OpenTelemetry, if you have them, and turns off telemetry, error reports and automatic updates: run `claude update` now and then. It asks you before each change, because auto mode needs a Claude model. And it doesn't save the conversation, because what stays in `~/.claude`, plain `claude` can read later and send to Anthropic. That's why Claude Code says "Transcript saving is off": leave it like that. So a local session can't be picked up once you close it; what matters is already in the vault and the planner. Some loose pieces can stay there: a plan, copies of the files it edited, the title of a subagent and, with `--bg`, what you asked for. `claude` doesn't send those by itself. What the script can't see is what you added to Claude Code yourself: a hook or an MCP server that sends things out does it here too.
 
 `-c 65536` is the context. The instructions of the system and of Claude Code take about 20,000 tokens before you write anything, so less than 64,000 falls short quickly.
 
